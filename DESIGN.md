@@ -92,7 +92,10 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 
 ## 9. Direction artistique et audio
 
-- 3D stylisée semi-réaliste Three.js : caméra inclinée à 55°, ombres portées, brouillard, cycle jour/nuit, torches, matériaux PBR, équipement visible et particules. Les icônes PWA sont générées en PNG par `scripts/gen-icons.mjs` avec `zlib`.
+- 3D cartoon low-poly : caméra à 55°, FOV 35°, lumière chaude fixe (le cycle jour/nuit a été coupé), ombres douces, brouillard léger, herbe procédurale en petites touches, props low-poly, équipement visible et particules. Les icônes PWA sont générées en PNG par `scripts/gen-icons.mjs` avec `zlib`.
+- Or et acier : sans environment map, un `metalness` élevé rendait la couronne noire. L'or est passé à `metalness 0,3` + émissive brune, et la couronne est un anneau de rayon 10,7 posé **autour** de la tête (10,4).
+- Le cheval a la tête basse et proche du poitrail : à 55°, une tête avancée de 20 unités se projetait au-dessus du visage du roi et le cachait.
+- Le premier cercle est au sud du Donjon, à 150 unités, dans l'axe du roi ; la ferme s'ouvre après la vague 1 et la caserne après la vague 2.
 - Audio 100 % WebAudio : bruits synthétisés (pièces, coups, upgrades, boss, victoire), musique procédurale simple, démarrage après le premier geste utilisateur, bouton muet et option effets réduits.
 - Lisibilité : contours, ombres, tailles minimales, HUD contrasté, labels d'emplacements proches du héros uniquement, culling des entités hors écran.
 
@@ -118,15 +121,17 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 - `npm run build` : TypeScript strict + build Vite.
 - `npm test` : 21 tests Vitest (économie, coûts, hors-ligne, prestige, normalisation/export de sauvegarde, générateur sur 50 vagues, boss, directions, hordes, i18n).
 - `npm run check:i18n` : 263 clés, aucune clé littérale manquante ni dupliquée.
-- Tests manuels dans le navigateur : chargement desktop 1024×768 et mobile 390×844, déplacement clavier, construction par présence, amélioration visible, vague 1 avec 10 ennemis tués, récompense, modale de royaume, absence d'erreur console hors requête de manifeste bloquée par le proxy de prévisualisation.
-- Le smoke test Playwright est fourni (`tests/e2e/smoke.spec.ts`) ; il vérifie les deux viewports, une construction et une vague.
+- Version publiée testée dans le navigateur cloud (30 novembre 2026) : 6 touches réelles + un glissement tactile, zéro erreur console, plus de 5 minutes de déplacement sans crash ; construction à l'arrêt, non-achat en courant, sortie/retour pour le palier 2 ; vague 1 à 3 ennemis et Donjon invulnérable avant la vague 4.
+- `tests/e2e/live.spec.ts` rejoue ces gestes sur la version publiée (Chromium + WebKit, mobile + bureau) dans GitHub Actions ; il échoue sur toute erreur console ou tout crash.
 
 ## 13. Limites connues
 
 - L'équilibrage n'a pas été validé par 8–10 h de playtest humain. Les courbes sont centralisées et testées, mais des ajustements de coûts/HP restent probables.
+- Le rendu reste un diorama low-poly maison : lisible et coloré, mais encore loin de la finesse d'une pub Kingshot (pas de personnages glTF sculptés, pas de bloom, pas de changements de saison animés).
+- Le combat à 100+ ennemis et le boss n'ont pas été rejoués dans cette passe ; seules les vagues 1 à 3 et les tests unitaires de composition les couvrent.
 - Le mode infini n'a pas de classement en ligne : le score est local, conformément à la contrainte « aucune requête externe ».
 - Pas de sauvegarde cloud ni de compte : la progression vit dans le navigateur et s'exporte par code.
 - Les constructions en cours ne sont pas reprises après rechargement (elles sont remboursées) ; seuls les bâtiments terminés sont persistés.
 - La musique procédurale est volontairement simple (nappe/percussions synthétisées) pour rester légère.
 - Le service worker ne s'active qu'en production ; en développement, le navigateur sert les modules Vite.
-- Les tests Playwright nécessitent l'installation du navigateur Chromium (`npx playwright install chromium`) et ne sont pas exécutés par le workflow Pages.
+- Les tests Playwright locaux exigent Chromium ; la suite `test:live` tourne dans GitHub Actions après chaque déploiement (`e2e-live`).

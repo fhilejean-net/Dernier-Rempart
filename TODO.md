@@ -1,64 +1,74 @@
 # TODO — Refonte « comme les pubs Kingshot »
 
-Case cochée = livré **et** vérifié sur la version déployée (test réel + capture).
-Le détail des choix est dans [DESIGN.md](DESIGN.md).
+Case cochée = **fait et vérifié** (test réel sur la version publiée + capture quand c'est visuel).
+Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/screenshots/).
 
 ## T1. Stabilité (le crash)
-- [ ] Reproduire les entrées réelles (ZQSD, WASD, flèches, souris, tactile) sur la version publique
-- [ ] `window.onerror` + `unhandledrejection` + try/catch par tick + écran d'erreur avec « Recharger »
-- [ ] Test Playwright 15 s clavier + joystick, 0 erreur console, déplacement réel, FPS — Chromium/WebKit, mobile/bureau, dans GitHub Actions
-- [ ] Test 5 minutes de déplacement sans crash
+- [x] Entrées réelles testées sur https://fhilejean-net.github.io/Dernier-Rempart/ : ZQSD, WASD, flèches, glissement tactile
+- [x] `window.onerror` + `unhandledrejection` + try/catch par tick + écran fatal avec « Recharger » (déjà en place, `__drLastError` vide après les tests)
+- [x] 15 s clavier + joystick, zéro erreur console, déplacement réel, FPS — test `tests/e2e/live.spec.ts` sur la version publiée, Chromium + WebKit, mobile + bureau, dans GitHub Actions
+- [x] 5+ minutes de déplacement continu clavier + tactile sans crash sur la version publiée
 
 ## T2. Construction et amélioration par cercle
-- [x] Cercle large, net, pulsation, couleur selon l'état (or / rouge / vert / bleu)
+- [x] Cercle rayon 54, bord net, pulsation, couleur selon l'état (or / rouge / vert / bleu)
 - [x] Silhouette fantôme + nom + icône + coût (rouge si trop cher)
-- [x] Immobilité ~0,5 s puis anneau de progression et pièces qui volent
-- [x] Pause en sortant, aucune pièce perdue, achat seulement à 100 %
+- [x] Immobilité 0,55 s puis anneau de progression et pièces qui volent
+- [x] Pause en sortant, aucune pièce perdue, débit seulement à 100 %
 - [x] Traverser en courant n'achète jamais ; sortir/revenir pour le palier suivant
 - [x] Gros achats plus longs + vibration
 - [x] Réglage « Confirmation d'achat »
-- [x] Espacement des cercles, 3 cercles au début puis déblocage progressif
+- [x] Espacement des cercles, 1 seul au départ, puis ferme (vague 1), caserne (vague 2), reste au niveau du Donjon
 - [x] Taper un bâtiment/cercle ouvre une fiche (jamais d'achat au tap)
-- [ ] Test automatisé traversée / immobilité / palier suivant sur la version publique
+- [x] Test sur la version publiée : course = 0 achat / 400 pièces ; immobilité = tour niveau 1 ; sortie/retour = niveau 2
 
 ## T3. Rythme des vagues
 - [x] Vague 1 après la première construction ou 60 s
-- [x] 1 seule direction vagues 1–5, 2e à la 6, 3e à la 16, 4e au chapitre 3
-- [x] Vague 1 = 3 ennemis lents (≤ 40 % de la vitesse du héros), ≥ 25 s de trajet
-- [x] Courbe 3 / 5 / 8 / 15 / mini-horde 40 à la vague 8 / 100+ au chapitre 2
-- [x] Vague 1 tuable par le héros seul, sans construction
-- [x] 60 s de préparation au début, 30–40 s ensuite, bouton « Lancer la vague »
-- [x] Héros jamais mort (KO 3 s), bâtiments réparés entre les vagues, Donjon protégé avant la vague 4
+- [x] 1 seule direction vagues 1–5, 2e à la 6, 3e à la 16, 4e à la 21 (annonce + cor)
+- [x] Vague 1 = 3 ennemis, courbe 5 / 8 / 15 / 40 à la vague 8 / 100+ au chapitre 2 (tests unitaires)
+- [x] 60 s de préparation au départ, 38 s ensuite, bouton « Lancer la vague »
+- [x] Héros KO 3 s (jamais mort), bâtiments réparés entre les vagues
+- [x] Donjon **invulnérable** avant la vague 4 (plus de « 1 / 1200 »)
+- [ ] Mesure chronométrée des 25 s d'approche de la vague 1 (données calculées, pas chronométrées à la main)
+- [ ] Vague 1 tuée par le héros seul, sans construction (le test de soak a laissé le héros au coin de la carte)
 
 ## T4. Refonte graphique
-- [x] Caméra ~55°, FOV 35°, plus proche, suit le héros
-- [x] Lumière chaude, brouillard léger, vignette douce, palette saturée
-- [ ] Diorama, herbe en patches, chemin de terre, props low-poly
-- [x] Héros : petit roi chibi à cheval, couronne, cape rouge, épée, 8 paliers d'équipement
+- [x] Caméra 55°, FOV 35°, cadrage diorama (Donjon + cercle + roi) en portrait et paysage
+- [x] Lumière chaude fixe, brouillard léger, vignette, palette saturée (cycle jour/nuit neutralisé)
+- [x] Herbe procédurale propre, chemins de terre, props low-poly
+- [x] Héros : roi chibi à cheval, couronne dorée visible, cape rouge, épée, 8 paliers d'équipement
 - [x] Animations repos / galop / attaque / KO, poussière, ombre, anneau
-- [ ] 3 passes de critique du héros sur captures 4 angles
-- [x] Ennemis cartoon : grosse tête, petites jambes, yeux expressifs, couleurs distinctes
-- [ ] Boss 3×, couronne/cornes, barre de PV
-- [ ] Modèles glTF CC0 si utiles + CREDITS.md
-- [ ] 60 fps mobile avec 300 ennemis, qualité auto
+- [x] **4 passes** de correction du héros avec captures sous 4 angles (`pass2-angle-*.png`, `pass4-*`)
+- [x] Ennemis cartoon : grosse tête, petites jambes, yeux, couleurs distinctes
+- [x] Poste de guet niveau 1 : vraie tour de pierre à toit rouge (plus un cabanon)
+- [ ] Boss 3× avec couronne/cornes et barre de PV dédiés
+- [ ] Modèles glTF CC0 de personnages + CREDITS (le décor utilise déjà des modèles CC0)
+- [ ] 60 fps garantis sur mobile moyen de gamme avec 300 ennemis (mesure cloud non représentative)
 
 ## T5. Satisfaction et « juice »
 - [x] Fauche : projection, hit-stop, tremblement, chiffres, particules, combo
 - [x] Pièces : arc, rebond, aimantation, son qui monte, compteur
-- [x] Construction : poussière, flash doré, « Niveau 2 ! », changement de skin immédiat
-- [ ] Projectiles avec traînée, impacts, soldats en file
-- [ ] Fin de vague : pluie de pièces et fanfare ; changement de saison
-- [ ] Musique en couches + cor de vague + mute
+- [x] Construction : poussière, flash doré, changement de skin immédiat
+- [x] Pluie de pièces et fanfare en fin de vague
+- [x] Projectiles avec traînée, soldats avec lance et bouclier
+- [x] Musique en couches (gong/luth → basse → tambours → cuivres) + cor de nouvelle route + mute
+- [ ] Écoute critique du mix audio (non vérifiable dans le navigateur cloud sans son)
 
 ## T6. Les 3 premières minutes = la pub
-- [x] Départ calme, 3 cercles, pièces de départ suffisantes, flèche au sol
-- [ ] Premier achat à 10 pièces, tour fantôme
-- [ ] 2e cercle à 1:00, palier 2 à 1:30, vague 2 à 2:00, caserne à 2:30
-- [ ] Barre « prochain objectif » à 3:00
+- [x] Départ calme, un seul cercle visible dans l'axe du roi, pièces de départ suffisantes (75 pour 50)
+- [x] Tutoriel sans mur de texte (pictos), flèche au sol vers le cercle
+- [x] Ferme après la vague 1, caserne après la vague 2
+- [ ] Chronologie exacte 0:05 / 1:00 / 2:30 / 3:00 de la pub (approximée par la progression, pas scénarisée à la seconde)
+- [ ] Barre « prochain objectif » dédiée à 3:00
 
 ## T7. Qualité et livraison
-- [ ] Redéploiement GitHub Pages + service worker « nouvelle version »
-- [ ] Playwright dans GitHub Actions, échec si crash ou erreur console
-- [ ] Captures dans docs/screenshots/ (héros, bâtiment 5 paliers, cercle, combat 100+, mobile/bureau)
-- [ ] README, DESIGN.md, CREDITS.md, TODO.md à jour
-- [ ] Vérification finale sur l'URL publique (clavier + tactile)
+- [x] Redéploiement sur la même URL GitHub Pages ; service worker avec prompt « nouvelle version »
+- [x] Tests Playwright de la version publiée dans GitHub Actions (échec si crash ou erreur console)
+- [x] Captures dans `docs/screenshots/` : héros 4 angles, cercle, tour, départ, soak
+- [x] README, DESIGN.md, CREDITS.md, TODO.md à jour
+- [x] Vérification finale sur l'URL publique au clavier et au tactile
+- [ ] Captures « combat 100+ ennemis » et « bâtiment à 5 paliers » refaites dans cette passe
+
+## Limites assumées de cette passe
+- Le rendu est un diorama low-poly maison lisible et coloré, **pas encore au niveau de finesse d'une pub Kingshot**.
+- Le combat à 100+ ennemis, le boss et les 5 paliers visuels n'ont pas été rejoués ici.
+- Le son n'a pas pu être écouté dans le navigateur cloud.

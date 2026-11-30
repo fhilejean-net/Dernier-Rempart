@@ -320,10 +320,11 @@ export function damageBuilding(g: Game, slot: SlotRuntime, dmg: number): void {
 }
 
 export function damageDonjon(g: Game, dmg: number): void {
+  // The keep cannot be hurt at all before wave 4. Clamping it at 1 HP kept it
+  // alive but showed a terrifying "1 / 1200" and let wave 1 stall forever.
+  if (g.wave < 4) return;
   g.donjonHp -= dmg;
   g.shake = Math.max(g.shake, Math.min(10, 2 + dmg / 30));
-  // The keep cannot fall in the opening waves: there is no army to lose yet.
-  if (g.wave < 4 && g.donjonHp <= 0) g.donjonHp = 1;
   if (g.donjonHp <= 0) {
     g.donjonHp = 0;
     g.defeat();

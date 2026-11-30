@@ -2,9 +2,9 @@
 
 **Dernier Rempart** est un jeu web médiéval original de **tycoon + défense de vagues**, jouable au clavier et au tactile. On déplace un héros, on ramasse les pièces tombées au sol, on bâtit un royaume en restant debout sur les emplacements, puis on repousse des vagues toujours plus nombreuses — dix vagues par chapitre, un boss à la dixième.
 
-Le rendu est une scène **Three.js** semi-réaliste et stylisée : caméra inclinée, ombres, cycle jour/nuit, matériaux PBR, modèles glTF CC0 et ennemis instanciés. La simulation et l'interface restent celles du jeu d'origine. Les effets sonores et la musique sont synthétisés avec WebAudio.
+Le rendu est un **diorama 3D cartoon low-poly** dans Three.js : lumière chaude fixe, ombres douces, herbe dessinée, modèles colorés, foules instanciées. La caméra est inclinée à 55° avec un FOV de 35° pour garder le petit roi à cheval lisible au milieu des ennemis. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
 
-[![Aperçu 3D de Dernier Rempart](docs/screenshots/apres-donjon5.webp)](docs/screenshots/apres-donjon5.webp)
+[![Le roi, le Donjon et le premier cercle de construction](docs/screenshots/pass4-start.png)](docs/screenshots/pass4-start.png)
 
 ## Lancer le jeu
 
@@ -35,8 +35,8 @@ Le service worker n'est enregistré qu'en production : pour tester le mode hors-
 
 ## Boucle de jeu
 
-1. **Préparation (25 s)** — le héros se déplace, ramasse les pièces et se place sur un emplacement lumineux. Rester dessus lance l'achat : les pièces volent vers l'emplacement, un anneau se remplit, le bâtiment apparaît. Les emplacements libres ouvrent un menu radial de bâtiments.
-2. **Vague** — les ennemis arrivent par 1 à 4 directions. Le héros attaque automatiquement, les tours tirent, les soldats de caserne interceptent. On peut continuer à construire pendant l'assaut.
+1. **Préparation (60 s au départ, 38 s ensuite)** — le héros se déplace, ramasse les pièces et entre dans un cercle doré. Rester immobile 0,55 s lance le chantier : les pièces volent vers le cercle, l'anneau se remplit, le bâtiment apparaît. Traverser en courant n'achète jamais ; sortir met le chantier en pause et revenir permet le palier suivant. Taper un cercle ouvre sa fiche, sans acheter.
+2. **Vague** — une seule route jusqu'à la vague 5 (2e route à la 6, 3e à la 16, 4e à la 21). Le héros attaque automatiquement, les tours tirent, les soldats de caserne interceptent. On peut continuer à construire pendant l'assaut. Les vagues 1 à 3 ne peuvent pas détruire le Donjon.
 3. **Butin** — les morts laissent des pièces aimantées ; fermes, mines, marchés et tavernes produisent aussi des tas de pièces.
 4. **Récompense** — butin, bonus de fin de vague, coffre et parfois une relique, puis la vague suivante.
 
