@@ -511,7 +511,8 @@ small { font-size: 0.78rem; }
 .build-tip {
   position: absolute;
   left: 50%;
-  bottom: calc(186px + var(--safe-bottom));
+  top: calc(106px + var(--safe-top));
+  bottom: auto;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -1124,7 +1125,7 @@ body.level-flash::after {
   .build-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .objective { top: calc(64px + var(--safe-top)); }
   .tutorial { bottom: calc(208px + var(--safe-bottom)); }
-  .build-tip { bottom: calc(186px + var(--safe-bottom)); }
+  .build-tip { top: calc(104px + var(--safe-top)); bottom: auto; }
 }
 
 .update-banner {
@@ -1292,7 +1293,7 @@ body.level-flash::after {
   .skill-btn { width: 46px; height: 46px; }
   .skills { grid-template-columns: repeat(2, 46px); gap: 6px; }
   .tutorial { bottom: calc(206px + var(--safe-bottom)); font-size: 0.74rem; }
-  .build-tip { bottom: calc(186px + var(--safe-bottom)); }
+  .build-tip { top: calc(104px + var(--safe-top)); bottom: auto; }
   .sheet { max-height: 92dvh; }
   .tier-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .relic-slots { grid-template-columns: repeat(3, 1fr); }
@@ -1319,7 +1320,7 @@ body.level-flash::after {
   .skill-btn { width: 42px; height: 42px; }
   .launch-btn { min-width: 118px; min-height: 48px; }
   .tutorial { bottom: calc(72px + var(--safe-bottom)); }
-  .build-tip { bottom: calc(76px + var(--safe-bottom)); }
+  .build-tip { top: calc(58px + var(--safe-top)); bottom: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
