@@ -78,7 +78,7 @@ export class Renderer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias, alpha: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.camera = new THREE.PerspectiveCamera(35, 1, 1, 6000);
@@ -88,7 +88,7 @@ export class Renderer {
     this.scene.background = new THREE.Color(0x8fc9d8);
     this.scene.fog = new THREE.Fog(0x9fd0d8, 900, 2400);
 
-    this.hemi = new THREE.HemisphereLight(0xd8ecff, 0x6b5232, 0.95);
+    this.hemi = new THREE.HemisphereLight(0xd8ecff, 0x8a6a44, 1.15);
     this.scene.add(this.hemi);
     this.ambient = new THREE.AmbientLight(0xffe9c8, 0.22);
     this.scene.add(this.ambient);

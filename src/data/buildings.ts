@@ -520,7 +520,7 @@ export function canUpgrade(type: BuildingType, tier: number, dungeon: number): b
  */
 export const SLOTS: SlotDef[] = [
   // Donjon 1 — the opening three, 150 units from the keep.
-  { id: 's1', nx: -0.015, ny: -0.300, unlock: 1, kind: 'archers' },
+  { id: 's1', nx: 0.07, ny: 0.30, unlock: 1, kind: 'archers' },
   { id: 's2', nx: 0.210, ny: 0.214, unlock: 1, kind: 'farm' },
   { id: 's3', nx: -0.189, ny: 0.233, unlock: 1, kind: 'barracks' },
   // Donjon 2

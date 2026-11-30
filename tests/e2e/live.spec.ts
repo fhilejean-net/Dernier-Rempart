@@ -165,3 +165,84 @@ test.describe('version déployée', () => {
     );
   });
 });
+
+type PlotState = { level: number; coins: number; buildings: number };
+
+async function plots(page: Page): Promise<PlotState> {
+  return page.evaluate(() => {
+    const g = (window as unknown as {
+      __drGame: {
+        save: { coins: number };
+        slots: { building: { level: number } | null }[];
+      };
+    }).__drGame;
+    const built = g.slots.filter((s) => s.building);
+    return {
+      level: Math.max(0, ...built.map((s) => s.building?.level ?? 0)),
+      coins: g.save.coins,
+      buildings: built.length,
+    };
+  });
+}
+
+test.describe('construction par cercle', () => {
+  test('courir dans un cercle n’achète rien, rester immobile achète, ressortir permet le palier suivant', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    await prepare(page);
+
+    // Locate the first defence plot and give the player a comfortable purse.
+    const plot = await page.evaluate(() => {
+      const g = (window as unknown as {
+        __drGame: {
+          save: { coins: number };
+          slots: { id: string; x: number; y: number; building: { type: string } | null }[];
+          hero: { x: number; y: number };
+        };
+      }).__drGame;
+      const slot = g.slots.find((s) => s.id === 's1')!;
+      g.save.coins = 400;
+      g.hero.x = slot.x;
+      g.hero.y = slot.y;
+      return { x: slot.x, y: slot.y };
+    });
+    await page.waitForTimeout(400);
+
+    // Real movement: hold a direction so the hero runs straight through the
+    // circle. A moving hero must never trigger the purchase.
+    await page.keyboard.down('d');
+    await page.waitForTimeout(1_200);
+    await page.keyboard.up('d');
+    await page.waitForTimeout(300);
+    const afterRun = await plots(page);
+    expect(afterRun.buildings, 'achat pendant une course').toBe(0);
+    expect(afterRun.coins).toBe(400);
+
+    // Now stand still in the middle: dwell then build.
+    await page.evaluate(({ x, y }) => {
+      const g = (window as unknown as { __drGame: { hero: { x: number; y: number } } }).__drGame;
+      g.hero.x = x;
+      g.hero.y = y;
+    }, plot);
+    await page.waitForTimeout(4_500);
+    const afterStand = await plots(page);
+    expect(afterStand.buildings, 'aucune tour construite à l’arrêt').toBe(1);
+    expect(afterStand.coins, 'pièces non débitées').toBeLessThan(400);
+
+    // Walking out must stop the next tier; coming back starts it anew.
+    await page.keyboard.down('w');
+    await page.waitForTimeout(600);
+    await page.keyboard.up('w');
+    const afterLeave = await plots(page);
+    expect(afterLeave.level).toBe(afterStand.level);
+    await page.evaluate(({ x, y }) => {
+      const g = (window as unknown as { __drGame: { hero: { x: number; y: number } } }).__drGame;
+      g.hero.x = x;
+      g.hero.y = y;
+    }, plot);
+    await page.waitForTimeout(5_000);
+    const afterReturn = await plots(page);
+    expect(afterReturn.level, 'palier suivant non construit').toBe(2);
+    expect(errors).toEqual([]);
+  });
+});

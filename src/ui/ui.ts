@@ -309,7 +309,10 @@ export class UI implements GameHost {
     const g = this.game;
     if (!g) return;
     const slot = g.activeSlot;
-    if (!slot || g.phase === 'reward' || g.phase === 'defeat' || this.modalKind !== 'none') {
+    // Only show the build banner once the hero is actually in the ring: a
+    // permanent "Bâtir : … 50/50" bar at spawn is noise.
+    const inside = !!slot && Math.hypot(g.hero.x - slot.x, g.hero.y - slot.y) < 78;
+    if (!slot || !inside || g.phase === 'reward' || g.phase === 'defeat' || this.modalKind !== 'none') {
       this.buildTip.classList.remove('show');
       this.buildTip.disabled = true;
       return;
@@ -358,7 +361,7 @@ export class UI implements GameHost {
     const key = `tut.${['move', 'launch', 'kill', 'coin', 'build'][Math.min(4, step)]}`;
     const text = t(key);
     if (text !== this.tutorialText) {
-      this.tutorialEl.innerHTML = `<span class="tut-mark">✦</span><span>${esc(text)}</span><button class="tut-skip" data-action="tutorial-skip">${t('common.close')}</button>`;
+      this.tutorialEl.innerHTML = `<span class="tut-mark">✦</span><span>${esc(text)}</span>`;
       this.tutorialText = text;
     }
     this.tutorialEl.classList.add('show');

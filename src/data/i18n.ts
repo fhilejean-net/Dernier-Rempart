@@ -33,11 +33,12 @@ const D: Record<string, [string, string]> = {
   'slot.choose': ['Choisir', 'Choose'],
   'slot.destroyed': ['Détruit — reconstruire', 'Destroyed — rebuild'],
 
-  'tut.move': ['Déplacez le héros avec ZQSD, les flèches ou le joystick.', 'Move the hero with WASD, arrows or the joystick.'],
-  'tut.launch': ['Appuyez sur Espace ou sur « Lancer la vague ».', 'Press Space or tap “Start wave”.'],
-  'tut.kill': ['Le héros attaque automatiquement. Approchez-vous des ennemis !', 'The hero attacks automatically. Get close to enemies!'],
-  'tut.coin': ['Ramenez les pièces vers le héros : elles sont aimantées.', 'Walk over coins — they are magnetised to the hero.'],
-  'tut.build': ['Entrez dans le cercle doré et restez immobile : la tour se construit toute seule.', 'Step into the gold circle and stand still: the tower builds itself.'],
+  // Icon-first captions: the opening must read without a wall of text.
+  'tut.move': ['⌨️ ZQSD · 🕹️ joystick', '⌨️ WASD · 🕹️ stick'],
+  'tut.launch': ['▶️ Lancer la vague', '▶️ Start the wave'],
+  'tut.kill': ['⚔️ Défends le Donjon', '⚔️ Defend the keep'],
+  'tut.coin': ['🪙 Les pièces t’attirent', '🪙 Coins fly to you'],
+  'tut.build': ['🪙 Entre dans le cercle et reste immobile', '🪙 Enter the circle and stand still'],
   'info.title': ['Fiche', 'Details'],
   'build.confirm': ['Confirmer', 'Confirm'],
   'build.confirmDesc': ['Appuyez ici pour lancer la construction.', 'Tap here to start construction.'],

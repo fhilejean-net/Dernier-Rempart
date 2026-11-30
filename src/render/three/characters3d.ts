@@ -79,30 +79,34 @@ export class HeroView {
     const dark = new THREE.MeshStandardMaterial({ color: mountTier >= 6 ? 0xd8b45a : 0x3a2b22, roughness: 0.9, flatShading: true });
     const hoof = new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.7, flatShading: true });
 
-    const body = this.part(new THREE.CapsuleGeometry(10.5, 24, 4, 10), horse, 0, 23, 0, Math.PI / 2);
-    body.scale.set(1, 1, 0.92);
+    // A stout pony: the barrel is wider than the rider so the horse stays
+    // readable under the king instead of turning into a white blob.
+    const body = this.part(new THREE.CapsuleGeometry(12, 26, 4, 10), horse, 0, 23, -1, Math.PI / 2);
+    body.scale.set(1, 1, 0.94);
     this.horse.add(body);
-    // Chest and rump give the barrel a rounded, toy-like silhouette.
-    this.horse.add(this.part(new THREE.SphereGeometry(10.8, 12, 9), horse, 0, 23, 10));
-    this.horse.add(this.part(new THREE.SphereGeometry(10.2, 12, 9), horse, 0, 23, -10));
-    // Neck and head.
-    // The neck drops forward and the head is tucked low: otherwise the horse's
-    // skull sits exactly where the king's face is on screen at this camera angle.
-    const neck = this.part(new THREE.CylinderGeometry(5.4, 8, 17, 8), horse, 0, 27, 15, 0.95);
-    this.horse.add(neck);
+    this.horse.add(this.part(new THREE.SphereGeometry(12.6, 12, 9), horse, 0, 23, 11));
+    this.horse.add(this.part(new THREE.SphereGeometry(11.8, 12, 9), horse, 0, 23, -12));
+    // Short neck and a head kept low and close: at 55° a long neck would cover
+    // the rider's face on screen.
+    this.horse.add(this.part(new THREE.CylinderGeometry(6, 8.6, 15, 8), horse, 0, 27, 10, 0.5));
     const head = new THREE.Group();
-    head.position.set(0, 26.5, 22);
-    head.add(this.part(new THREE.BoxGeometry(9.2, 8, 10.5), horse, 0, 0, 0, 0.1));
-    head.add(this.part(new THREE.BoxGeometry(6, 5.4, 6.8), horse, 0, -2, 7.6, 0.06));
-    head.add(this.part(new THREE.SphereGeometry(1.5, 8, 6), dark, 3.4, 1.4, 3.8));
-    head.add(this.part(new THREE.SphereGeometry(1.5, 8, 6), dark, -3.4, 1.4, 3.8));
-    head.add(this.part(new THREE.ConeGeometry(1.7, 5.6, 5), horse, 2.9, 5.2, -1.2, 0, 0, 0.16));
-    head.add(this.part(new THREE.ConeGeometry(1.7, 5.6, 5), horse, -2.9, 5.2, -1.2, 0, 0, -0.16));
+    head.position.set(0, 27.5, 16);
+    head.add(this.part(new THREE.BoxGeometry(8.6, 7.6, 9.6), horse, 0, 0, 0, 0.1));
+    head.add(this.part(new THREE.BoxGeometry(5.8, 5.2, 6.4), horse, 0, -2, 7, 0.06));
+    head.add(this.part(new THREE.SphereGeometry(1.5, 8, 6), dark, 3.2, 1.3, 3.4));
+    head.add(this.part(new THREE.SphereGeometry(1.5, 8, 6), dark, -3.2, 1.3, 3.4));
+    head.add(this.part(new THREE.ConeGeometry(1.6, 5.4, 5), horse, 2.7, 4.9, -1, 0, 0, 0.16));
+    head.add(this.part(new THREE.ConeGeometry(1.6, 5.4, 5), horse, -2.7, 4.9, -1, 0, 0, -0.16));
     this.horse.add(head);
     // Mane: a row of warm blocks along the neck.
     for (let i = 0; i < 4; i++) {
-      this.horse.add(this.part(new THREE.BoxGeometry(3, 5.4, 4), dark, 0, 31 - i * 3, 16 - i * 1.7, 0.5));
+      this.horse.add(this.part(new THREE.BoxGeometry(3, 5.4, 4), dark, 0, 31 - i * 2.4, 12 - i * 1.2, 0.5));
     }
+    // Red caparison and gold chest strap: the classic king's-horse colour pop.
+    const barding = new THREE.MeshStandardMaterial({ color: 0xa8322f, roughness: 0.9, flatShading: true });
+    this.horse.add(this.part(new THREE.BoxGeometry(27, 1.6, 26), barding, 0, 33.6, -3));
+    this.horse.add(this.part(new THREE.BoxGeometry(27, 11, 1.4), barding, 0, 27, 11.6, 0.22));
+    this.horse.add(this.part(new THREE.BoxGeometry(3.4, 1.4, 30), MAT.gold, 0, 31, 1));
     // Tail.
     const tail = new THREE.Group();
     tail.position.set(0, 27, -20);
@@ -113,10 +117,10 @@ export class HeroView {
 
     // Legs: upper + lower + hoof, pivoting at the shoulder.
     const offsets: [number, number, number][] = [
-      [-6.4, 18.5, 11],
-      [6.4, 18.5, 11],
-      [-6.4, 18.5, -11],
-      [6.4, 18.5, -11],
+      [-7.6, 18.5, 12],
+      [7.6, 18.5, 12],
+      [-7.6, 18.5, -12],
+      [7.6, 18.5, -12],
     ];
     for (const [x, y, z] of offsets) {
       const leg = new THREE.Group();
@@ -153,7 +157,7 @@ export class HeroView {
     const helmTier = Math.max(1, eq.helm ?? 1);
     const weaponTier = Math.max(1, eq.weapon ?? 1);
     const offTier = Math.max(0, eq.offhand ?? 0);
-    const armorColors = [0x8a5a32, 0x9d6b3c, 0x8b8f95, 0xa7acb1, 0xbfc5ca, 0xd8dde2, 0xd9c27a, 0xf0d88a];
+    const armorColors = [0xaeb7c0, 0xc2aa76, 0x9aa3ab, 0xb9c2ca, 0xcfd6dc, 0xe2e8ee, 0xd9c27a, 0xf5df9b];
     const armor = new THREE.MeshStandardMaterial({
       color: armorColors[Math.min(armorColors.length - 1, armorTier - 1)],
       roughness: armorTier >= 4 ? 0.35 : 0.7,
@@ -166,7 +170,7 @@ export class HeroView {
       ? { azure: 0x2e6f9e, crimson: 0xb43a34, gold: 0xd0a23e, jade: 0x3d7b5a, obsidian: 0x33343b, ivory: 0xe0d6bd }[save.prestige.activeSkin] ?? 0xb43a34
       : 0xb43a34;
     const capeMat = new THREE.MeshStandardMaterial({ color: capeColor, roughness: 0.92, side: THREE.DoubleSide, flatShading: true });
-    const cloth = new THREE.MeshStandardMaterial({ color: 0x2f5f9e, roughness: 0.9, flatShading: true });
+    const cloth = new THREE.MeshStandardMaterial({ color: 0x24456e, roughness: 0.9, flatShading: true });
 
     // Hips, torso and belt. The rider sits low and wide, chibi proportions.
     this.rider.add(this.part(new THREE.CapsuleGeometry(7.4, 8, 4, 9), cloth, 0, 4, 0));
@@ -189,8 +193,8 @@ export class HeroView {
       this.head.add(this.part(new THREE.BoxGeometry(3, 0.7, 1), new THREE.MeshStandardMaterial({ color: 0x7a4a32, roughness: 0.8 }), side * 3.9, 4, 9.6, 0, 0, side * -0.16));
     }
     this.head.add(this.part(new THREE.BoxGeometry(3.6, 0.9, 1), new THREE.MeshStandardMaterial({ color: 0x9c5a4a, roughness: 0.8 }), 0, -3.8, 10));
-    // Beard kept tiny: a white ball under a crown reads as a blob, not a king.
-    this.head.add(this.part(new THREE.ConeGeometry(3.6, 4.4, 6), new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.95, flatShading: true }), 0, -8.2, 7.4, Math.PI));
+    // A short white goatee under the smile; no white ball around the face.
+    this.head.add(this.part(new THREE.ConeGeometry(2.6, 3.6, 6), new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.95, flatShading: true }), 0, -7.6, 8.6, Math.PI));
     this.rider.add(this.head);
 
     // Crown: a fat gold band with five points and a ruby. Always worn.
@@ -299,7 +303,7 @@ export class HeroView {
     this.buildHorse(mountTier, cloth);
     this.buildRider(hero, save);
     this.horse.position.y = 0;
-    this.rider.position.set(0, 38, -1);
+    this.rider.position.set(0, 39, -6);
     this.visual.add(this.horse, this.rider);
     this.visual.scale.setScalar(1);
     this.baseY = 0;
@@ -328,7 +332,7 @@ export class HeroView {
     });
     this.horse.position.y = Math.abs(Math.sin(walk)) * 1.8 * gait;
     this.horse.rotation.z = Math.sin(walk * 0.5) * 0.025 * gait;
-    this.rider.position.y = 38 + Math.abs(Math.sin(walk)) * 2.2 * gait + (moving ? 0 : Math.sin(this.time * 1.8) * 0.5);
+    this.rider.position.y = 39 + Math.abs(Math.sin(walk)) * 2.2 * gait + (moving ? 0 : Math.sin(this.time * 1.8) * 0.5);
     this.rider.rotation.x = moving ? Math.sin(walk) * 0.03 : 0;
     if (this.tail) this.tail.rotation.y = Math.sin(this.time * 3.4) * 0.28 + (moving ? 0.25 : 0);
     if (this.cape) {

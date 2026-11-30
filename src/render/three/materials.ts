@@ -106,9 +106,11 @@ export const MAT = {
     roughness: 0.55,
     metalness: 0.28,
   }),
-  metal: new THREE.MeshStandardMaterial({ color: 0x59616a, roughness: 0.42, metalness: 0.72 }),
-  ironDark: new THREE.MeshStandardMaterial({ color: 0x31383d, roughness: 0.5, metalness: 0.7 }),
-  gold: new THREE.MeshStandardMaterial({ color: 0xd6a94b, roughness: 0.3, metalness: 0.86 }),
+  // Without an environment map, high metalness turns gold and steel almost
+  // black. Lower metalness plus a touch of emissive keeps them readable.
+  metal: new THREE.MeshStandardMaterial({ color: 0x8a949e, roughness: 0.45, metalness: 0.4 }),
+  ironDark: new THREE.MeshStandardMaterial({ color: 0x3a4147, roughness: 0.55, metalness: 0.35 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xffcf4f, roughness: 0.36, metalness: 0.3, emissive: 0x6b4300, emissiveIntensity: 0.35 }),
   clothRed: new THREE.MeshStandardMaterial({ color: 0x8e2f2d, roughness: 0.92 }),
   clothBlue: new THREE.MeshStandardMaterial({ color: 0x294f78, roughness: 0.92 }),
   clothGreen: new THREE.MeshStandardMaterial({ color: 0x3f6642, roughness: 0.92 }),
