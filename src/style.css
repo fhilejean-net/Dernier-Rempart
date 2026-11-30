@@ -331,9 +331,16 @@ small { font-size: 0.78rem; }
   pointer-events: auto;
 }
 .skills-locked {
-  font-size: 0.66rem;
+  grid-column: 1 / -1;
+  align-self: end;
+  justify-self: start;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(24, 19, 14, 0.64);
+  border: 1px solid rgba(255, 243, 196, 0.12);
+  font-size: 0.62rem;
   color: var(--muted);
-  max-width: 110px;
+  white-space: nowrap;
   line-height: 1.2;
 }
 .skill-btn {

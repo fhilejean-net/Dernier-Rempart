@@ -250,7 +250,7 @@ export class UI implements GameHost {
     if (!ctx) return;
     ctx.clearRect(0, 0, 64, 76);
     const sprite = heroSprite(g.hero.id, this.save.hero.equipment, this.save.prestige.activeSkin, 0);
-    ctx.drawImage(sprite, 0, 0, 96, 112, 2, 2, 60, 70);
+    ctx.drawImage(sprite, 8, 2, 80, 102, 0, 0, 64, 76);
   }
 
   private buildSkills(): void {
@@ -260,7 +260,7 @@ export class UI implements GameHost {
     if (sig === this.skillSignature) return;
     this.skillSignature = sig;
     if (!skills.length) {
-      this.skillsEl.innerHTML = `<span class="skills-locked">${t('hero.skills')} · ${t('hero.skillUnlock', { n: 2 })}</span>`;
+      this.skillsEl.innerHTML = `<span class="skills-locked" title="${esc(t('hero.skills'))}">✦ ${t('hero.skillUnlock', { n: 2 })}</span>`;
       return;
     }
     this.skillsEl.innerHTML = skills
