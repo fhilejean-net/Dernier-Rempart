@@ -21,6 +21,19 @@ const MODELS: ModelName[] = [
   'stump_round',
 ];
 
+/**
+ * Flat ground decals share almost the same height, so they need an explicit
+ * layer ladder and a depth bias. Without it the road, the plaza, the pond and
+ * the snow disc z-fight and flicker against each other at camera distance.
+ */
+function groundLayer(material: THREE.Material, layer: number): THREE.MeshStandardMaterial {
+  const clone = material.clone() as THREE.MeshStandardMaterial;
+  clone.polygonOffset = true;
+  clone.polygonOffsetFactor = -layer;
+  clone.polygonOffsetUnits = -layer * 2;
+  return clone;
+}
+
 function hash(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -184,16 +197,24 @@ export class Scenery {
     this.groundDetail = detail;
     const grassMat = new THREE.MeshStandardMaterial({ map: meadow, color: 0xffffff, roughness: 0.98, metalness: 0 });
     // Multiply a tiny tiling grass grain over the painted field: blade detail
-    // at the hero's feet without repeating the large shapes.
+    // at the hero's feet without repeating the large shapes. Two coprime
+    // scales hide the tile, and a distance fade stops the grain from aliasing
+    // into shimmer on the far meadow.
     grassMat.onBeforeCompile = (shader) => {
       shader.uniforms.grassDetail = { value: detail };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vGroundDist;')
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\nvGroundDist = - mvPosition.z;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D grassDetail;')
+        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D grassDetail;\nvarying float vGroundDist;')
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
-          vec3 detailTexel = texture2D(grassDetail, vMapUv * 32.0).rgb;
-          diffuseColor.rgb *= mix(vec3(1.0), detailTexel * 1.32, 0.62);`,
+          float grainA = dot(texture2D(grassDetail, vMapUv * 41.0).rgb, vec3(0.3333));
+          float grainB = dot(texture2D(grassDetail, vMapUv * 67.0 + vec2(0.37, 0.71)).rgb, vec3(0.3333));
+          float grain = (grainA + grainB) * 0.5;
+          float grainFade = 1.0 - smoothstep(500.0, 1200.0, vGroundDist);
+          diffuseColor.rgb *= 1.0 + (grain * 1.3 - 1.0) * 0.22 * grainFade;`,
         );
     };
     grassMat.customProgramCacheKey = () => 'meadow-detail';
@@ -206,21 +227,21 @@ export class Scenery {
     const lanes = approachLanes(size, this.keepX, this.keepY);
     // Earth shoulder + worn track, with UVs in world units so the cobbles stay
     // square instead of stretching across the road width.
-    const earthMat = new THREE.MeshStandardMaterial({ color: 0x8f7351, roughness: 1, metalness: 0 });
-    const roadMat = MAT.path.clone();
-    roadMat.color.setHex(0xc9bda2);
+    const earthMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0x7e6547, roughness: 1, metalness: 0 }), 5);
+    const roadMat = groundLayer(MAT.path, 6);
+    roadMat.color.setHex(0xb4a88e);
     for (const lane of lanes) {
-      const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 34, 0.018), earthMat);
+      const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 34, 0.5), earthMat);
       shoulder.receiveShadow = true;
       g.add(shoulder);
-      const road = new THREE.Mesh(this.roadGeometry(lane.points, lane.width, 0.035), roadMat);
+      const road = new THREE.Mesh(this.roadGeometry(lane.points, lane.width, 0.58), roadMat);
       road.receiveShadow = true;
       g.add(road);
       const gate = lane.points[3];
       const apron = new THREE.Mesh(this.scaleUv(new THREE.CircleGeometry(lane.width * 0.55, 18), (lane.width * 1.1) / 44), roadMat);
       apron.rotation.x = -Math.PI / 2;
       apron.scale.set(1.12, 1, 1);
-      apron.position.set(gate.x, 0.028, gate.y);
+      apron.position.set(gate.x, 0.66, gate.y);
       apron.receiveShadow = true;
       g.add(apron);
       // Rubble along the shoulders breaks the clean extruded edge.
@@ -257,7 +278,7 @@ export class Scenery {
     const plaza = new THREE.Mesh(plazaGeo, earthMat);
     plaza.rotation.x = -Math.PI / 2;
     plaza.scale.set(1.08, 0.82, 1);
-    plaza.position.set(this.keepX, 0.045, this.keepY);
+    plaza.position.set(this.keepX, 0.12, this.keepY);
     plaza.receiveShadow = true;
     g.add(plaza);
 
@@ -266,21 +287,21 @@ export class Scenery {
     if (chapter !== 5) {
       const px = size * 0.13;
       const pz = size * 0.72;
-      const bank = new THREE.Mesh(new THREE.CircleGeometry(80, 24), MAT.dirt);
+      const bank = new THREE.Mesh(new THREE.CircleGeometry(80, 24), groundLayer(new THREE.MeshStandardMaterial({ color: 0x7a6244, roughness: 1 }), 2));
       bank.rotation.x = -Math.PI / 2;
       bank.scale.set(1.35, 0.72, 1);
-      bank.position.set(px, 0.04, pz);
+      bank.position.set(px, 0.18, pz);
       bank.receiveShadow = true;
       g.add(bank);
-      const shore = new THREE.Mesh(new THREE.RingGeometry(51, 64, 26), new THREE.MeshStandardMaterial({ color: 0xcdb47f, roughness: 1 }));
+      const shore = new THREE.Mesh(new THREE.RingGeometry(51, 64, 26), groundLayer(new THREE.MeshStandardMaterial({ color: 0xb39a6f, roughness: 1 }), 3));
       shore.rotation.x = -Math.PI / 2;
       shore.scale.set(1.4, 0.78, 1);
-      shore.position.set(px, 0.06, pz);
+      shore.position.set(px, 0.34, pz);
       g.add(shore);
-      const pond = new THREE.Mesh(new THREE.CircleGeometry(54, 22), MAT.water);
+      const pond = new THREE.Mesh(new THREE.CircleGeometry(54, 22), groundLayer(MAT.water, 4));
       pond.rotation.x = -Math.PI / 2;
       pond.scale.set(1.4, 0.78, 1);
-      pond.position.set(px, 0.09, pz);
+      pond.position.set(px, 0.42, pz);
       g.add(pond);
       const reeds = new GeoBuilder();
       for (let i = 0; i < 26; i++) {
@@ -299,15 +320,15 @@ export class Scenery {
     }
 
     if (chapter === 3) {
-      const water = new THREE.Mesh(new THREE.CircleGeometry(68, 32), MAT.water);
+      const water = new THREE.Mesh(new THREE.CircleGeometry(68, 32), groundLayer(MAT.water, 3));
       water.rotation.x = -Math.PI / 2;
-      water.position.set(size * 0.23, 0.12, size * 0.76);
+      water.position.set(size * 0.23, 0.26, size * 0.76);
       g.add(water);
     }
     if (chapter === 5) {
-      const snow = new THREE.Mesh(new THREE.CircleGeometry(plazaR + 30, 48), MAT.snow);
+      const snow = new THREE.Mesh(new THREE.CircleGeometry(plazaR + 30, 48), groundLayer(MAT.snow, 1));
       snow.rotation.x = -Math.PI / 2;
-      snow.position.set(this.keepX, 0.04, this.keepY);
+      snow.position.set(this.keepX, 0.06, this.keepY);
       g.add(snow);
     }
 
@@ -542,13 +563,17 @@ export class Scenery {
   private buildTufts(size: number, dungeon: number, chapter: number): void {
     const tuft = new GeoBuilder();
     const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
+    // Seven thin blades on two radii instead of five fat cones: from above the
+    // old tuft read as a dark star, not as grass.
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const h = 8 + (i % 4) * 1.6;
+      const tilt = 0.2 + (i % 3) * 0.07;
       tuft.add(
-        new THREE.ConeGeometry(0.85, 7 + (i % 3) * 1.8, 3),
+        new THREE.ConeGeometry(0.5, h, 3),
         bladeMat,
-        [Math.cos(a) * 1.9, 3.4, Math.sin(a) * 1.9],
-        [Math.cos(a) * 0.16, a, Math.sin(a) * 0.16],
+        [Math.cos(a) * (1.3 + (i % 2) * 0.8), h / 2, Math.sin(a) * (1.3 + (i % 2) * 0.8)],
+        [Math.sin(a) * tilt, a, -Math.cos(a) * tilt],
       );
     }
     const merged = tuft.build(false, false);
@@ -558,21 +583,21 @@ export class Scenery {
     const lanes = approachLanes(size, this.keepX, this.keepY);
     const places: { x: number; z: number; rot: number; scale: number }[] = [];
     let guard = 0;
-    while (places.length < 1000 && guard < 9000) {
+    while (places.length < 720 && guard < 7000) {
       guard++;
       const x = 40 + rand() * (size - 80);
       const z = 40 + rand() * (size - 80);
       if (Math.hypot(x - this.keepX, z - this.keepY) < 120) continue;
       if (distanceToLanes(x, z, lanes) < 28) continue;
-      places.push({ x, z, rot: rand() * Math.PI * 2, scale: 0.5 + rand() * 0.75 });
+      places.push({ x, z, rot: rand() * Math.PI * 2, scale: 0.45 + rand() * 0.55 });
     }
     const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, Math.max(1, places.length));
     inst.frustumCulled = false;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const color = new THREE.Color();
-    const dark = new THREE.Color(chapter === 5 ? 0xb6c6c9 : 0x6f9a49);
-    const light = new THREE.Color(chapter === 5 ? 0xe8f0f2 : 0xb9d886);
+    const dark = new THREE.Color(chapter === 5 ? 0x9fb0b4 : 0x4f7a36);
+    const light = new THREE.Color(chapter === 5 ? 0xd3dee0 : 0x8fb45f);
     places.forEach((p, i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.rot);
       m.compose(new THREE.Vector3(p.x, 0, p.z), q, new THREE.Vector3(p.scale, p.scale, p.scale));
@@ -604,7 +629,7 @@ export class Scenery {
     const lanes = approachLanes(size, this.keepX, this.keepY);
     const centers: { x: number; z: number }[] = [];
     let guard = 0;
-    while (centers.length < 40 && guard < 1200) {
+    while (centers.length < 26 && guard < 1200) {
       guard++;
       const x = 70 + rand() * (size - 140);
       const z = 70 + rand() * (size - 140);
@@ -613,15 +638,15 @@ export class Scenery {
       centers.push({ x, z });
     }
     const places: { x: number; z: number; rot: number; scale: number; color: number }[] = [];
-    const colors = chapter === 2 ? [0xf0e6a0, 0xe0b8d0, 0xd8d0f0] : [0xf2d75c, 0xf0b8ca, 0xf6f0d8, 0xc9b8ee];
+    const colors = chapter === 2 ? [0xe6d68a, 0xd9a8bc, 0xc7bde0] : [0xe6c94e, 0xdfa6b8, 0xe8d9a8, 0xb8a6df];
     for (const c of centers) {
-      const count = 4 + Math.floor(rand() * 8);
+      const count = 3 + Math.floor(rand() * 5);
       for (let i = 0; i < count; i++) {
         places.push({
-          x: c.x + (rand() - 0.5) * 54,
-          z: c.z + (rand() - 0.5) * 44,
+          x: c.x + (rand() - 0.5) * 42,
+          z: c.z + (rand() - 0.5) * 34,
           rot: rand() * Math.PI * 2,
-          scale: 0.7 + rand() * 0.8,
+          scale: 0.55 + rand() * 0.6,
           color: colors[Math.floor(rand() * colors.length)],
         });
       }

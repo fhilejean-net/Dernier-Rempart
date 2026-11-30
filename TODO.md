@@ -36,7 +36,7 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] Lumière chaude fixe, brouillard léger, vignette, palette saturée (cycle jour/nuit neutralisé)
 - [x] Herbe procédurale propre, chemins de terre, props low-poly
 - [x] Héros : roi chibi **à pied**, couronne dorée visible, cape rouge, épée, 8 paliers d'équipement (bottes)
-- [x] Animations repos / galop / attaque / KO, poussière, ombre, anneau
+- [x] Animations repos / marche / attaque / KO, poussière, ombre, anneau
 - [x] **4 passes** de correction du héros avec captures sous 4 angles (`pass2-angle-*.png`, `pass4-*`)
 - [x] Ennemis cartoon : grosse tête, petites jambes, yeux, couleurs distinctes
 - [x] Poste de guet niveau 1 : vraie tour de pierre à toit rouge (plus un cabanon)
@@ -85,3 +85,14 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] Vérifié : `npm run build`, 22 tests, `check:i18n`, captures haute qualité regardées (prairie, roi, barre de boss, PV ennemis)
 - [ ] Mesure FPS sur un téléphone réel (le navigateur cloud rend en logiciel : ~10 FPS non représentatifs)
 - [ ] Écoute critique du mix audio (toujours impossible dans le navigateur cloud sans son)
+
+## T9. Lumière, sol et démarche (2e passe du 30 novembre)
+- [x] Exposition ACES 1,18 → 0,98, soleil 2,6 → 1,8–2,0, hémisphérique 1,15 → 0,68, ambiante 0,22 → 0,13, bloom 0,26 → 0,16 : fini le vert néon et les blancs brûlés
+- [x] Décalques de sol sur une échelle de hauteurs explicite + `polygonOffset` (neige, place, rive, étang, lac, épaule, route, parvis) et plan proche de la caméra à 20 : le pavage de la cour ne clignote plus
+- [x] Pavage du Donjon (1,16) et anneau de terre (1,08, rayon intérieur 114) séparés ; rampe du château et douve idem
+- [x] Prairie 2048 px, dérives plus petites, brins resserrés ; grain de détail fin à deux échelles avec fondu à distance
+- [x] Touffes d'herbe plus fines et plus sombres (720), fleurs réduites (26 groupes), fantômes de bâtiment à 0,17 d'opacité
+- [x] Démarche du roi adoucie : cadence lissée, rebond 0,4 au lieu de 1,7, genoux, bras 0,30/0,18 ; attaque compacte ; cape effilée avec liseré doré qui laisse voir les bottes
+- [x] Ennemis : rebond réduit de 2,5 à 1,1, ruée d'attaque et écrasement de coup atténués
+- [x] Vérifié : `npx tsc --noEmit`, 22 tests, `npm run build`, `check:i18n`, captures `pass6-final.png` (bureau), `pass6-hero.png` (face) et `pass6-hero-back.png` (cape/dos) regardées en qualité haute, zéro erreur de shader
+- [ ] Mesure FPS sur téléphone réel et écoute audio (non disponibles dans le navigateur cloud)

@@ -23,7 +23,9 @@ export class HeroView {
   private slash: THREE.Mesh;
   private key = '';
   private time = 0;
-  private baseY = 0;
+  private baseY = 1.12;
+  private gait = 0;
+  private stride = 0;
 
   constructor() {
     this.group.add(this.visual);
@@ -112,7 +114,7 @@ export class HeroView {
     const leather = new THREE.MeshStandardMaterial({ color: 0x4a3323, roughness: 0.9, flatShading: true });
     const skin = new THREE.MeshStandardMaterial({ color: 0xf0b58a, roughness: 0.85, flatShading: true });
     const capeColor = save.prestige.activeSkin
-      ? { azure: 0x2e6f9e, crimson: 0xb43a34, gold: 0xd0a23e, jade: 0x3d7b5a, obsidian: 0x33343b, ivory: 0xe0d6bd }[save.prestige.activeSkin] ?? 0xb43a34
+      ? { azure: 0x2e6f9e, crimson: 0xb43a34, gold: 0x9c6a22, jade: 0x3d7b5a, obsidian: 0x33343b, ivory: 0xd6c9ac }[save.prestige.activeSkin] ?? 0xb43a34
       : 0xb43a34;
     const capeMat = new THREE.MeshStandardMaterial({ color: capeColor, roughness: 0.92, side: THREE.DoubleSide, flatShading: true });
     const cloth = new THREE.MeshStandardMaterial({ color: armorTier >= 6 ? 0x8d2f2c : 0x2f5f9e, roughness: 0.92, flatShading: true });
@@ -201,10 +203,29 @@ export class HeroView {
     // Cape: a long red banner, the strongest colour accent on the hero.
     const cape = new THREE.Group();
     cape.position.set(0, 37, -8);
-    const length = 30 + Math.min(14, armorTier * 1.8);
-    cape.add(this.part(new THREE.BoxGeometry(17, length, 0.9), capeMat, 0, -length / 2, 0));
-    cape.add(this.part(new THREE.BoxGeometry(6.5, length * 0.7, 0.9), capeMat, -8.2, -length * 0.4, -1.4, 0, 0, 0.18));
-    cape.add(this.part(new THREE.BoxGeometry(6.5, length * 0.7, 0.9), capeMat, 8.2, -length * 0.4, -1.4, 0, 0, -0.18));
+    // One tapered cloth panel instead of stacked boxes. The old 30–44 unit
+    // slab was partly underground, hid the legs from the game camera and read
+    // as a wooden board from behind.
+    const length = 22 + Math.min(5, armorTier * 0.7);
+    const capeShape = new THREE.Shape();
+    capeShape.moveTo(-6.4, 0);
+    capeShape.lineTo(6.4, 0);
+    capeShape.lineTo(5.1, -length * 0.72);
+    capeShape.lineTo(0, -length);
+    capeShape.lineTo(-5.1, -length * 0.72);
+    capeShape.closePath();
+    const panel = new THREE.Mesh(new THREE.ShapeGeometry(capeShape), capeMat);
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    cape.add(panel);
+    // Two folds and a gold hem break the silhouette: cloth, not a plank.
+    for (const side of [-1, 1]) {
+      cape.add(this.part(new THREE.BoxGeometry(0.7, length * 0.66, 0.45), capeMat, side * 3.2, -length * 0.36, -0.4, 0, 0, side * 0.03));
+    }
+    cape.add(this.part(new THREE.BoxGeometry(10.2, 1.2, 0.7), MAT.gold, 0, -length * 0.68, -0.3));
+    for (const side of [-1, 1]) {
+      cape.add(this.part(new THREE.SphereGeometry(1.4, 8, 6), MAT.gold, side * 5.5, -0.8, -0.4));
+    }
     this.body.add(cape);
     this.cape = cape;
     void hero;
@@ -251,7 +272,10 @@ export class HeroView {
     this.buildLegs(bootsTier, cloth);
     this.buildBody(hero, save);
     this.visual.scale.setScalar(1.05);
-    this.baseY = 0;
+    // Boots bottom out 1.05 units below the visual origin. The Donjon paving
+    // sits at 1.16, so lift the rig to plant the king's feet on the courtyard
+    // instead of sinking his legs into it.
+    this.baseY = 1.12;
     markShadows(this.visual);
     this.slash.castShadow = false;
     this.slash.receiveShadow = false;
@@ -269,47 +293,60 @@ export class HeroView {
     while (delta < -Math.PI) delta += Math.PI * 2;
     this.group.rotation.y += delta * Math.min(1, dt * 14);
     const moving = hero.moving;
-    const walk = this.time * (moving ? 12 : 2.2);
-    const gait = moving ? 1 : 0.07;
+    // Ease the gait instead of switching it: the old binary walk snapped into
+    // a full-amplitude hop on every tap and froze mid-stride on release.
+    this.gait += ((moving ? 1 : 0) - this.gait) * Math.min(1, dt * 8);
+    // The stride keeps advancing while slowing down, so the feet finish their
+    // step rather than stopping in the air.
+    this.stride += dt * (1.6 + this.gait * 7.4);
+    const gait = this.gait;
+    const stride = this.stride;
     this.legs.forEach((entry, i) => {
       const phase = i === 0 ? 0 : Math.PI;
-      const swing = Math.sin(walk + phase);
-      entry.leg.rotation.x = swing * 0.64 * gait;
-      entry.shin.rotation.x = Math.max(0, -swing) * 0.85 * gait;
+      const swing = Math.sin(stride + phase);
+      entry.leg.rotation.x = swing * 0.42 * gait;
+      // The knee folds on the back half of the step: that is what keeps the
+      // boot from skating through the grass.
+      entry.shin.rotation.x = Math.max(0, Math.sin(stride + phase + 1.05)) * 0.58 * gait;
     });
-    this.body.position.y = Math.abs(Math.sin(walk)) * 1.7 * gait + (moving ? 0 : Math.sin(this.time * 1.8) * 0.5);
-    this.body.rotation.z = Math.sin(walk) * 0.024 * gait;
-    this.body.rotation.x = moving ? 0.05 : 0;
-    this.armL.rotation.x = -Math.sin(walk) * 0.5 * gait;
-    this.armR.rotation.x = Math.sin(walk) * 0.5 * gait;
-    this.armL.rotation.z = 0.16 + Math.cos(walk) * 0.03 * gait;
-    this.armR.rotation.z = -0.16 - Math.cos(walk) * 0.03 * gait;
+    // Two small rises per stride instead of a pogo: the torso moves 0.4 units,
+    // not 1.7, and the legs (a separate group) stay planted.
+    this.body.position.y = Math.abs(Math.cos(stride)) * 0.4 * gait + Math.sin(this.time * 1.6) * 0.22 * (1 - gait);
+    this.body.rotation.z = Math.sin(stride) * 0.009 * gait;
+    this.body.rotation.x = gait * 0.035;
+    this.head.rotation.z = -Math.sin(stride) * 0.014 * gait;
+    this.head.rotation.y = Math.sin(this.time * 0.45) * 0.03 * (1 - gait);
+    this.armL.rotation.x = -Math.sin(stride) * 0.3 * gait;
+    this.armR.rotation.x = Math.sin(stride) * 0.18 * gait;
+    this.armL.rotation.z = 0.12 + Math.cos(stride) * 0.02 * gait;
+    this.armR.rotation.z = -0.12 - Math.cos(stride) * 0.02 * gait;
     if (this.cape) {
-      const flap = Math.sin(this.time * (moving ? 8 : 2)) * (moving ? 0.16 : 0.05);
-      this.cape.rotation.x = 0.24 + flap;
-      this.cape.rotation.z = Math.sin(this.time * 5) * 0.04;
+      const flap = Math.sin(this.time * (moving ? 5.2 : 1.7)) * (moving ? 0.055 : 0.02) + gait * 0.05;
+      this.cape.rotation.x = 0.22 + flap;
+      this.cape.rotation.z = Math.sin(this.time * 3.1) * 0.02 * gait;
     }
-    if (this.crown) this.crown.rotation.y = Math.sin(this.time * 0.8) * 0.05;
+    if (this.crown) this.crown.rotation.y = Math.sin(this.time * 0.8) * 0.012;
 
-    // Attack: the sword sweeps forward and the whole body leans in.
+    // Attack: a compact wrist-led chop with a fast wind-up, not a full-body
+    // windmill. The sword still clears the hip at rest.
     const attack = Math.max(0, Math.min(0.22, hero.anim)) / 0.22;
-    const swing = attack > 0 ? Math.sin((1 - attack) * Math.PI) : 0;
-    this.armR.rotation.x -= swing * 1.9;
-    // Rest: point down beside the leg. Attack: sweep up over the shoulder.
-    this.swordPivot.rotation.z = -2.5 + swing * 2.4;
-    this.swordPivot.rotation.x = swing * 0.3;
-    this.armL.rotation.x -= swing * 0.35;
-    this.body.rotation.x += swing * 0.12;
+    const progress = 1 - attack;
+    const swing = attack > 0 ? Math.sin(Math.pow(progress, 0.7) * Math.PI) : 0;
+    this.armR.rotation.x -= swing * 1.1;
+    this.swordPivot.rotation.z = -2.5 + swing * 1.55;
+    this.swordPivot.rotation.x = swing * 0.32;
+    this.armL.rotation.x -= swing * 0.2;
+    this.body.rotation.x += swing * 0.055;
     const slashMat = this.slash.material as THREE.MeshBasicMaterial;
     slashMat.color.setHex(hero.id === 'mage' ? 0x9fe3ff : hero.id === 'archer' ? 0xffe0a0 : 0xffd166);
-    slashMat.opacity = swing * 0.55;
+    slashMat.opacity = swing * 0.38;
     this.slash.visible = swing > 0.02;
-    this.slash.scale.setScalar(0.85 + swing * 0.4);
-    this.slash.rotation.z = -0.4 + swing * 1.5;
-    (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.32 + Math.sin(this.time * 3) * 0.08 + (moving ? 0.1 : 0);
+    this.slash.scale.setScalar(0.85 + swing * 0.24);
+    this.slash.rotation.z = -0.4 + swing * 1.1;
+    (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.28 + Math.sin(this.time * 3) * 0.05 + (moving ? 0.08 : 0);
     if (hero.hp <= 0 || hero.downCount > 0) {
-      this.visual.rotation.z += (-0.9 - this.visual.rotation.z) * Math.min(1, dt * 4);
-      this.visual.position.y += (-6 - this.visual.position.y) * Math.min(1, dt * 4);
+      this.visual.rotation.z += (-1.2 - this.visual.rotation.z) * Math.min(1, dt * 4);
+      this.visual.position.y += (this.baseY - 4 - this.visual.position.y) * Math.min(1, dt * 4);
     } else {
       this.visual.rotation.z += (0 - this.visual.rotation.z) * Math.min(1, dt * 8);
       this.visual.position.y += (this.baseY - this.visual.position.y) * Math.min(1, dt * 8);

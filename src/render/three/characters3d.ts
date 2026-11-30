@@ -319,15 +319,17 @@ export class EnemyViews {
         const runtimeScale = Number.isFinite(e.scale) ? Math.max(0.7, Math.min(1.25, e.scale)) : 1;
         const scale = e.boss ? 1.45 : (e.def.behavior === 'tank' ? 1.15 : 1) * runtimeScale;
         const anim = Number.isFinite(e.anim) ? e.anim : 0;
-        const fly = e.def.flying ? 16 + Math.sin(anim * 2.5 + e.id) * 2 : 0;
-        const bob = e.def.flying ? Math.sin(anim * 2.5) * 1.5 : Math.abs(Math.sin(anim * 8 + e.id)) * 2.5;
+        const fly = e.def.flying ? 18 + Math.sin(anim * 2.2 + e.id) * 1.2 : 0;
+        // Enemies used to pogo 2.5 units at a time: a low, smooth weight shift
+        // reads as marching instead of a cartoon bounce.
+        const bob = e.def.flying ? Math.sin(anim * 2.2) * 1.1 : (Math.sin(anim * 6.4 + e.id) * 0.5 + 0.5) * 1.1;
         const hit = e.hitFlash > 0 ? 1 + e.hitFlash * 3 : 1;
         const atk = Number.isFinite(e.attackFlash) ? Math.max(0, Math.min(1, e.attackFlash / 0.28)) : 0;
         const facing = Number.isFinite(e.facing) ? e.facing : ((e.dir ?? 1) > 0 ? Math.PI / 2 : -Math.PI / 2);
-        const lunge = atk * 3;
+        const lunge = atk * 2;
         dummy.position.set(e.x + Math.sin(facing) * lunge, fly + bob, e.y + Math.cos(facing) * lunge);
-        dummy.rotation.set(atk * 0.22, facing, (Number.isFinite(e.slowPct) ? e.slowPct : 0) > 0 ? 0.08 : 0);
-        dummy.scale.set(scale * hit, scale * (1 - (e.hitFlash > 0 ? e.hitFlash * 0.5 : 0)), scale * hit);
+        dummy.rotation.set(atk * 0.12, facing, (Number.isFinite(e.slowPct) ? e.slowPct : 0) > 0 ? 0.05 : 0);
+        dummy.scale.set(scale * hit, scale * (1 - (e.hitFlash > 0 ? e.hitFlash * 0.35 : 0)), scale * hit);
         dummy.updateMatrix();
         for (const im of archetype.meshes) im.setMatrixAt(index, dummy.matrix);
         archetype.last.set(e.id, { x: e.x, z: e.y, scale, facing });
@@ -343,7 +345,7 @@ export class EnemyViews {
         }
         if (index >= archetype.capacity) continue;
         const p = 1 - dying.t / 0.55;
-        dummy.position.set(dying.x + p * 4, 2 + Math.sin(p * Math.PI) * 4, dying.z);
+        dummy.position.set(dying.x + p * 4, 1 + Math.sin(p * Math.PI) * 2.2, dying.z);
         dummy.rotation.set(0, dying.facing, Math.PI / 2 * Math.min(1, p * 1.6));
         const s = dying.scale * (1 - p * 0.35);
         dummy.scale.set(s, s, s);

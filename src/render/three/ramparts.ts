@@ -143,16 +143,26 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   }
 
   if (lvl >= 5) {
-    const bank = new THREE.Mesh(new THREE.RingGeometry(radius + 4, radius + 50, 48), MAT.dirt);
+    // Bank and moat overlap by ~28 units: 5 cm of height was not enough and
+    // the water flickered against the earth. Separate them clearly and bias
+    // the water forward in depth.
+    const bankMat = MAT.dirt.clone();
+    bankMat.polygonOffset = true;
+    bankMat.polygonOffsetFactor = -1;
+    bankMat.polygonOffsetUnits = -2;
+    const bank = new THREE.Mesh(new THREE.RingGeometry(radius + 4, radius + 50, 48), bankMat);
     bank.rotation.x = -Math.PI / 2;
-    bank.position.set(cx, 0.035, cz);
+    bank.position.set(cx, 0.2, cz);
     bank.receiveShadow = true;
     const moatMat = MAT.water.clone();
     moatMat.color.setHex(0x2e667c);
     moatMat.opacity = 0.72;
+    moatMat.polygonOffset = true;
+    moatMat.polygonOffsetFactor = -1;
+    moatMat.polygonOffsetUnits = -4;
     const moat = new THREE.Mesh(new THREE.RingGeometry(radius + 13, radius + 41, 48), moatMat);
     moat.rotation.x = -Math.PI / 2;
-    moat.position.set(cx, 0.085, cz);
+    moat.position.set(cx, 0.42, cz);
     moat.receiveShadow = true;
     // Wooden bridges keep the gates readable over the water.
     for (const gate of gates) {

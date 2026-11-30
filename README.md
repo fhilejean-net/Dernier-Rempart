@@ -4,7 +4,7 @@
 
 Le rendu est un **diorama 3D cartoon low-poly** dans Three.js : lumière chaude fixe, ombres douces, herbe dessinée, modèles colorés, foules instanciées. La caméra est inclinée à 55° avec un FOV de 35° pour garder le petit roi à pied lisible au milieu des ennemis. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
 
-[![Le roi à pied, le Donjon et la prairie](docs/screenshots/pass5-final.png)](docs/screenshots/pass5-final.png)
+[![Le roi à pied, le Donjon et la prairie](docs/screenshots/pass6-final.png)](docs/screenshots/pass6-final.png)
 
 ## Lancer le jeu
 
@@ -73,8 +73,8 @@ Le jeu est pensé portrait d'abord, mais le paysage est supporté. `touch-action
 La simulation, les données, la sauvegarde et l'interface sont inchangées ; seule la couche de rendu a été remplacée par **Three.js 0.180**.
 
 - **Caméra de dessus inclinée à 56°** qui suit le héros ; le zoom s'adapte à la taille de la base.
-- **Éclairage directionnel avec ombres**, ciel, brouillard, cycle jour/nuit, torches allumées la nuit et bloom/vignette en qualité élevée.
-- **Terrain texturé**, chemins pavés, arbres, rochers et végétation par chapitre ; les arbres et rochers sont des `InstancedMesh`.
+- **Éclairage directionnel avec ombres**, ciel et brouillard assortis, bloom discret et vignette en qualité élevée. L'exposition est réglée pour que la prairie reste verte au lieu de se couper en néon.
+- **Prairie peinte** (2048 px, dérive de teintes, brins, fleurs) avec un grain de détail à deux échelles fondu au loin ; routes, place, étang et neige sont posés sur des hauteurs distinctes pour éviter le z-fighting. Arbres, rochers et végétation sont des `InstancedMesh`.
 - **Bâtiments et Donjon** assemblés à partir de primitives et de textures PBR ; chaque palier change la silhouette, pas seulement la couleur.
 - **Ennemis en `InstancedMesh` par type**, animations légères de marche/attaque/mort, pooling et LOD de fait.
 - **Qualité Bas / Moyen / Élevé / Auto** : le DPR est plafonné à 2, les ombres et le post-traitement sont désactivés en basse qualité, et le mode Auto réduit la qualité si les FPS baissent. Les textures normales sont retirées en basse qualité.

@@ -124,8 +124,8 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 ## 12. Vérifications effectuées
 
 - `npm run build` : TypeScript strict + build Vite.
-- `npm test` : 21 tests Vitest (économie, coûts, hors-ligne, prestige, normalisation/export de sauvegarde, générateur sur 50 vagues, boss, directions, hordes, i18n).
-- `npm run check:i18n` : 263 clés, aucune clé littérale manquante ni dupliquée.
+- `npm test` : 22 tests Vitest (économie, coûts, hors-ligne, prestige, normalisation/export de sauvegarde, générateur sur 50 vagues, boss, directions, hordes, i18n).
+- `npm run check:i18n` : 301 clés, aucune clé littérale manquante ni dupliquée.
 - Version publiée testée dans le navigateur cloud (30 novembre 2026) : 6 touches réelles + un glissement tactile, zéro erreur console, plus de 5 minutes de déplacement sans crash ; construction à l'arrêt, non-achat en courant, sortie/retour pour le palier 2 ; vague 1 à 3 ennemis et Donjon invulnérable avant la vague 4.
 - `tests/e2e/live.spec.ts` rejoue ces gestes sur la version publiée (Chromium + WebKit, mobile + bureau) dans GitHub Actions ; il échoue sur toute erreur console ou tout crash.
 - Passe « sol / héros à pied / HUD » (30 novembre 2026) : build, 22 tests et i18n verts ; captures `pass5-final.png`, `pass5-boss.png`, `pass5-hero3.png` regardées dans le navigateur cloud en qualité haute (prairie, plateforme, roi à pied, barre de boss à 62 %, PV ennemis). La fluidité mobile réelle n'a pas pu être mesurée (rendu logiciel du navigateur cloud).
@@ -141,3 +141,13 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 - La musique procédurale est volontairement simple (nappe/percussions synthétisées) pour rester légère.
 - Le service worker ne s'active qu'en production ; en développement, le navigateur sert les modules Vite.
 - Les tests Playwright locaux exigent Chromium ; la suite `test:live` tourne dans GitHub Actions après chaque déploiement (`e2e-live`).
+
+## 14. Passe lumière, sol et démarche (30 novembre 2026)
+
+La passe précédente avait corrigé la géométrie du sol, mais la scène restait surexposée et le pavage de la cour scintillait. Cette passe attaque les trois causes.
+
+- **Lumière** : exposition ACES 1,18 → 0,98, soleil 2,6 → 1,8–2,0, hémisphérique 1,15 → 0,68, ambiante 0,22 → 0,13, remplissage 0,55 → 0,38, bloom 0,26/0,82 → 0,16/0,90. Le vert de la prairie ne se coupe plus en néon ; les faces à l'ombre restent lisibles grâce à un hémisphérique chaud et une ambiante légère, sans remonter l'ensemble. Vignette 0,26 pour cadrer.
+- **Z-fighting** : toutes les surfaces plates (prairie, neige, place, rive, étang, lac, épaule, route, parvis) sont posées sur une échelle de hauteurs explicite et reçoivent un `polygonOffset` différent. La caméra passe de `near = 1` à `near = 20` : la précision du depth buffer est multipliée par 20 et les décalques cessent de clignoter au loin. Le pavage du Donjon (1,16) et son anneau de terre (1,08, rayon intérieur 114) ne se chevauchent plus ; la rampe du château et la douve sont séparées de la même façon.
+- **Prairie** : texture peinte 2048 px, dérives réduites (3,5–12 % de la carte au lieu de 5–21 %), brins plus serrés ; le grain de détail est une texture 256 px de pixels isolés, échantillonnée à deux échelles premières entre elles, avec un fondu à 500–1200 unités. Les touffes passent de 5 cônes épais à 7 brins fins, plus sombres, et de 1000 à 720 exemplaires ; les fleurs de 40 à 26 groupes. Les fantômes de bâtiment passent de 0,22 à 0,17 d'opacité pour ne plus faire de grandes flaques pâles.
+- **Démarche** : la cadence est lissée (`gait`), la phase continue d'avancer à l'arrêt pour finir le pas, les genoux se plient sur la moitié arrière du pas, le rebond du torse passe de 1,7 à 0,4 unité et les bras de 0,5 à 0,30/0,18 rad. L'attaque est un coup de poignet compact (1,1 rad) au lieu d'un moulin à 1,9 rad. La cape devient un panneau effilé avec ourlet doré et attaches, longueur 22–25 au lieu de 30–44 : elle ne traverse plus le sol et laisse voir les bottes. Les ennemis rebondissent de 1,1 unité au lieu de 2,5.
+- **Vérification** : `npx tsc --noEmit`, `npm test` (22/22), `npm run build`, `check:i18n` ; captures bureau `pass6-final.png` et gros plans `pass6-hero.png` / `pass6-hero-back.png` regardées dans le navigateur cloud (qualité haute, zéro erreur de shader). Le z-fighting se juge sur image fixe par l'absence de rayures ; un scintillement temporel n'a pas pu être filmé. FPS téléphone et audio restent non mesurables ici.

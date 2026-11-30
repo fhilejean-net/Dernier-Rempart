@@ -93,21 +93,25 @@ export class Renderer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias, alpha: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    // The meadow used to clip to a neon green under a 1.18 exposure + 2.6 sun.
+    // A slightly underexposed key keeps the painted greens readable.
+    this.renderer.toneMappingExposure = 0.98;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.camera = new THREE.PerspectiveCamera(35, 1, 1, 6000);
+    // near = 20 instead of 1: the diorama is never closer than ~400 units, and
+    // the extra depth precision is what stops the flat ground decals z-fighting.
+    this.camera = new THREE.PerspectiveCamera(35, 1, 20, 6000);
     this.camera.position.set(450, 700, 1000);
 
-    // Warm, saturated golden-hour sky instead of the old cold blue-grey.
-    this.scene.background = new THREE.Color(0x8fc9d8);
-    this.scene.fog = new THREE.Fog(0x9fd0d8, 900, 2400);
+    // Warm afternoon sky, one notch deeper than the bleached cyan it replaced.
+    this.scene.background = new THREE.Color(0x7fb4c8);
+    this.scene.fog = new THREE.Fog(0x8ab6c4, 900, 2400);
 
-    this.hemi = new THREE.HemisphereLight(0xd8ecff, 0x8a6a44, 1.15);
+    this.hemi = new THREE.HemisphereLight(0xd6e9f7, 0x7a6042, 0.68);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0xffe9c8, 0.22);
+    this.ambient = new THREE.AmbientLight(0xffe9c8, 0.13);
     this.scene.add(this.ambient);
-    this.sun = new THREE.DirectionalLight(0xffd9a0, 2.6);
+    this.sun = new THREE.DirectionalLight(0xffd9a0, 2.0);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.left = -460;
@@ -119,7 +123,7 @@ export class Renderer {
     this.sun.shadow.bias = -0.00012;
     this.sun.shadow.normalBias = 1.2;
     this.scene.add(this.sun, this.sun.target);
-    this.fill = new THREE.DirectionalLight(0x9bb7d6, 0.55);
+    this.fill = new THREE.DirectionalLight(0x9bb7d6, 0.38);
     this.fill.position.set(-400, 250, -300);
     this.scene.add(this.fill);
     this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(34, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffefc3, fog: false }));
@@ -238,7 +242,7 @@ export class Renderer {
     shape.lineTo(-9, 4);
     shape.lineTo(-22, 4);
     shape.closePath();
-    const guideMesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+    const guideMesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
     guideMesh.rotation.x = -Math.PI / 2;
     guideMesh.position.y = 0.8;
     guide.add(guideMesh);
@@ -335,7 +339,7 @@ export class Renderer {
     if (high && !this.coarse && !this.composer) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(this.cssW, this.cssH), 0.26, 0.55, 0.82);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(this.cssW, this.cssH), 0.16, 0.4, 0.9);
       this.composer.addPass(this.bloom);
     }
     if (!high && this.composer) {
@@ -415,18 +419,18 @@ export class Renderer {
    */
   private updateDayNight(_g: Game): void {
     const drift = Math.sin(this.time * 0.012) * 0.5 + 0.5;
-    this.sun.intensity = 2.35 + drift * 0.35;
-    this.sun.color.setHSL(0.085, 0.55, 0.66 + drift * 0.04);
-    this.hemi.intensity = 0.9 + drift * 0.12;
-    this.hemi.color.setHex(0xd8ecff);
-    this.ambient.intensity = 0.2 + drift * 0.05;
-    this.fill.intensity = 0.5;
+    this.sun.intensity = 1.8 + drift * 0.22;
+    this.sun.color.setHSL(0.085, 0.52, 0.63 + drift * 0.03);
+    this.hemi.intensity = 0.62 + drift * 0.06;
+    this.hemi.color.setHex(0xd6e9f7);
+    this.ambient.intensity = 0.11 + drift * 0.02;
+    this.fill.intensity = 0.36;
     this.fill.color.setHex(0xb7d4ef);
     this.sunDisc.position.set(this.camX + 900, 760, this.camY - 900);
     this.torchLights.forEach((light) => {
       light.intensity = 0;
     });
-    if (this.vignette) this.vignette.style.opacity = '0.18';
+    if (this.vignette) this.vignette.style.opacity = '0.26';
   }
 
   private syncDonjon(g: Game): void {
@@ -529,9 +533,9 @@ export class Renderer {
         view.glow!.visible = showRing;
         view.ring.scale.setScalar(pulse * (nearby ? 1 : 0.94));
         const active = !!slot.task;
-        (view.ring.material as THREE.MeshBasicMaterial).opacity = active ? 0.95 : nearby ? 0.8 : 0.55;
+        (view.ring.material as THREE.MeshBasicMaterial).opacity = active ? 0.82 : nearby ? 0.68 : 0.44;
         (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color);
-        (view.glow!.material as THREE.MeshBasicMaterial).opacity = active ? 0.28 : nearby ? 0.16 : 0.1;
+        (view.glow!.material as THREE.MeshBasicMaterial).opacity = active ? 0.18 : nearby ? 0.09 : 0.05;
         (view.glow!.material as THREE.MeshBasicMaterial).color.setHex(color);
       }
       if (view.ghost) {

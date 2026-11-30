@@ -642,7 +642,7 @@ export function donjonModel(level: number): THREE.Group {
   const innerThatch = MAT.thatchDark;
   // A low kerb, not an 8-unit mound: the old platform buried the hero's legs
   // and its stretched cylinder-cap UVs turned the apron into a flat beige ring.
-  b.cylinder(124, 132, 1.2, MAT.dirt, [0, 0.5, 0], 32);
+  b.cylinder(124, 132, 1.0, MAT.dirt, [0, 0.5, 0], 32);
 
   // Three rings of settlement grow around the keep with the dungeon level.
   const houseCount = Math.min(12, Math.max(0, lvl - 2) * 2);
@@ -841,18 +841,27 @@ export function donjonModel(level: number): THREE.Group {
     }
     return geometry;
   };
+  // The paving and the earth ring used to sit 1 cm apart while overlapping:
+  // at this camera distance they z-fought into a flickering striped courtyard.
+  // Give each layer its own height (above the 1.1 kerb cap) and a depth bias.
   const pavingMat = MAT.path.clone();
-  pavingMat.color.setHex(0xd8c9aa);
+  pavingMat.color.setHex(0xc3b291);
+  pavingMat.polygonOffset = true;
+  pavingMat.polygonOffsetFactor = -1;
+  pavingMat.polygonOffsetUnits = -2;
   const paving = new THREE.Mesh(scaleUv(new THREE.CircleGeometry(113, 44), 226 / 44), pavingMat);
   paving.rotation.x = -Math.PI / 2;
-  paving.position.y = 1.13;
+  paving.position.y = 1.16;
   paving.receiveShadow = true;
   group.add(paving);
   const apronMat = MAT.path.clone();
-  apronMat.color.setHex(0x9d7d57);
-  const apron = new THREE.Mesh(scaleUv(new THREE.RingGeometry(112, 131, 44), 262 / 44), apronMat);
+  apronMat.color.setHex(0x8a6c4c);
+  apronMat.polygonOffset = true;
+  apronMat.polygonOffsetFactor = -1;
+  apronMat.polygonOffsetUnits = -3;
+  const apron = new THREE.Mesh(scaleUv(new THREE.RingGeometry(114, 131, 44), 262 / 44), apronMat);
   apron.rotation.x = -Math.PI / 2;
-  apron.position.y = 1.12;
+  apron.position.y = 1.08;
   apron.receiveShadow = true;
   group.add(apron);
 
