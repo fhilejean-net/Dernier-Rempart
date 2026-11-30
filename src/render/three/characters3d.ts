@@ -110,8 +110,9 @@ export class HeroView {
     // Tail.
     const tail = new THREE.Group();
     tail.position.set(0, 27, -20);
-    tail.add(this.part(new THREE.ConeGeometry(3.6, 18, 6), dark, 0, -6, -3, -0.5));
-    tail.add(this.part(new THREE.ConeGeometry(2.6, 12, 6), dark, 0, -11, -7, -0.9));
+    const tailMat = new THREE.MeshStandardMaterial({ color: 0x5d4230, roughness: 0.9, flatShading: true });
+    tail.add(this.part(new THREE.ConeGeometry(4.2, 22, 6), tailMat, 0, -8, -4, -0.5));
+    tail.add(this.part(new THREE.ConeGeometry(3, 14, 6), tailMat, 0, -14, -9, -0.9));
     this.horse.add(tail);
     this.tail = tail;
 
@@ -192,9 +193,12 @@ export class HeroView {
       this.head.add(this.part(new THREE.SphereGeometry(0.5, 6, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }), side * 4.4, 1.8, 10.4));
       this.head.add(this.part(new THREE.BoxGeometry(3, 0.7, 1), new THREE.MeshStandardMaterial({ color: 0x7a4a32, roughness: 0.8 }), side * 3.9, 4, 9.6, 0, 0, side * -0.16));
     }
-    this.head.add(this.part(new THREE.BoxGeometry(3.6, 0.9, 1), new THREE.MeshStandardMaterial({ color: 0x9c5a4a, roughness: 0.8 }), 0, -3.8, 10));
-    // A short white goatee under the smile; no white ball around the face.
-    this.head.add(this.part(new THREE.ConeGeometry(2.6, 3.6, 6), new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.95, flatShading: true }), 0, -7.6, 8.6, Math.PI));
+    this.head.add(this.part(new THREE.BoxGeometry(3.8, 1, 1), new THREE.MeshStandardMaterial({ color: 0x9c5a4a, roughness: 0.8 }), 0, -3.6, 10));
+    this.head.add(this.part(new THREE.SphereGeometry(1.5, 7, 5), new THREE.MeshStandardMaterial({ color: 0xf0b090, roughness: 0.7 }), 0, -1.2, 10.1, 0, 0, 0));
+    // Rosy cheeks: the fastest way to read "friendly chibi king" at 100 px.
+    for (const side of [-1, 1]) {
+      this.head.add(this.part(new THREE.SphereGeometry(1.9, 8, 6), new THREE.MeshStandardMaterial({ color: 0xe48f7e, roughness: 0.9, transparent: true, opacity: 0.75 }), side * 6.2, -2.4, 8.6));
+    }
     this.rider.add(this.head);
 
     // Crown: a fat gold band with five points and a ruby. Always worn.
@@ -249,10 +253,10 @@ export class HeroView {
     // Cape: a long red banner, the strongest colour accent on the hero.
     const cape = new THREE.Group();
     cape.position.set(0, 18, -7.6);
-    const length = 22 + Math.min(18, armorTier * 2.2);
-    cape.add(this.part(new THREE.BoxGeometry(15, length, 0.9), capeMat, 0, -length / 2, 0));
-    cape.add(this.part(new THREE.BoxGeometry(6, length * 0.7, 0.9), capeMat, -7.4, -length * 0.4, -1.4, 0, 0, 0.18));
-    cape.add(this.part(new THREE.BoxGeometry(6, length * 0.7, 0.9), capeMat, 7.4, -length * 0.4, -1.4, 0, 0, -0.18));
+    const length = 26 + Math.min(18, armorTier * 2.2);
+    cape.add(this.part(new THREE.BoxGeometry(17, length, 0.9), capeMat, 0, -length / 2, 0));
+    cape.add(this.part(new THREE.BoxGeometry(6.5, length * 0.7, 0.9), capeMat, -8.2, -length * 0.4, -1.4, 0, 0, 0.18));
+    cape.add(this.part(new THREE.BoxGeometry(6.5, length * 0.7, 0.9), capeMat, 8.2, -length * 0.4, -1.4, 0, 0, -0.18));
     this.rider.add(cape);
     this.cape = cape;
   }
@@ -337,7 +341,7 @@ export class HeroView {
     if (this.tail) this.tail.rotation.y = Math.sin(this.time * 3.4) * 0.28 + (moving ? 0.25 : 0);
     if (this.cape) {
       const flap = Math.sin(this.time * (moving ? 9 : 2)) * (moving ? 0.18 : 0.05);
-      this.cape.rotation.x = 0.14 + flap;
+      this.cape.rotation.x = 0.34 + flap;
       this.cape.rotation.z = Math.sin(this.time * 5) * 0.04;
     }
     // Attack: the sword sweeps forward and the whole mount leans in.

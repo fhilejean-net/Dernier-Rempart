@@ -63,12 +63,23 @@ function addBuilding(type: BuildingType, tier: number, branch: number): GeoBuild
     case 'archers': {
       base(b, 38);
       if (t === 1) {
-        b.box(28, 2, 28, MAT.wood, [0, 2, 0]);
-        for (const [x, z] of [[-11, -11], [11, -11], [-11, 11], [11, 11]]) b.cylinder(1.5, 2, 28, MAT.woodDark, [x, 16, z], 6);
-        b.box(30, 2.6, 30, MAT.wood, [0, 31, 0]);
-        b.box(32, 2, 4, MAT.woodDark, [0, 35, -13]);
-        b.box(4, 2, 32, MAT.woodDark, [-14, 35, 0]);
-        b.pyramid(34, 17, 34, MAT.thatch, [0, 44, 0]);
+        // A real watchtower from the first coin: stone footing, open timber
+        // deck, bright red roof and a banner — not a garden shed.
+        b.cylinder(13, 15, 4, MAT.stoneDark, [0, 2, 0], 12);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          b.cylinder(1.4, 1.9, 30, MAT.woodDark, [Math.cos(a) * 10.4, 19, Math.sin(a) * 10.4], 6);
+        }
+        b.cylinder(14.5, 14.5, 2.6, MAT.wood, [0, 33, 0], 14);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          b.box(4.2, 5.4, 1.2, MAT.woodDark, [Math.cos(a) * 12.6, 37, Math.sin(a) * 12.6], [0, -a, 0]);
+        }
+        b.cone(17, 15, MAT.tile, [0, 46, 0], 12);
+        b.cylinder(2.2, 2.2, 5, MAT.woodDark, [0, 55, 0], 6);
+        addFlag(b, 0, 0, 60, MAT.clothRed);
+        b.box(5.4, 26, 1.2, MAT.woodDark, [0, 15, 13.4], [0.08, 0, 0]);
+        addTorch(b, -13.5, 12);
       } else if (t === 2) {
         towerBody(b, 15, 40);
         b.cylinder(19, 16, 3, MAT.woodDark, [0, 39, 0], 12);
