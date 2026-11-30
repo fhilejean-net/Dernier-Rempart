@@ -173,12 +173,12 @@ async function plots(page: Page): Promise<PlotState> {
     const g = (window as unknown as {
       __drGame: {
         save: { coins: number };
-        slots: { building: { level: number } | null }[];
+        slots: { building: { tier: number } | null }[];
       };
     }).__drGame;
     const built = g.slots.filter((s) => s.building);
     return {
-      level: Math.max(0, ...built.map((s) => s.building?.level ?? 0)),
+      level: Math.max(0, ...built.map((s) => s.building?.tier ?? 0)),
       coins: g.save.coins,
       buildings: built.length,
     };

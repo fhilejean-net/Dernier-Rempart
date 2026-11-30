@@ -171,11 +171,11 @@ export class Scenery {
 
   private buildGround(g: THREE.Group, size: number, dungeon: number, chapter: number): void {
     const grassMat = MAT.grass.clone();
-    // Desaturated, colder grass makes the warm torchlight and stone read as a
-    // place worth defending instead of a bright toy board.
-    grassMat.color.setHex(chapter === 2 ? 0x849b67 : 0x8a9f6d);
-    if (chapter === 3) grassMat.color.setHex(0x708263);
-    if (chapter === 4) grassMat.color.setHex(0x9b907b);
+    // Saturated, warm meadow: the ad look, not a muddy field. The texture keeps
+    // the small detail, the tint keeps it bright at the game camera angle.
+    grassMat.color.setHex(chapter === 2 ? 0xd9e6b4 : 0xeef4d8);
+    if (chapter === 3) grassMat.color.setHex(0xd9d3a8);
+    if (chapter === 4) grassMat.color.setHex(0xe6d9bc);
     if (chapter === 5) {
       grassMat.map = null;
       grassMat.color.setHex(0xdce5e7);

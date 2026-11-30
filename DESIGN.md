@@ -12,8 +12,8 @@ Tout le contenu est original : **Dernier Rempart**, ses bâtiments, héros, chap
 
 | Phase | Durée / règle | Décision |
 | --- | --- | --- |
-| Préparation | 25 s, décompte | Lancer tôt donne `3 pièces × secondes restantes` ; le joueur peut couper l'attente. |
-| Vague | 1 à 4 directions | Les ennemis apparaissent selon un planning déterministe (`buildSpawnQueue`), avec renforts échelonnés. |
+| Préparation | 60 s au départ, 38 s ensuite | Lancer tôt donne `3 pièces × secondes restantes`. La vague 1 attend la première construction (ou 60 s) : aucun compte à rebours stressant avant d'avoir bâti. |
+| Vague | 1 à 4 directions | Une seule route jusqu'à la vague 5, la 2e à la 6, la 3e à la 16, la 4e à la 21, annoncée par un cor. Les ennemis apparaissent selon un planning déterministe et une approche lente. |
 | Butin | Permanent | Pièces aimantées vers le héros ; les bâtiments économiques produisent des tas à collecter. |
 | Récompense | Fin de vague | Butin + récompense de vague + coffre éventuel (30 % + chance) + relique éventuelle. |
 | Défaite | Donjon à 0 | Bâtiments réparés, 50 % des pièces de la vague conservées, conseil, rejeu immédiat. |
@@ -21,14 +21,20 @@ Tout le contenu est original : **Dernier Rempart**, ses bâtiments, héros, chap
 
 Objectifs de rythme : première construction possible en quelques secondes (75 pièces de départ, tour d'archers à 50), Donjon 2 à 500 pièces et vague 4, premier boss à la vague 10. Le bot déterministe (`npm run balance`, `scripts/balance-bot.ts`) joue la campagne en simulation accélérée et donne le meilleur temps théorique (sans temps de déplacement ni hésitation humaine) : Donjon 2 ~3 min, premier boss ~7 min, 50 vagues ~1 h 48. Ces temps sont une borne basse ; les 50 vagues actuelles ne permettent pas d'atteindre 8–10 h sans allonger artificiellement chaque vague. Le détail et les limites sont mesurés par le bot à chaque changement de données.
 
-## 3. Construction par présence
+## 3. Construction par cercle (le geste de la pub)
 
-- Le héros doit rester à moins de **62 px** d'un emplacement ; le plus proche devient actif.
-- Un achat démarre automatiquement si les pièces suffisent : coût débité, pièces qui volent, anneau qui se remplit (1,7 s construction, 2,1 s amélioration, 1,3 s réparation).
-- La progression ralentit à 40 % si le héros marche et s'arrête s'il quitte l'emplacement. Les constructions déjà payées restent en attente.
-- **Rester sur place enchaîne les améliorations** tant que le joueur a les pièces. C'est assumé : c'est le « pilote automatique » du tycoon, et le joueur reprend la main en bougeant. Les pièces dépensées ne sont jamais perdues en cas de rechargement : `pendingBuilds` est remboursé au chargement.
-- Les emplacements libres (`kind: 'free'`) ouvrent un menu radial ; les autres imposent un type de bâtiment, ce qui rend la carte lisible et les choix stratégiques.
-- Un embranchement (deux spécialisations) est proposé aux paliers 3 et 4 des tours, avec des statistiques et un dessin différents.
+Le clic et le menu radial ont été supprimés : **chaque cercle au sol est un bâtiment précis** et le seul geste est de s'y tenir.
+
+- Un cercle fait **62 unités de rayon** (environ trois largeurs de héros), avec un bord net, une pulsation lente et un remplissage translucide.
+- Couleurs : **doré** = achetable, **rouge** = pas assez de pièces, **vert** = chantier en cours, **bleu** = amélioration disponible.
+- Au centre : la silhouette fantôme du bâtiment, son nom, son icône de catégorie, le coût (rouge si trop cher) et, pour une amélioration, le gain (« +30 % dégâts »).
+- **Achat** : il faut rester quasi immobile **0,55 s** dans le cercle, puis un anneau se remplit pendant que les pièces volent vers le chantier. Les pièces ne sont débitées qu'à **100 %**. Sortir met le chantier en pause (progression et pièces conservées) ; revenir le reprend.
+- **Anti-accident** : traverser un cercle en courant n'achète jamais (le dwell retombe à zéro). Un achat terminé désarme le cercle : il faut **sortir puis revenir** pour le palier suivant. Les gros achats (≥ 250 pièces) durent 1,5 s et vibrent.
+- **Taper** un cercle ou un bâtiment ouvre uniquement une fiche (nom, niveau, stats, palier suivant). Le tap n'achète jamais, sauf si l'option « Confirmation d'achat » est activée (désactivée par défaut).
+- **Progression** : seuls le premier cercle (poste de guet, au sud du Donjon, à 150 unités) est ouvert au départ. La ferme apparaît après la vague 1, la caserne après la vague 2, puis les autres suivent le niveau du Donjon. Les cercles sont espacés d'au moins 124 unités et aucun ne coupe la route d'invasion.
+- **Espace** : la carte fait 1220 unités (+58 par niveau de Donjon) ; les emplacements sont placés en spirale relâchée autour du Donjon, la défense côté routes, l'économie à l'abri.
+
+La boucle est testée sur la version publiée par `tests/e2e/live.spec.ts` : course à travers un cercle = rien, immobilité = construction, sortie/retour = palier suivant.
 
 ## 4. Économie
 

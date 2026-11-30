@@ -331,7 +331,7 @@ export class Renderer {
     const aspect = this.cssW / this.cssH;
     const portrait = aspect < 0.9;
     const targetWidth = portrait ? 300 : 560;
-    const targetHeight = portrait ? 360 : 380 + g.save.dungeon * 9;
+    const targetHeight = portrait ? 390 : 380 + g.save.dungeon * 9;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const distH = targetWidth / (2 * tan * aspect);
     const distV = targetHeight / (2 * tan);

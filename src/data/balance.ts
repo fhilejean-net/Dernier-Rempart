@@ -7,7 +7,7 @@ export const BALANCE = {
   /** The very first preparation is deliberately calm: build, then fight. */
   initialPrepSeconds: 60,
   /** Radius of a build circle in world units. */
-  buildRadius: 62,
+  buildRadius: 54,
   /** Standstill required before coins start flying. */
   buildDwell: 0.55,
   /** Seconds of construction for a normal build. */

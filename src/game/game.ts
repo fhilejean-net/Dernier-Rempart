@@ -812,6 +812,18 @@ export class Game {
     if (target.buildProgress < 1) return;
     this.save.coins -= task.cost;
     this.completeBuildTask(target);
+    // The finished building rises under the king: step him out of the footprint
+    // so the new silhouette is visible instead of hidden by the horse.
+    const dx = this.hero.x - target.x;
+    const dy = this.hero.y - target.y;
+    const dist = Math.hypot(dx, dy);
+    const out = radius + 12;
+    if (dist < out) {
+      const nx = dist > 0.01 ? dx / dist : 0;
+      const ny = dist > 0.01 ? dy / dist : 1;
+      this.hero.x = target.x + nx * out;
+      this.hero.y = target.y + ny * out;
+    }
     target.armed = false;
     target.dwell = 0;
     target.buildProgress = 0;

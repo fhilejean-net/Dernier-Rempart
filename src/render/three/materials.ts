@@ -48,7 +48,7 @@ export const MAT = {
     roughness: 0.86,
     metalness: 0,
   }),
-  dirt: new THREE.MeshStandardMaterial({ color: 0x7c5e3d, roughness: 1, metalness: 0 }),
+  dirt: new THREE.MeshStandardMaterial({ color: 0xa9895a, roughness: 1, metalness: 0 }),
   stone: new THREE.MeshStandardMaterial({
     map: stoneMap,
     normalMap: stoneNormal,
