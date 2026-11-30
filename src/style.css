@@ -185,7 +185,7 @@ small { font-size: 0.78rem; }
   font-size: 1.2rem;
   color: var(--gold-2);
 }
-.icon-btn.close { width: 38px; height: 38px; font-size: 1rem; }
+.icon-btn.close { width: 44px; height: 44px; font-size: 1rem; }
 
 .objective {
   position: absolute;
@@ -1116,8 +1116,8 @@ body.level-flash::after {
 @media (max-width: 420px) {
   .crest { padding: 5px 8px; }
   #chapter-name { max-width: 92px; }
-  .top-actions .pill { padding: 3px 8px; min-height: 34px; font-size: 0.78rem; }
-  .icon-btn { width: 38px; height: 38px; }
+  .top-actions .pill { padding: 3px 8px; min-height: 44px; font-size: 0.78rem; }
+  .icon-btn { width: 44px; height: 44px; }
   .objective { width: calc(100vw - 18px); font-size: 0.64rem; }
   .launch-btn { min-width: 104px; min-height: 48px; padding: 5px 8px; }
   .launch-title { font-size: 0.76rem; }
