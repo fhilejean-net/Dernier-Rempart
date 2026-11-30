@@ -85,15 +85,13 @@ Le pas de simulation est **fixe à 60 Hz** avec un accumulateur et un rattrapage
 
 ## Déploiement
 
-### GitHub Pages (workflow fourni)
+### GitHub Pages (en ligne)
 
-Le workflow `.github/workflows/deploy.yml` construit et publie `dist/` à chaque push sur `main`. Pour l'activer la première fois :
+Le jeu est publié à l'adresse **<https://fhilejean-net.github.io/Dernier-Rempart/>**.
 
-1. Ouvrir **Settings → Pages** du dépôt `fhilejean-net/Dernier-Rempart`.
-2. Choisir **Build and deployment → Source : GitHub Actions**.
-3. Pousser sur `main` (ou lancer le workflow manuellement).
+Le workflow `.github/workflows/deploy.yml` construit et publie `dist/` à chaque push sur `main`. `vite.config.ts` utilise `base: './'`, donc le jeu fonctionne aussi dans un sous-chemin. Pour un fork : activer **Settings → Pages → Source : GitHub Actions**, puis pousser sur `main`.
 
-L'URL attendue est `https://fhilejean-net.github.io/Dernier-Rempart/`. `vite.config.ts` utilise `base: './'`, donc le jeu fonctionne aussi dans un sous-chemin. Si les Pages du dépôt ne sont pas disponibles, le même `dist/` peut être publié sur Cloudflare Pages, Netlify ou Vercel (dossier de sortie `dist`, commande `npm run build`, Node 22).
+Si les Pages d'un dépôt ne sont pas disponibles, le même `dist/` peut être publié sur Cloudflare Pages, Netlify ou Vercel (dossier de sortie `dist`, commande `npm run build`, Node 22).
 
 ### Hébergement Freebuff Sites
 
