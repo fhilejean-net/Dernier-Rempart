@@ -22,6 +22,11 @@ const ui = new UI(app, save);
 const game = new Game(canvas, save, ui);
 const renderer = new Renderer(canvas, save.settings.quality !== 'low');
 ui.attach(game, renderer);
+// A tap on a plot opens its card; it never spends coins.
+game.input.onTap = (clientX, clientY) => {
+  const slot = renderer.pickSlot(game, clientX, clientY);
+  if (slot) ui.showSlotInfo(slot);
+};
 // Exposed for the deployed-browser regression test and support diagnostics.
 (window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drGame = game;
 (window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drRenderer = renderer;

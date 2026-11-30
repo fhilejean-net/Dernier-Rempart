@@ -42,10 +42,21 @@ describe('générateur de vagues', () => {
   });
 
   it('élargit les directions : 1, puis 2, 3 et 4', () => {
-    expect(generateWave(1).directions).toHaveLength(1);
-    expect(generateWave(3).directions).toHaveLength(2);
-    expect(generateWave(12).directions).toHaveLength(3);
-    expect(generateWave(26).directions).toHaveLength(4);
+    for (const wave of [1, 2, 3, 4, 5]) expect(generateWave(wave).directions).toHaveLength(1);
+    expect(generateWave(6).directions).toHaveLength(2);
+    expect(generateWave(16).directions).toHaveLength(3);
+    expect(generateWave(21).directions).toHaveLength(4);
+  });
+
+  it('démarre doucement : 3, 5 puis 8 ennemis sur une seule route', () => {
+    expect(generateWave(1).total).toBe(3);
+    expect(generateWave(2).total).toBe(5);
+    expect(generateWave(3).total).toBe(8);
+    expect(generateWave(5).total).toBe(15);
+    expect(generateWave(8).total).toBe(40);
+    for (const wave of [1, 2, 3, 4, 5]) {
+      expect(generateWave(wave).groups.every((g) => g.direction === 0)).toBe(true);
+    }
   });
 
   it('déclenche des vagues spéciales scriptées', () => {

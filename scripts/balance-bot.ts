@@ -96,7 +96,7 @@ function emptySave(): SaveData {
       unlocked: ['knight'],
     },
     auto: false,
-    settings: { sound: false, reducedFx: true, vibration: false, lang: 'fr', quality: 'low' },
+          settings: { sound: false, reducedFx: true, vibration: false, lang: 'fr', quality: 'low', confirmBuy: false },
     stats: {
       kills: 0,
       waves: 0,

@@ -1,8 +1,11 @@
 /**
- * The four invasion roads. Every road starts outside the playfield, runs to
+ * The four invasion roads. Every road starts far outside the playfield, runs to
  * the matching gate of the outer bailey and stops just inside it. Scenery and
  * enemy movement consume the same points, so a visible road is always a road
  * enemies actually use.
+ *
+ * The long outside stretch is deliberate: walkers spend 25-35 s on the road
+ * before reaching the walls, which is what makes the first waves readable.
  *
  * Order is the wave direction order: 0 north, 1 east, 2 south, 3 west.
  */
@@ -23,20 +26,25 @@ export function gateRadius(worldSize: number): number {
   return (worldSize / 2) * 0.72;
 }
 
+/** How far outside the island a wave spawns. Keeps early waves slow. */
+export function spawnDepth(worldSize: number): number {
+  return Math.round(worldSize * 0.26);
+}
+
 export function approachLanes(worldSize: number, keepX: number, keepY: number): ApproachLane[] {
   const half = worldSize / 2;
   const gate = gateRadius(worldSize);
-  const outside = gate + 30;
-  const edge = 42;
-  const inside = 14;
+  const outside = gate + 34;
+  const edge = spawnDepth(worldSize);
+  const inside = 16;
   return [
     {
       id: 'north',
       width: 42,
       points: [
-        { x: keepX + half * 0.2, y: -edge },
-        { x: keepX + half * 0.16, y: keepY - gate - half * 0.3 },
-        { x: keepX + half * 0.02, y: keepY - outside - 72 },
+        { x: keepX + half * 0.19, y: -edge },
+        { x: keepX + half * 0.15, y: keepY - gate - half * 0.34 },
+        { x: keepX + half * 0.03, y: keepY - outside - 86 },
         { x: keepX, y: keepY - gate },
         { x: keepX + 2, y: keepY - gate + inside },
       ],
@@ -46,8 +54,8 @@ export function approachLanes(worldSize: number, keepX: number, keepY: number): 
       width: 48,
       points: [
         { x: worldSize + edge, y: keepY + half * 0.17 },
-        { x: keepX + gate + half * 0.21, y: keepY + half * 0.2 },
-        { x: keepX + outside + 82, y: keepY + half * 0.035 },
+        { x: keepX + gate + half * 0.22, y: keepY + half * 0.2 },
+        { x: keepX + outside + 92, y: keepY + half * 0.035 },
         { x: keepX + gate, y: keepY },
         { x: keepX + gate - inside, y: keepY + 2 },
       ],
@@ -56,9 +64,9 @@ export function approachLanes(worldSize: number, keepX: number, keepY: number): 
       id: 'south',
       width: 62,
       points: [
-        { x: keepX - half * 0.1, y: worldSize + edge },
-        { x: keepX - half * 0.16, y: keepY + gate + half * 0.29 },
-        { x: keepX - half * 0.03, y: keepY + outside + 98 },
+        { x: keepX + half * 0.11, y: worldSize + edge },
+        { x: keepX + half * 0.17, y: keepY + gate + half * 0.32 },
+        { x: keepX + half * 0.03, y: keepY + outside + 104 },
         { x: keepX, y: keepY + gate },
         { x: keepX - 2, y: keepY + gate - inside },
       ],
@@ -68,8 +76,8 @@ export function approachLanes(worldSize: number, keepX: number, keepY: number): 
       width: 42,
       points: [
         { x: -edge, y: keepY - half * 0.14 },
-        { x: keepX - gate - half * 0.22, y: keepY - half * 0.18 },
-        { x: keepX - outside - 78, y: keepY - half * 0.035 },
+        { x: keepX - gate - half * 0.23, y: keepY - half * 0.18 },
+        { x: keepX - outside - 84, y: keepY - half * 0.035 },
         { x: keepX - gate, y: keepY },
         { x: keepX - gate + inside, y: keepY - 2 },
       ],
@@ -95,4 +103,13 @@ export function distanceToLanes(x: number, y: number, lanes: ApproachLane[]): nu
     }
   }
   return best;
+}
+
+/** Total road length from the spawn point to the gate. */
+export function laneLength(lane: ApproachLane): number {
+  let total = 0;
+  for (let i = 0; i < lane.points.length - 1; i++) {
+    total += Math.hypot(lane.points[i + 1].x - lane.points[i].x, lane.points[i + 1].y - lane.points[i].y);
+  }
+  return total;
 }

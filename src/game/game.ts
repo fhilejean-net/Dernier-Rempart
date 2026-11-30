@@ -26,7 +26,7 @@ import { audio } from '../core/audio';
 import { InputManager } from '../core/input';
 import { persistSave } from '../core/save';
 import { addHeroXp, addQuestProgress, buildingAuras, computeHero, costForBuild, costForUpgrade, productionPerSecond, randomRelic, unlockedSkills, checkAchievements } from './progress';
-import { buildSpawnQueue, generateWave } from './waves';
+import { buildSpawnQueue, generateWave, openingPace } from './waves';
 import { SpatialHash } from './spatial';
 import { makeGround } from '../render/ground';
 import type { DerivedHero } from './progress';
@@ -54,6 +54,7 @@ export interface GameHost {
   showLevelUp(levels: number): void;
   showRelic(id: string): void;
   showBuildMenu(slot: SlotRuntime | null): void;
+  showSlotInfo(slot: SlotRuntime): void;
   showBranchMenu(slot: SlotRuntime | null): void;
   closeModal(): void;
   showPause(): void;
@@ -108,6 +109,12 @@ export class Game {
   bossEnemy: Enemy | null = null;
   bossKilled = false;
   activeSlot: SlotRuntime | null = null;
+  /** Circle the hero is currently standing in, if any. */
+  circling: SlotRuntime | null = null;
+  /** Set once the first building finishes, to release wave 1. */
+  firstBuildDone = false;
+  /** Optional confirmation (settings) for the circle the hero stands in. */
+  circleConfirmed = false;
   radialSlot: SlotRuntime | null = null;
   lastRadialSlot: SlotRuntime | null = null;
   radialWasOpen = false;
@@ -144,6 +151,7 @@ export class Game {
   offlineCoins = 0;
   nextEnemyId = 1;
   debug = false;
+  dustTimer = 0;
   totalPlaytime = 0;
   lastFrame = 0;
 
@@ -171,7 +179,8 @@ export class Game {
     this.donjonHp = this.donjonMax;
     this.rebuildGround();
     this.applySettings();
-    this.enterPrep(BALANCE.prepSeconds, true);
+    const calm = this.wave === 1 && !this.firstBuildDone;
+    this.enterPrep(calm ? BALANCE.initialPrepSeconds : BALANCE.prepSeconds, true);
     this.debug = new URLSearchParams(location.search).get('debug') === '1';
     this.refreshHud();
   }
@@ -209,32 +218,59 @@ export class Game {
       moving: false,
       hitFlash: 0,
       downCount: 0,
+      facing: 0,
     };
   }
 
   initSlots(): void {
-    const size = 900 + 58 * (this.save.dungeon - 1);
+    // A wider realm than before: build circles need real breathing room, and
+    // the four approach roads need a long, readable outside stretch.
+    const size = 1220 + 58 * (this.save.dungeon - 1);
     this.worldSize = size;
     const half = size / 2;
     this.keepX = half + size * 0.07;
     this.keepY = half - size * 0.025;
     this.slots = [];
-    const maxSlotRadius = half * 0.72 - 54;
+    // Normalized slot coordinates map to this radius around the keep.
+    const spread = half * 0.82;
+    const maxRadius = half * 0.72 - 78;
     for (const def of SLOTS) {
-      const rawX = def.nx * half * 0.78;
-      const rawY = def.ny * half * 0.78;
+      let rawX = def.nx * spread;
+      let rawY = def.ny * spread;
       const rawRadius = Math.hypot(rawX, rawY);
-      const fit = rawRadius > maxSlotRadius ? maxSlotRadius / rawRadius : 1;
+      if (rawRadius > maxRadius) {
+        rawX = (rawX / rawRadius) * maxRadius;
+        rawY = (rawY / rawRadius) * maxRadius;
+      }
       this.slots.push({
         ...def,
-        x: this.keepX + rawX * fit,
-        y: this.keepY + rawY * fit,
+        x: this.keepX + rawX,
+        y: this.keepY + rawY,
         building: this.save.buildings[def.id] ?? null,
         task: null,
         pulse: Math.random() * Math.PI * 2,
         touched: 0,
+        dwell: 0,
+        buildProgress: 0,
+        armed: true,
       });
     }
+    this.firstBuildDone = !!this.save.flags.firstBuild || Object.keys(this.save.buildings ?? {}).length > 0;
+  }
+
+  /** Cost and effect of the action offered by a plot, if any. */
+  circleAction(slot: SlotRuntime): { type: BuildingType; upgrade: boolean; repair: boolean; cost: number } | null {
+    if (slot.task) return null;
+    const b = slot.building;
+    if (b && b.hp <= 0) {
+      return { type: b.type, upgrade: true, repair: true, cost: Math.round(costForBuild(b.type, this.save.dungeon) * 0.65) };
+    }
+    if (b) {
+      if (!canUpgrade(b.type, b.tier, this.save.dungeon)) return null;
+      return { type: b.type, upgrade: true, repair: false, cost: costForUpgrade(this.save, b.type, b.tier) };
+    }
+    if (slot.kind === 'free') return null;
+    return { type: slot.kind, upgrade: false, repair: false, cost: costForBuild(slot.kind, this.save.dungeon) };
   }
 
   rebuildGround(force = false): void {
@@ -491,10 +527,12 @@ export class Game {
     this.plan = generateWave(this.wave);
     this.rebuildGround();
     this.donjonHp = this.donjonMax;
+    // Between waves the realm repairs itself: there is nothing to fix by hand.
     for (const slot of this.slots) {
-      if (slot.building && slot.building.hp > 0) {
-        slot.building.hp = Math.min(slot.building.maxHp, slot.building.hp + slot.building.maxHp * 0.25);
-      }
+      if (slot.building) slot.building.hp = slot.building.maxHp;
+      slot.dwell = 0;
+      slot.buildProgress = 0;
+      slot.armed = true;
     }
     this.hero.hp = Math.max(this.hero.hp, this.hero.maxHp * 0.6);
     if (first) this.hero.hp = this.hero.maxHp;
@@ -665,75 +703,115 @@ export class Game {
     this.refreshDerived();
     this.saveNow();
     this.advanceTutorial(5);
+    if (!this.firstBuildDone) {
+      this.firstBuildDone = true;
+      this.save.flags.firstBuild = 1;
+      // Building releases the first wave after a short, readable pause.
+      if (this.phase === 'prep' && this.wave === 1) this.prepLeft = Math.min(this.prepLeft, 14);
+    }
     this.host.syncHud();
     this.host.refreshAll();
   }
 
+  /**
+   * The ad gesture: stand still inside a circle to build.
+   *
+   * Running through never spends a coin (the dwell timer resets), starting a
+   * purchase only arms after half a second of stillness, and leaving the circle
+   * pauses the ring instead of losing progress. Coins are only deducted when
+   * the ring completes.
+   */
   interactBuildings(dt: number): void {
+    const radius = BALANCE.buildRadius;
     let target: SlotRuntime | null = null;
-    let best = 62;
+    let best: number = radius;
     for (const slot of this.slots) {
+      if (slot.unlock > this.save.dungeon) continue;
       const d = Math.hypot(this.hero.x - slot.x, this.hero.y - slot.y);
-      if (d < best) {
+      if (d > radius * 1.2) {
+        slot.armed = true;
+        slot.dwell = 0;
+        if (slot === this.circling) this.circleConfirmed = false;
+        // An unfinished site is abandoned (nothing was paid yet) instead of
+        // silently blocking that circle for the rest of the run.
+        if (slot.task && slot.buildProgress < 1) {
+          slot.task = null;
+          slot.buildProgress = 0;
+        }
+      }
+      if (d <= radius && d < best) {
         best = d;
         target = slot;
       }
     }
     this.activeSlot = target;
-    for (const slot of this.slots) {
-      if (slot !== target) slot.touched = 0;
-    }
+    this.circling = target;
     if (!target) return;
     target.touched += dt;
-    if (!target.task) return;
-    // Construction only starts when the player explicitly taps the context
-    // action. Staying near the site then advances the paid work.
-    if (target.touched > 0.05) {
-      const speed = this.hero.moving ? 0.4 : 1;
-      target.task.progress = Math.min(1, target.task.progress + (dt / target.task.duration) * speed);
-      if (Math.random() < dt * 8) {
-        this.coinFly(this.hero.x, this.hero.y - 24, target.x, target.y - 12);
-      }
-      if (target.task.progress >= 1) this.completeBuildTask(target);
+    const action = this.circleAction(target);
+    if (!action || !target.armed) return;
+    if (this.downTimer > 0) return;
+    const axis = this.input.axis();
+    const still = Math.abs(axis.x) < 0.08 && Math.abs(axis.y) < 0.08;
+    if (!still) {
+      target.dwell = 0;
+      return;
     }
+    target.dwell += dt;
+    if (target.dwell < BALANCE.buildDwell) return;
+    if (this.save.settings.confirmBuy && !this.circleConfirmed) return;
+    if (this.save.coins < action.cost) {
+      // Not enough coins: wait here, the ring stays empty and red.
+      target.dwell = BALANCE.buildDwell;
+      return;
+    }
+    if (!target.task) {
+      target.task = {
+        type: action.type,
+        branch: target.building?.branch ?? 0,
+        upgrade: action.upgrade,
+        progress: 0,
+        duration: action.repair ? 1.3 : action.upgrade ? 2.1 : 1.7,
+        cost: action.cost,
+      };
+      target.buildProgress = 0;
+      target.dwell = BALANCE.buildDwell;
+      audio.play('build');
+      this.vibrate(6);
+    }
+    const duration = action.cost >= 250 ? BALANCE.buildSecondsBig : BALANCE.buildSeconds;
+    target.buildProgress = Math.min(1, target.buildProgress + dt / duration);
+    target.task.progress = target.buildProgress;
+    if (Math.random() < dt * 16) this.coinFly(this.hero.x, this.hero.y - 26, target.x, target.y - 12);
+    if (target.buildProgress < 1) return;
+    if (this.save.coins < action.cost) {
+      target.task = null;
+      target.buildProgress = 0;
+      return;
+    }
+    this.save.coins -= action.cost;
+    this.completeBuildTask(target);
+    target.armed = false;
+    target.dwell = 0;
+    target.buildProgress = 0;
+    target.touched = 0;
+    this.circleConfirmed = false;
+    this.vibrate(action.cost >= 250 ? [12, 20, 24] : 12);
   }
 
-  /**
-   * Context action requested by the player from the world prompt. Walking over
-   * a building no longer spends coins by itself: build, repair and upgrade are
-   * deliberate taps. That prevents accidental upgrades during movement.
-   */
+  /** Tapping a building or a circle only opens its card. Never buys. */
   activateActiveSlot(): void {
-    const slot = this.activeSlot;
+    const slot = this.activeSlot ?? this.circling;
     if (!slot || this.paused) return;
-    const dist = Math.hypot(this.hero.x - slot.x, this.hero.y - slot.y);
-    if (dist > 90) return;
-    if (slot.task) return;
-    const b = slot.building;
-    if (b && b.hp <= 0) {
-      this.startBuildTask(slot, b.type, b.branch, false);
+    const offer = this.circleAction(slot);
+    // With the optional confirmation enabled, a tap inside the circle is the
+    // "Confirmer" button instead of opening the card.
+    if (this.save.settings.confirmBuy && offer && !slot.task) {
+      this.circleConfirmed = true;
+      this.vibrate(8);
       return;
     }
-    if (b) {
-      if (!canUpgrade(b.type, b.tier, this.save.dungeon)) {
-        const required = dungeonForTier(b.tier + 1);
-        this.host.toast(t('toast.upgradeLocked', { n: required }), 'info');
-        return;
-      }
-      const def = BUILDINGS[b.type];
-      if (def.branches && b.tier + 1 === 3) {
-        this.host.showBranchMenu(slot);
-        return;
-      }
-      this.startBuildTask(slot, b.type, b.branch, true);
-      return;
-    }
-    if (slot.kind === 'free') {
-      this.radialSlot = slot;
-      this.host.showBuildMenu(slot);
-      return;
-    }
-    this.startBuildTask(slot, slot.kind as BuildingType, 0, false);
+    this.host.showSlotInfo(slot);
   }
 
   coinFly(x: number, y: number, tx: number, ty: number): void {
@@ -817,7 +895,8 @@ export class Game {
 
   downHero(): void {
     if (this.downTimer > 0) return;
-    this.downTimer = this.derived.reviveTime;
+    // The hero never dies for good: a three-second KO, then back to the keep.
+    this.downTimer = BALANCE.heroReviveSeconds;
     this.whirlTimer = 0;
     this.shield = 0;
     audio.play('defeat');
@@ -937,6 +1016,7 @@ export class Game {
     const x = start.x + (nx / nl) * lateral;
     const y = start.y + (ny / nl) * lateral;
     const scale = enemyScale(this.wave, this.plan.chapter);
+    const pace = openingPace(this.wave);
     // Hordes are a wall of bodies, not a wall of HP: many weak attackers keep
     // the mode spectacular without making late horde waves a 10-minute slog.
     const hordeMult = this.plan.special === 'horde' ? 0.35 : 1;
@@ -949,7 +1029,7 @@ export class Game {
       y,
       hp,
       maxHp: hp,
-      speed: def.speed * (elite ? 1.05 : 1) * (0.95 + Math.random() * 0.12),
+      speed: def.speed * pace * (elite ? 1.05 : 1) * (0.95 + Math.random() * 0.12),
       damage: def.damage * scale.dmg * (elite ? 1.5 : 1) * (hordeMult < 1 ? 0.75 : 1),
       radius: def.radius * (def.boss ? 1.7 : 1),
       elite,

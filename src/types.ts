@@ -74,6 +74,12 @@ export interface SlotRuntime extends SlotDef {
   task: BuildTask | null;
   pulse: number;
   touched: number;
+  /** Seconds the hero has stood still inside the circle. */
+  dwell: number;
+  /** 0..1 construction progress once the dwell delay has elapsed. */
+  buildProgress: number;
+  /** False right after a purchase: leaving the circle is required first. */
+  armed: boolean;
 }
 
 export type EnemyBehavior =
@@ -140,6 +146,8 @@ export interface Settings {
   vibration: boolean;
   lang: Lang;
   quality: 'auto' | 'high' | 'medium' | 'low';
+  /** Optional "Confirm" tap inside the build circle before spending. */
+  confirmBuy: boolean;
 }
 
 export interface HeroStatsSave {
@@ -246,6 +254,8 @@ export interface RuntimeHero {
   moving: boolean;
   hitFlash: number;
   downCount: number;
+  /** World yaw, so the mount turns where it actually rides. */
+  facing: number;
 }
 
 export interface Enemy {

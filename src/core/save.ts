@@ -61,7 +61,7 @@ export function createSave(): SaveData {
     pendingBuilds: [],
     hero: freshHero(),
     auto: false,
-    settings: { sound: true, reducedFx: false, vibration: true, lang: 'fr', quality: 'auto' },
+    settings: { sound: true, reducedFx: false, vibration: true, lang: 'fr', quality: 'auto', confirmBuy: false },
     stats: {
       kills: 0,
       waves: 0,
@@ -163,6 +163,7 @@ export function normalizeSave(raw: unknown): SaveData {
   if (!save.quests.items?.length) save.quests = makeDailyQuests(dailySeed(), save.maxWave);
   if (!save.prestige.skins.includes('azure')) save.prestige.skins.unshift('azure');
   if (!save.settings.lang) save.settings.lang = 'fr';
+  if (typeof save.settings.confirmBuy !== 'boolean') save.settings.confirmBuy = false;
   return save;
 }
 

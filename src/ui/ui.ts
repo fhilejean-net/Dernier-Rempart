@@ -2,7 +2,7 @@ import type { BuildingType, SaveData, SlotRuntime } from '../types';
 import type { Game, GameHost, WaveResult } from '../game/game';
 import type { Renderer } from '../render/renderer';
 import { BALANCE, dungeonCost, dungeonForTier, dungeonHp, fmt, tierCap } from '../data/balance';
-import { BUILDINGS, unlockedBuildings } from '../data/buildings';
+import { BUILDINGS, buildingStats, unlockedBuildings } from '../data/buildings';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { ENEMIES } from '../data/enemies';
 import { HEROES, SKILLS } from '../data/heroes';
@@ -31,7 +31,7 @@ import {
 import { buildingSprite, heroSprite } from '../render/sprites';
 import { achievementsPanel, basePanel, campaignPanel, crownPanel, esc, heroPanel, optionsPanel, questsPanel, relicsPanel, dailyToday } from './panels';
 
-type Kind = 'none' | 'kingdom' | 'reward' | 'defeat' | 'pause' | 'offline' | 'build' | 'branch';
+type Kind = 'none' | 'kingdom' | 'reward' | 'defeat' | 'pause' | 'offline' | 'build' | 'branch' | 'info';
 
 export class UI implements GameHost {
   game: Game | null = null;
@@ -61,6 +61,8 @@ export class UI implements GameHost {
   private toastEl!: HTMLElement;
   private buildTip!: HTMLButtonElement;
   private portrait!: HTMLElement;
+  private comboEl!: HTMLElement;
+  private infoSlot: SlotRuntime | null = null;
 
   activeTab = 'base';
   modalKind: Kind = 'none';
@@ -122,6 +124,7 @@ export class UI implements GameHost {
     this.toastEl = get('toast');
     this.buildTip = get('build-tip') as HTMLButtonElement;
     this.portrait = get('hero-portrait');
+    this.comboEl = get('combo');
   }
 
   private bindEvents(): void {
@@ -150,20 +153,12 @@ export class UI implements GameHost {
     (document.getElementById('btn-menu') as HTMLButtonElement).addEventListener('click', () => this.showPause());
     (document.getElementById('btn-resources') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('base'));
     (document.getElementById('btn-crowns') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('crowns'));
+    // Tapping the prompt only shows the card. Building happens by standing in
+    // the circle, so a tap can never spend coins.
     this.buildTip.addEventListener('click', () => {
       if (!this.game) return;
       audio.init();
-      const slot = this.game.activeSlot;
-      if (slot?.building) {
-        const def = BUILDINGS[slot.building.type];
-        const cap = tierCap(this.save.dungeon, def.maxTier);
-        if (slot.building.tier < def.maxTier && slot.building.tier >= cap) {
-          this.openKingdom('base');
-          return;
-        }
-      }
       this.game.activateActiveSlot();
-      this.syncHud(true);
     });
   }
 
@@ -319,63 +314,37 @@ export class UI implements GameHost {
       this.buildTip.disabled = true;
       return;
     }
-    const role = (cat: string): string =>
-      cat === 'defense'
-        ? t('build.role.defense')
-        : cat === 'economy'
-          ? t('build.role.economy')
-          : cat === 'support'
-            ? t('build.role.support')
-            : t('build.role.deco');
+    const offer = g.circleAction(slot);
+    this.buildTip.disabled = false;
+    this.buildTip.classList.toggle('poor', !!offer && this.save.coins < offer.cost);
+    this.buildTip.classList.add('show');
     let title = '';
     let desc = '';
-    let action = '';
-    let disabled = false;
+    let label = '';
     if (slot.task) {
       const def = BUILDINGS[slot.task.type];
       title = pick({ fr: def.names.fr[0], en: def.names.en[0] });
       desc = t('build.inProgress');
-      action = `${Math.round(slot.task.progress * 100)} %`;
-      disabled = true;
-    } else if (slot.building && slot.building.hp > 0) {
-      const b = slot.building;
-      const def = BUILDINGS[b.type];
-      title = pick({ fr: def.names.fr[b.tier - 1], en: def.names.en[b.tier - 1] });
-      desc = pick(def.desc);
-      const cap = tierCap(this.save.dungeon, def.maxTier);
-      if (b.tier >= def.maxTier) {
-        action = t('common.max');
-        disabled = true;
-      } else if (b.tier >= cap) {
-        // The previous card kept advertising an upgrade that the game then
-        // refused at the tier cap. Show the real requirement, and let the tap
-        // open the Donjon panel instead of doing nothing.
-        const required = dungeonForTier(b.tier + 1);
-        action = required <= 10 ? t('build.needDungeon', { n: required }) : t('common.max');
-        disabled = false;
-      } else {
-        const cost = costForUpgrade(this.save, b.type, b.tier);
-        action = `${t('build.actionUpgrade')} · ◉ ${fmt(cost)}`;
-      }
-    } else if (slot.building) {
-      const def = BUILDINGS[slot.building.type];
-      title = pick({ fr: def.names.fr[0], en: def.names.en[0] });
-      desc = pick(def.desc);
-      action = t('build.actionRepair');
-    } else if (slot.kind === 'free') {
-      title = t('build.free');
-      desc = t('build.freeDesc');
-      action = t('radial.title');
+      label = `${Math.round(slot.task.progress * 100)} %`;
+    } else if (offer) {
+      const def = BUILDINGS[offer.type];
+      const tier = slot.building?.tier ?? 0;
+      title = pick({
+        fr: def.names.fr[Math.min(def.names.fr.length - 1, Math.max(0, tier - 1))],
+        en: def.names.en[Math.min(def.names.en.length - 1, Math.max(0, tier - 1))],
+      });
+      desc = this.save.settings.confirmBuy ? t('build.confirmDesc') : t('build.stand');
+      label = this.save.settings.confirmBuy ? t('build.confirm') : `◉ ${fmt(offer.cost)}`;
     } else {
-      const def = BUILDINGS[slot.kind];
-      const cost = Math.round(def.baseCost * Math.pow(1.7, this.save.dungeon - 1));
-      title = pick({ fr: def.names.fr[0], en: def.names.en[0] });
-      desc = `${role(def.cat)} · ${pick(def.desc)}`;
-      action = `${t('build.actionBuild')} · ◉ ${fmt(cost)}`;
+      const b = slot.building;
+      title = b
+        ? pick({ fr: BUILDINGS[b.type].names.fr[Math.min(BUILDINGS[b.type].names.fr.length - 1, b.tier - 1)], en: BUILDINGS[b.type].names.en[Math.min(BUILDINGS[b.type].names.en.length - 1, b.tier - 1)] })
+        : t('build.maxed');
+      desc = t('build.maxedDesc');
+      label = t('info.title');
     }
-    this.buildTip.innerHTML = `<span class="build-tip-copy"><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="build-tip-action">${esc(action)}</span>`;
-    this.buildTip.disabled = disabled;
-    this.buildTip.classList.add('show');
+    this.buildTip.innerHTML = `<span class="build-tip-copy"><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="build-tip-action">${esc(label)}</span>`;
+    this.buildTip.disabled = false;
   }
 
   private updateTutorialCard(): void {
@@ -415,6 +384,54 @@ export class UI implements GameHost {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.toastEl.classList.remove('show');
     }
+    const combo = g.combo;
+    if (combo >= 3 && g.phase === 'wave') {
+      this.comboEl.textContent = `×${combo}`;
+      this.comboEl.classList.add('show');
+      this.comboEl.style.setProperty('--combo-scale', String(Math.min(1.35, 1 + combo * 0.012)));
+    } else {
+      this.comboEl.classList.remove('show');
+    }
+  }
+
+  showSlotInfo(slot: SlotRuntime): void {
+    this.infoSlot = slot;
+    this.openModal('info');
+    this.renderModal();
+  }
+
+  private infoModal(): string {
+    const slot = this.infoSlot;
+    if (!slot) return '';
+    const b = slot.building;
+    const type = b?.type ?? (slot.kind === 'free' ? null : slot.kind);
+    if (!type) return '';
+    const def = BUILDINGS[type as BuildingType];
+    const tier = b?.tier ?? 0;
+    const stats = tier > 0 ? buildingStats(type as BuildingType, tier, b?.branch ?? 0) : null;
+    const next = tier > 0 ? buildingStats(type as BuildingType, tier + 1, b?.branch ?? 0) : null;
+    const name = pick({ fr: def.names.fr[Math.min(def.names.fr.length - 1, Math.max(0, tier - 1))], en: def.names.en[Math.min(def.names.en.length - 1, Math.max(0, tier - 1))] });
+    const action = (this.game && this.game.circleAction(slot)) || null;
+    const rows: string[] = [];
+    if (stats) {
+      if (stats.damage > 0) rows.push(`<div><span>${t('info.damage')}</span><strong>${fmt(stats.damage)}${next ? ` → ${fmt(next.damage)}` : ''}</strong></div>`);
+      if (stats.production > 0) rows.push(`<div><span>${t('info.production')}</span><strong>${fmt(stats.production)}/min</strong></div>`);
+      if (stats.hp > 0) rows.push(`<div><span>${t('info.hp')}</span><strong>${fmt(stats.hp)}</strong></div>`);
+      if (stats.soldiers > 0) rows.push(`<div><span>${t('info.soldiers')}</span><strong>${stats.soldiers}</strong></div>`);
+      if (stats.aura > 0) rows.push(`<div><span>${t('info.aura')}</span><strong>+${Math.round(stats.aura * 100)} %</strong></div>`);
+    } else {
+      rows.push(`<div><span>${t('info.newBuild')}</span><strong>◉ ${fmt(action?.cost ?? 0)}</strong></div>`);
+    }
+    if (next) rows.push(`<div><span>${t('info.upgradeTo', { n: tier + 1 })}</span><strong>${action ? `◉ ${fmt(action.cost)}` : t('common.max')}</strong></div>`);
+    return `<div class="overlay" data-overlay="1"><div class="sheet small info-sheet" role="dialog" aria-modal="true">
+      <div class="sheet-head"><div><h2>${def.icon} ${esc(name)}</h2><small>${t('common.tier', { n: Math.max(1, tier) })} · ${esc(t(def.cat === 'defense' ? 'build.role.defense' : def.cat === 'economy' ? 'build.role.economy' : def.cat === 'support' ? 'build.role.support' : 'build.role.deco'))}</small></div><button class="icon-btn close" data-action="close">✕</button></div>
+      <div class="sheet-body">
+        <p class="muted">${esc(pick(def.desc))}</p>
+        <div class="reward-rows">${rows.join('')}</div>
+        <p class="info-hint">${esc(t('info.hint'))}</p>
+        <button class="btn ghost" data-action="close">${t('common.close')}</button>
+      </div>
+    </div></div>`;
   }
 
   // ————— Modal shell —————
@@ -542,6 +559,8 @@ export class UI implements GameHost {
       html = this.buildModal();
     } else if (this.modalKind === 'branch') {
       html = this.branchModal();
+    } else if (this.modalKind === 'info') {
+      html = this.infoModal();
     }
     this.modalRoot.innerHTML = html;
     this.paintPreviews(this.modalRoot);
@@ -896,6 +915,10 @@ export class UI implements GameHost {
         return;
       case 'toggle-vibration':
         this.save.settings.vibration = (el as HTMLInputElement).checked;
+        this.saveNowSafe();
+        return;
+      case 'toggle-confirm':
+        this.save.settings.confirmBuy = (el as HTMLInputElement).checked;
         this.saveNowSafe();
         return;
       case 'lang':

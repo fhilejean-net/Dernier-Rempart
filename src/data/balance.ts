@@ -2,7 +2,18 @@
 // can be re-balanced without touching the simulation code.
 
 export const BALANCE = {
-  prepSeconds: 25,
+  /** Preparation time between waves once the run is going. */
+  prepSeconds: 38,
+  /** The very first preparation is deliberately calm: build, then fight. */
+  initialPrepSeconds: 60,
+  /** Radius of a build circle in world units. */
+  buildRadius: 62,
+  /** Standstill required before coins start flying. */
+  buildDwell: 0.55,
+  /** Seconds of construction for a normal build. */
+  buildSeconds: 1.7,
+  /** Expensive plots take longer and vibrate. */
+  buildSecondsBig: 2.6,
   /** Enemy HP / damage growth per wave. Kept below 1.10 so the 50-wave
    * campaign stays clearable with five building tiers; the bot in
    * scripts/balance-bot.ts is the guardrail for this curve. */
@@ -13,7 +24,7 @@ export const BALANCE = {
   launchBonusPerSecond: 3,
   /** Coins kept on defeat (brief: 50%). */
   defeatKeep: 0.5,
-  heroReviveSeconds: 12,
+  heroReviveSeconds: 3,
   heroDownPenalty: 0.25,
   baseCoinValue: 1,
   maxRelicSlots: 6,

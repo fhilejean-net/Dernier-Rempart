@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type { Game } from '../game/game';
 import type { Enemy, SlotRuntime } from '../types';
 import { BUILDINGS } from '../data/buildings';
+import { BALANCE } from '../data/balance';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { fmt } from '../data/balance';
 import { costForBuild } from '../game/progress';
@@ -62,6 +63,7 @@ export class Renderer {
   private floatLabels: HTMLElement[] = [];
   private bossLabel: HTMLElement;
   private arrowEls: HTMLElement[] = [];
+  private guide: THREE.Group | null = null;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private quality = -1;
@@ -79,17 +81,18 @@ export class Renderer {
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.camera = new THREE.PerspectiveCamera(38, 1, 1, 6000);
+    this.camera = new THREE.PerspectiveCamera(35, 1, 1, 6000);
     this.camera.position.set(450, 700, 1000);
 
-    this.scene.background = new THREE.Color(0x7897a8);
-    this.scene.fog = new THREE.Fog(0x7897a8, 700, 2100);
+    // Warm, saturated golden-hour sky instead of the old cold blue-grey.
+    this.scene.background = new THREE.Color(0x8fc9d8);
+    this.scene.fog = new THREE.Fog(0x9fd0d8, 900, 2400);
 
-    this.hemi = new THREE.HemisphereLight(0xc6d8e6, 0x51432f, 0.82);
+    this.hemi = new THREE.HemisphereLight(0xd8ecff, 0x6b5232, 0.95);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0xe8e2d6, 0.18);
+    this.ambient = new THREE.AmbientLight(0xffe9c8, 0.22);
     this.scene.add(this.ambient);
-    this.sun = new THREE.DirectionalLight(0xffe5b0, 2.2);
+    this.sun = new THREE.DirectionalLight(0xffd9a0, 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.left = -460;
@@ -178,6 +181,24 @@ export class Renderer {
       this.arrowsRoot?.appendChild(arrow);
       this.arrowEls.push(arrow);
     }
+    // A big painted arrow on the grass, pointing at the first build circle.
+    const guide = new THREE.Group();
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 34);
+    shape.lineTo(22, 4);
+    shape.lineTo(9, 4);
+    shape.lineTo(9, -30);
+    shape.lineTo(-9, -30);
+    shape.lineTo(-9, 4);
+    shape.lineTo(-22, 4);
+    shape.closePath();
+    const guideMesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+    guideMesh.rotation.x = -Math.PI / 2;
+    guideMesh.position.y = 0.8;
+    guide.add(guideMesh);
+    guide.visible = false;
+    this.scene.add(guide);
+    this.guide = guide;
     this.vignette = document.getElementById('vignette');
     this.resize();
     this.scenery.whenReady(() => {
@@ -296,59 +317,57 @@ export class Renderer {
       g.hero.y = 524;
     }
     const aspect = this.cssW / this.cssH;
-    const targetWidth = this.cssW < 600 ? 340 : 520;
-    const targetHeight = 445 + g.save.dungeon * 18;
+    const portrait = aspect < 0.9;
+    const targetWidth = portrait ? 320 : 560;
+    const targetHeight = portrait ? 430 : 380 + g.save.dungeon * 9;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const distH = targetWidth / (2 * tan * aspect);
     const distV = targetHeight / (2 * tan);
-    const distance = Math.max(distH, distV);
+    // Fit the requested frame in BOTH axes: taking the larger distance used to
+    // pull the camera far away on tall phones, shrinking the hero to a dot.
+    const distance = Math.min(Math.max(distH, 420), Math.max(distV, 420));
     this.zoom = 720 / distance;
     const follow = Math.min(1, dt * 4.2);
     this.camX += (g.hero.x - this.camX) * follow;
     this.camY += (g.hero.y - this.camY) * follow;
     if (!Number.isFinite(this.camX)) this.camX = g.hero.x;
     if (!Number.isFinite(this.camY)) this.camY = g.hero.y;
-    const elevation = THREE.MathUtils.degToRad(49);
+    const elevation = THREE.MathUtils.degToRad(55);
     const offsetZ = Math.cos(elevation) * distance;
     const offsetY = Math.sin(elevation) * distance;
     const shakeX = g.shakeX * 0.6;
     const shakeY = g.shakeY * 0.6;
     this.camera.position.set(this.camX + shakeX, offsetY, this.camY + offsetZ + shakeY);
-    this.camera.lookAt(this.camX + shakeX * 0.3, 0, this.camY - 30);
+    this.camera.lookAt(this.camX + shakeX * 0.3, 0, this.camY - 26);
     this.camera.updateMatrixWorld();
     const fog = this.scene.fog as THREE.Fog;
     if (fog) {
-      fog.near = Math.max(500, distance * 0.65);
-      fog.far = distance * 2.2;
+      fog.near = Math.max(600, distance * 0.85);
+      fog.far = distance * 2.6;
     }
     this.sun.target.position.set(this.camX, 0, this.camY);
     this.sun.position.set(this.camX + 280, 520, this.camY + 230);
   }
 
-  private updateDayNight(g: Game): void {
-    const cycle = ((g.time / 190 + 0.28) % 1 + 1) % 1;
-    const sunAmount = Math.max(0, Math.sin(cycle * Math.PI * 2));
-    const dusk = Math.max(0, Math.cos(cycle * Math.PI * 2));
-    const day = new THREE.Color(0x7897a8).lerp(new THREE.Color(0xbc9c78), dusk * 0.32);
-    const night = new THREE.Color(0x0b1424);
-    const sky = night.clone().lerp(day, 0.25 + sunAmount * 0.75);
-    (this.scene.background as THREE.Color).copy(sky);
-    (this.scene.fog as THREE.Fog).color.copy(sky);
-    this.sun.intensity = 0.35 + sunAmount * 2.35;
-    this.sun.color.setHSL(0.09 + sunAmount * 0.02, 0.46, 0.61 + sunAmount * 0.12);
-    this.hemi.intensity = 0.25 + sunAmount * 0.68;
-    this.hemi.color.setHex(sunAmount > 0.2 ? 0xcfe5ff : 0x405d88);
-    this.ambient.intensity = 0.12 + sunAmount * 0.18;
-    this.fill.intensity = 0.28 + sunAmount * 0.3;
-    this.fill.color.setHex(sunAmount > 0.2 ? 0xa9c4df : 0x476c9f);
-    this.sunDisc.position.set(this.camX + 900, 300 + sunAmount * 700, this.camY - 900);
-    this.sunDisc.visible = sunAmount > 0.05;
-    (this.sunDisc.material as THREE.MeshBasicMaterial).color.setHex(sunAmount > 0.05 ? 0xffefc3 : 0xa9c9ff);
-    const nightAmount = 1 - sunAmount;
+  /**
+   * The ads are bright and saturated. The old 3-minute day/night cycle dimmed
+   * the whole diorama to near-black; keep a warm afternoon instead, with a
+   * very slow sun drift so the scene still feels alive.
+   */
+  private updateDayNight(_g: Game): void {
+    const drift = Math.sin(this.time * 0.012) * 0.5 + 0.5;
+    this.sun.intensity = 2.35 + drift * 0.35;
+    this.sun.color.setHSL(0.085, 0.55, 0.66 + drift * 0.04);
+    this.hemi.intensity = 0.9 + drift * 0.12;
+    this.hemi.color.setHex(0xd8ecff);
+    this.ambient.intensity = 0.2 + drift * 0.05;
+    this.fill.intensity = 0.5;
+    this.fill.color.setHex(0xb7d4ef);
+    this.sunDisc.position.set(this.camX + 900, 760, this.camY - 900);
     this.torchLights.forEach((light) => {
-      light.intensity = nightAmount * 65;
+      light.intensity = 0;
     });
-    if (this.vignette) this.vignette.style.opacity = `${0.3 + nightAmount * 0.22}`;
+    if (this.vignette) this.vignette.style.opacity = '0.18';
   }
 
   private syncDonjon(g: Game): void {
@@ -416,11 +435,14 @@ export class Renderer {
         }
       }
       if (!view.ring) {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(27, 34, 32), MAT.ring.clone());
+        const radius = BALANCE.buildRadius;
+        // A wide, crisp disc: the plot must read as "walk in here" from the
+        // game camera, not as a thin decorative hoop.
+        const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 6, radius, 64), MAT.ring.clone());
         ring.rotation.x = -Math.PI / 2;
         ring.position.set(slot.x, 0.35, slot.y);
         this.scene.add(ring);
-        const glow = new THREE.Mesh(new THREE.CircleGeometry(38, 28), MAT.ringSoft.clone());
+        const glow = new THREE.Mesh(new THREE.CircleGeometry(radius - 3, 48), MAT.ringSoft.clone());
         glow.rotation.x = -Math.PI / 2;
         glow.position.set(slot.x, 0.28, slot.y);
         this.scene.add(glow);
@@ -431,18 +453,31 @@ export class Renderer {
       if (view.glow) view.glow.position.set(slot.x, 0.28, slot.y);
       const unlocked = slot.unlock <= g.save.dungeon;
       const empty = !slot.building && unlocked;
-      const nearby = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y) < 260;
-      const pulse = 0.9 + Math.sin(this.time * 2.6 + slot.pulse) * 0.12;
+      const dist = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y);
+      const nearby = dist < 300;
+      const pulse = 1 + Math.sin(this.time * 2.6 + slot.pulse) * 0.035;
+      const action = unlocked ? g.circleAction(slot) : null;
+      const affordable = !action || g.save.coins >= action.cost;
+      // Blue = upgrade available, green = construction running, gold = build
+      // (or upgrade) affordable, red = too expensive.
+      const building = !!slot.building;
+      const color = slot.task ? 0x6fe08a : !affordable ? 0xe2604f : building ? 0x6fb9ff : 0xffcf5e;
       if (view.ring) {
-        view.ring.visible = empty;
-        view.glow!.visible = empty;
-        view.ring.scale.setScalar(nearby ? pulse * 1.1 : pulse * 0.88);
-        (view.ring.material as THREE.MeshBasicMaterial).opacity = empty ? (nearby ? 0.82 : 0.32) : 0;
-        (view.glow!.material as THREE.MeshBasicMaterial).opacity = empty ? (nearby ? 0.22 : 0.08) : 0;
+        // Owned buildings keep a small blue upgrade hoop; finished plots with
+        // nothing left to buy lose the big circle entirely.
+        const showRing = !slot.building || !!action || !!slot.task;
+        view.ring.visible = showRing;
+        view.glow!.visible = showRing;
+        view.ring.scale.setScalar(pulse * (nearby ? 1 : 0.94));
+        const active = !!slot.task;
+        (view.ring.material as THREE.MeshBasicMaterial).opacity = active ? 0.95 : nearby ? 0.8 : 0.55;
+        (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color);
+        (view.glow!.material as THREE.MeshBasicMaterial).opacity = active ? 0.28 : nearby ? 0.16 : 0.1;
+        (view.glow!.material as THREE.MeshBasicMaterial).color.setHex(color);
       }
       if (view.ghost) {
         view.ghost.visible = empty;
-        view.ghost.position.y = 0.2 + (nearby ? Math.sin(this.time * 2.2) * 0.8 : 0);
+        view.ghost.position.y = 0.2 + (nearby ? Math.sin(this.time * 2.2) * 1.2 : 0);
       }
       if (view.group) {
         view.group.position.set(slot.x, 0, slot.y);
@@ -453,14 +488,10 @@ export class Renderer {
           view.group.scale.setScalar(1);
         }
       }
-      // Build ring and progress are drawn on the ground.
-      if (slot.task && view.ring) {
-        view.ring.visible = true;
-        view.ring.scale.setScalar(1.1);
-        (view.ring.material as THREE.MeshBasicMaterial).opacity = 0.9;
-        (view.ring.material as THREE.MeshBasicMaterial).color.setHex(0xffdf8a);
-      } else if (view.ring) {
-        (view.ring.material as THREE.MeshBasicMaterial).color.setHex(0xffdd7a);
+      if (slot.task) {
+        // The ring walks towards the next tier as the circle fills.
+        const p = Math.max(0.02, slot.buildProgress);
+        view.ring!.scale.setScalar(0.9 + p * 0.12);
       }
     }
     for (const [id, view] of this.slotViews) {
@@ -603,24 +634,31 @@ export class Renderer {
         this.labelsRoot?.appendChild(label);
         this.slotLabels.set(slot.id, label);
       }
+      const action = g.circleAction(slot);
+      const affordable = !action || g.save.coins >= action.cost;
+      label.className = `world-label slot-label${action && !affordable ? ' poor' : ''}${slot.task ? ' building' : ''}${slot.building ? ' owned' : ''}`;
       if (slot.task) {
         const percent = Math.round(slot.task.progress * 100);
-        label.innerHTML = `<strong>${percent}%</strong><span>${esc(t('world.build'))}</span>`;
+        label.innerHTML = `<strong>${percent}%</strong><i class="slot-progress"><b style="width:${percent}%"></b></i>`;
       } else if (slot.building) {
         const b = slot.building;
         const def = BUILDINGS[b.type];
         const name = pick({ fr: def.names.fr[Math.min(def.names.fr.length - 1, b.tier - 1)], en: def.names.en[Math.min(def.names.en.length - 1, b.tier - 1)] });
-        const state = b.hp <= 0 ? t('build.actionRepair') : `${t('common.tier', { n: b.tier })}`;
-        label.innerHTML = `<strong>${esc(name)}</strong><span>${esc(state)}</span>`;
+        const cost = action ? `◉ ${fmt(action.cost)}` : t('common.max');
+        label.innerHTML = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">${esc(cost)}</span>`;
         label.title = `${name} — ${pick(def.desc)}`;
+      } else if (slot.kind !== 'free') {
+        const def = BUILDINGS[slot.kind];
+        const name = pick({ fr: def.names.fr[0], en: def.names.en[0] });
+        const cost = costForBuild(slot.kind, g.save.dungeon);
+        label.innerHTML = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">◉ ${fmt(cost)}</span>`;
+        label.title = pick(def.desc);
       } else {
-        const name = slot.kind === 'free' ? t('slot.choose') : pick({ fr: BUILDINGS[slot.kind].names.fr[0], en: BUILDINGS[slot.kind].names.en[0] });
-        const cost = slot.kind === 'free' ? '' : ` · ◉ ${fmt(costForBuild(slot.kind, g.save.dungeon))}`;
-        label.innerHTML = `<strong>${esc(name)}</strong><span>${esc(cost)}</span>`;
-        label.title = slot.kind === 'free' ? t('build.freeDesc') : pick(BUILDINGS[slot.kind].desc);
+        label.innerHTML = `<strong>${esc(t('slot.choose'))}</strong>`;
       }
-      const p = this.project(slot.x, slot.y, 32);
-      const near = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y) < 230;
+      const p = this.project(slot.x, slot.y, 54);
+      const dist = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y);
+      const near = dist < 320;
       label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
       label.style.opacity = p.visible && near ? '1' : '0';
       label.style.pointerEvents = 'none';
@@ -690,6 +728,7 @@ export class Renderer {
     this.syncRamparts(g);
     this.syncSlots(g);
     this.heroView.update(g.hero, g.save, dt);
+    this.updateGuide(g);
     this.enemies.update(g.enemies, dt);
     this.updateCoins(g);
     this.updateSoldiers(g);
@@ -719,6 +758,63 @@ export class Renderer {
       this.renderer.render(this.scene, this.camera);
     }
     this.canvas.style.opacity = '1';
+  }
+
+  /** Ground arrow for the first build, visible until the first tower stands. */
+  private updateGuide(g: Game): void {
+    const guide = this.guide;
+    if (!guide) return;
+    if (g.tutorialStep >= 5 || g.save.flags.firstBuild) {
+      guide.visible = false;
+      return;
+    }
+    let target: SlotRuntime | null = null;
+    let best = Infinity;
+    for (const slot of g.slots) {
+      if (slot.unlock > g.save.dungeon || slot.building || slot.kind === 'free') continue;
+      const d = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y);
+      if (d < best) {
+        best = d;
+        target = slot;
+      }
+    }
+    if (!target) {
+      guide.visible = false;
+      return;
+    }
+    const dx = target.x - g.hero.x;
+    const dy = target.y - g.hero.y;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    const place = Math.min(len - 70, 110);
+    guide.visible = true;
+    guide.position.set(g.hero.x + (dx / len) * place, 0, g.hero.y + (dy / len) * place);
+    guide.rotation.y = Math.atan2(-dx, -dy);
+    const pulse = 1 + Math.sin(this.time * 4) * 0.08;
+    guide.scale.setScalar(pulse);
+    ((guide.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 4) * 0.25;
+  }
+
+  /** World-space pick for taps: the plot under the finger, if any. */
+  pickSlot(g: Game, clientX: number, clientY: number): SlotRuntime | null {
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, this.camera);
+    const point = new THREE.Vector3();
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    if (!raycaster.ray.intersectPlane(plane, point)) return null;
+    let best: SlotRuntime | null = null;
+    let bestDist = BALANCE.buildRadius * 1.25;
+    for (const slot of g.slots) {
+      if (slot.unlock > g.save.dungeon) continue;
+      const d = Math.hypot(slot.x - point.x, slot.y - point.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = slot;
+      }
+    }
+    return best;
   }
 
   worldToScreen(x: number, y: number): { x: number; y: number } {

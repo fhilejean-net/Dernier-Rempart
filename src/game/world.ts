@@ -191,7 +191,20 @@ export function updateHero(g: Game, dt: number): void {
   }
   h.x = clamp(h.x + vx * dt, 34, g.worldSize - 34);
   h.y = clamp(h.y + vy * dt, 46, g.worldSize - 28);
+  if (moving && (Math.abs(vx) + Math.abs(vy)) > 1) {
+    h.facing = Math.atan2(vx, vy);
+  } else if (Math.abs(axis.x) > 0.06) {
+    h.facing = Math.atan2(axis.x, 0.001);
+  }
   if (Math.abs(axis.x) > 0.06) h.dir = axis.x > 0 ? 1 : -1;
+  // Hoof dust while galloping: cheap, big readability win at the game camera.
+  if (moving) {
+    g.dustTimer = (g.dustTimer ?? 0) + dt;
+    if (g.dustTimer > 0.09) {
+      g.dustTimer = 0;
+      spawnParticle(g, h.x - Math.sin(h.facing) * 18, h.y - Math.cos(h.facing) * 18, (Math.random() - 0.5) * 24, -8 - Math.random() * 12, '#e8d9b6', 'dust', 0.42, 4, -30);
+    }
+  }
   if (moving) {
     h.anim = Math.max(h.anim, 0.001);
     g.tutorialMovement();
@@ -309,6 +322,8 @@ export function damageBuilding(g: Game, slot: SlotRuntime, dmg: number): void {
 export function damageDonjon(g: Game, dmg: number): void {
   g.donjonHp -= dmg;
   g.shake = Math.max(g.shake, Math.min(10, 2 + dmg / 30));
+  // The keep cannot fall in the opening waves: there is no army to lose yet.
+  if (g.wave < 4 && g.donjonHp <= 0) g.donjonHp = 1;
   if (g.donjonHp <= 0) {
     g.donjonHp = 0;
     g.defeat();

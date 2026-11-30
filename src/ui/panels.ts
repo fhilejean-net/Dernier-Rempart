@@ -477,6 +477,7 @@ export function optionsPanel(g: Game, save: SaveData, today: string): string {
       <label class="toggle-row"><span><strong>${t('opt.sound')}</strong><small>${esc(t('opt.soundDesc'))}</small></span><input type="checkbox" data-action="toggle-sound" ${s.sound ? 'checked' : ''}></label>
       <label class="toggle-row"><span><strong>${t('opt.fx')}</strong><small>${esc(t('opt.fxDesc'))}</small></span><input type="checkbox" data-action="toggle-fx" ${s.reducedFx ? 'checked' : ''}></label>
       <label class="toggle-row"><span><strong>${t('opt.vibration')}</strong><small>${esc(t('opt.vibrationDesc'))}</small></span><input type="checkbox" data-action="toggle-vibration" ${s.vibration ? 'checked' : ''}></label>
+      <label class="toggle-row"><span><strong>${t('opt.confirmBuy')}</strong><small>${esc(t('opt.confirmBuyDesc'))}</small></span><input type="checkbox" data-action="toggle-confirm" ${s.confirmBuy ? 'checked' : ''}></label>
       <div class="seg-row"><span>${t('opt.lang')}</span>
         <div class="seg"><button class="${s.lang === 'fr' ? 'on' : ''}" data-action="lang" data-arg="fr">Français</button><button class="${s.lang === 'en' ? 'on' : ''}" data-action="lang" data-arg="en">English</button></div>
       </div>

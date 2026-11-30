@@ -16,9 +16,12 @@ export class InputManager {
   onLaunch: () => void = () => {};
   onPause: () => void = () => {};
   onAnyKey: (key: string) => void = () => {};
+  /** A short, still tap (not a joystick drag), in client coordinates. */
+  onTap: (clientX: number, clientY: number) => void = () => {};
   private canvas: HTMLCanvasElement;
   private detachers: (() => void)[] = [];
   private joyPointer = -1;
+  private tapStart = { x: 0, y: 0, time: 0, moved: false };
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -87,6 +90,7 @@ export class InputManager {
       this.joy.dy = 0;
       this.joy.id = e.pointerId;
       this.joy.strength = 0;
+      this.tapStart = { x: e.clientX, y: e.clientY, time: performance.now(), moved: false };
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch {
@@ -99,6 +103,7 @@ export class InputManager {
       let dx = e.clientX - this.joy.ox;
       let dy = e.clientY - this.joy.oy;
       const dist = Math.hypot(dx, dy);
+      if (Math.hypot(e.clientX - this.tapStart.x, e.clientY - this.tapStart.y) > 12) this.tapStart.moved = true;
       if (!Number.isFinite(dist)) {
         dx = 0;
         dy = 0;
@@ -112,11 +117,15 @@ export class InputManager {
     };
     const up = (e: PointerEvent) => {
       if (e.pointerId !== this.joyPointer) return;
+      const wasTap = !this.tapStart.moved && performance.now() - this.tapStart.time < 400;
       this.joyPointer = -1;
       this.joy.active = false;
       this.joy.dx = 0;
       this.joy.dy = 0;
       this.joy.strength = 0;
+      if (wasTap && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+        this.onTap(e.clientX, e.clientY);
+      }
     };
     this.canvas.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move, { passive: true });

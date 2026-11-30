@@ -508,40 +508,56 @@ export function canUpgrade(type: BuildingType, tier: number, dungeon: number): b
   return tier < tierCap(dungeon, def.maxTier);
 }
 
-/** World slots. `nx` / `ny` are normalized coordinates in [-1, 1]. */
-// Deliberately irregular: the old grid mirrored every plot around the keep,
-// which made a developed base read as a symmetrical diagram. Unlocks and
-// building types are unchanged, only the settlement layout is organic.
+/**
+ * World slots. `nx` / `ny` are normalized coordinates in [-1, 1] and map to
+ * `half * 0.82` world units around the keep.
+ *
+ * Laid out on a relaxed golden-angle spiral: centre-to-centre distance stays
+ * above ~124 world units, so no two build circles ever overlap. Only the
+ * three closest plots are unlocked at the start; the rest appear with the
+ * Donjon, three at a time. Every plot has one concrete building: entering the
+ * circle builds it with a single gesture, like the ads.
+ */
 export const SLOTS: SlotDef[] = [
-  { id: 's1', nx: 0.092, ny: -0.411, unlock: 1, kind: 'archers' },
-  { id: 's2', nx: 0.349, ny: -0.266, unlock: 1, kind: 'farm' },
-  { id: 's3', nx: 0.427, ny: 0.021, unlock: 1, kind: 'free' },
-  { id: 's4', nx: 0.332, ny: 0.291, unlock: 2, kind: 'wall' },
-  { id: 's5', nx: 0.072, ny: 0.418, unlock: 2, kind: 'mine' },
-  { id: 's6', nx: -0.274, ny: 0.339, unlock: 2, kind: 'free' },
-  { id: 's7', nx: -0.417, ny: 0.038, unlock: 3, kind: 'barracks' },
-  { id: 's8', nx: -0.314, ny: -0.298, unlock: 3, kind: 'market' },
-  { id: 's9', nx: -0.562, ny: -0.206, unlock: 3, kind: 'free' },
-  { id: 's10', nx: -0.366, ny: -0.484, unlock: 4, kind: 'wall' },
-  { id: 's11', nx: -0.047, ny: -0.614, unlock: 4, kind: 'trap' },
-  { id: 's12', nx: 0.284, ny: -0.527, unlock: 4, kind: 'chapel' },
-  { id: 's13', nx: 0.531, ny: -0.294, unlock: 5, kind: 'mage' },
-  { id: 's14', nx: 0.614, ny: 0.041, unlock: 5, kind: 'free' },
-  { id: 's15', nx: 0.481, ny: 0.356, unlock: 5, kind: 'farm' },
-  { id: 's16', nx: 0.215, ny: 0.567, unlock: 6, kind: 'tavern' },
-  { id: 's17', nx: -0.128, ny: 0.602, unlock: 6, kind: 'wall' },
-  { id: 's18', nx: -0.421, ny: 0.425, unlock: 6, kind: 'forge' },
-  { id: 's19', nx: -0.592, ny: 0.132, unlock: 7, kind: 'stable' },
-  { id: 's20', nx: -0.733, ny: -0.212, unlock: 7, kind: 'free' },
-  { id: 's21', nx: -0.535, ny: -0.557, unlock: 7, kind: 'mine' },
-  { id: 's22', nx: -0.187, ny: -0.758, unlock: 8, kind: 'statue' },
-  { id: 's23', nx: 0.219, ny: -0.758, unlock: 8, kind: 'free' },
-  { id: 's24', nx: 0.55, ny: -0.529, unlock: 8, kind: 'siege' },
-  { id: 's25', nx: 0.75, ny: -0.185, unlock: 9, kind: 'fountain' },
-  { id: 's26', nx: 0.75, ny: 0.217, unlock: 9, kind: 'garden' },
-  { id: 's27', nx: 0.547, ny: 0.569, unlock: 9, kind: 'free' },
-  { id: 's28', nx: 0.183, ny: 0.741, unlock: 10, kind: 'free' },
-  { id: 's29', nx: -0.215, ny: 0.742, unlock: 10, kind: 'torch' },
-  { id: 's30', nx: -0.563, ny: 0.541, unlock: 10, kind: 'flag' },
-  { id: 's31', nx: -0.766, ny: 0.189, unlock: 10, kind: 'free' },
+  // Donjon 1 — the opening three, 150 units from the keep.
+  { id: 's1', nx: -0.015, ny: -0.300, unlock: 1, kind: 'archers' },
+  { id: 's2', nx: 0.210, ny: 0.214, unlock: 1, kind: 'farm' },
+  { id: 's3', nx: -0.189, ny: 0.233, unlock: 1, kind: 'barracks' },
+  // Donjon 2
+  { id: 's4', nx: -0.234, ny: -0.420, unlock: 2, kind: 'wall' },
+  { id: 's5', nx: -0.299, ny: -0.023, unlock: 2, kind: 'mine' },
+  { id: 's6', nx: 0.296, ny: -0.051, unlock: 2, kind: 'market' },
+  // Donjon 3
+  { id: 's7', nx: -0.416, ny: -0.250, unlock: 3, kind: 'trap' },
+  { id: 's8', nx: 0.192, ny: -0.442, unlock: 3, kind: 'wall' },
+  { id: 's9', nx: -0.441, ny: 0.191, unlock: 3, kind: 'chapel' },
+  // Donjon 4
+  { id: 's10', nx: 0.457, ny: 0.148, unlock: 4, kind: 'forge' },
+  { id: 's11', nx: 0.388, ny: -0.289, unlock: 4, kind: 'archers' },
+  { id: 's12', nx: 0.147, ny: 0.463, unlock: 4, kind: 'farm' },
+  // Donjon 5
+  { id: 's13', nx: -0.100, ny: 0.474, unlock: 5, kind: 'siege' },
+  { id: 's14', nx: -0.553, ny: -0.038, unlock: 5, kind: 'mage' },
+  { id: 's15', nx: 0.390, ny: 0.394, unlock: 5, kind: 'tavern' },
+  // Donjon 6
+  { id: 's16', nx: 0.547, ny: -0.093, unlock: 6, kind: 'stable' },
+  { id: 's17', nx: -0.349, ny: 0.431, unlock: 6, kind: 'wall' },
+  { id: 's18', nx: -0.029, ny: -0.574, unlock: 6, kind: 'chapel' },
+  // Donjon 7
+  { id: 's19', nx: 0.478, ny: -0.531, unlock: 7, kind: 'siege' },
+  { id: 's20', nx: -0.001, ny: 0.720, unlock: 7, kind: 'market' },
+  { id: 's21', nx: -0.488, ny: -0.529, unlock: 7, kind: 'archers' },
+  // Donjon 8
+  { id: 's22', nx: -0.599, ny: 0.400, unlock: 8, kind: 'garden' },
+  { id: 's23', nx: 0.192, ny: -0.694, unlock: 8, kind: 'wall' },
+  { id: 's24', nx: 0.330, ny: 0.640, unlock: 8, kind: 'fountain' },
+  { id: 's25', nx: -0.670, ny: -0.263, unlock: 8, kind: 'mine' },
+  // Donjon 9
+  { id: 's26', nx: 0.640, ny: -0.331, unlock: 9, kind: 'flag' },
+  { id: 's27', nx: -0.262, ny: 0.671, unlock: 9, kind: 'statue' },
+  { id: 's28', nx: 0.636, ny: 0.338, unlock: 9, kind: 'torch' },
+  // Donjon 10
+  { id: 's29', nx: -0.701, ny: 0.166, unlock: 10, kind: 'garden' },
+  { id: 's30', nx: -0.262, ny: -0.670, unlock: 10, kind: 'archers' },
+  { id: 's31', nx: 0.714, ny: 0.095, unlock: 10, kind: 'torch' },
 ];

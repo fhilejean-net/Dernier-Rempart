@@ -1333,3 +1333,57 @@ textarea:focus-visible {
   outline: 2px solid #9fe3ff;
   outline-offset: 2px;
 }
+
+/* ————— Build circles: ad-style readability ————— */
+.slot-label {
+  padding: 4px 9px;
+  border-radius: 9px;
+  border-color: rgba(255, 229, 138, 0.34);
+  background: rgba(18, 14, 10, 0.82);
+  font-size: 0.7rem;
+  gap: 8px;
+  min-width: 104px;
+  justify-content: space-between;
+}
+.slot-label .slot-cost { color: #ffd166; font-weight: bold; }
+.slot-label.poor { border-color: rgba(255, 107, 91, 0.45); }
+.slot-label.poor .slot-cost { color: #ff8a7a; }
+.slot-label.owned { border-color: rgba(120, 190, 255, 0.4); }
+.slot-label.building { border-color: rgba(120, 230, 150, 0.55); }
+.slot-progress {
+  display: block;
+  width: 58px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.55);
+}
+.slot-progress b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #7ee89a, #ffd166); }
+.build-tip.poor { border-color: rgba(255, 107, 91, 0.55); }
+.build-tip.poor .build-tip-action { background: rgba(255, 107, 91, 0.18); color: #ffb0a4; }
+
+/* Kill combo counter */
+#combo {
+  display: block;
+  position: absolute;
+  top: calc(150px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%) scale(var(--combo-scale, 1));
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(20, 14, 8, 0.55);
+  border: 1px solid rgba(255, 209, 102, 0.4);
+  color: #ffe58a;
+  font-size: 1.35rem;
+  font-weight: bold;
+  font-style: italic;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+  pointer-events: none;
+  z-index: 4;
+}
+#combo.show { opacity: 1; }
+
+.info-sheet .sheet-body { display: flex; flex-direction: column; gap: 10px; }
+.info-hint { margin: 0; padding: 9px 11px; border-radius: 10px; background: rgba(255, 229, 138, 0.09); color: var(--gold-2); font-size: 0.76rem; line-height: 1.35; }
