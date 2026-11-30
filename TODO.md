@@ -76,7 +76,7 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 ## T8. Sol, roi à pied, HUD et fluidité (passe du 30 novembre)
 - [x] Sol repeint : une seule prairie peinte (dérive de teintes, touffes, fleurs), tuile de détail multipliée dans le shader, bord fondu dans le brouillard
 - [x] Touffes d'herbe, fleurs, buissons et rochers instanciés (les GLB de buisson/herbe existaient mais n'étaient jamais placés)
-- [x] Plateforme du Donjon aplatie (le héros n'a plus les jambes enterrées), pavage à UV corrects, anneau de terre battue réduit
+- [x] Plateforme du Donjon aplatie (le héros n'a plus les jambes enterrées), pavage à UV corrects, anneau de terre battue teinté
 - [x] Monture supprimée : roi à pied avec démarche, attaque, cape, couronne, bottes à 8 paliers ; portrait 2D mis à jour
 - [x] Fantôme de bâtiment masqué quand le héros est dans le cercle (plus de tour translucide sur le roi)
 - [x] HUD : barre d'objectif masquée quand elle est atteinte ou hors préparation, doublon label/carte supprimé, compétence verrouillée compacte
