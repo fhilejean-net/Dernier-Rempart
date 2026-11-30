@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1c2b3a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="Dernier Rempart — bâtissez, défendez, prospérez. Un jeu médiéval de tycoon et de défense de vagues." />
+    <title>Dernier Rempart</title>
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="Champ de bataille de Dernier Rempart"></canvas>
+      <div id="ui">
+        <header id="topbar" class="hud">
+          <div class="crest">
+            <span class="crest-mark">♜</span>
+            <div class="crest-text">
+              <div id="chapter-name">Les Plaines</div>
+              <div id="wave-label">Vague 1</div>
+            </div>
+          </div>
+          <div class="top-actions">
+            <button id="btn-resources" class="pill" aria-label="Ressources">
+              <span class="coin-ico">◉</span><span id="coin-count">0</span>
+            </button>
+            <button id="btn-crowns" class="pill crowns" aria-label="Couronnes">
+              <span class="crown-ico">♛</span><span id="crown-count">0</span>
+            </button>
+            <button id="btn-menu" class="icon-btn" aria-label="Menu">☰</button>
+          </div>
+        </header>
+
+        <div id="objective" class="objective">
+          <div class="objective-inner">
+            <span id="objective-label">Prochaine amélioration</span>
+            <div class="progress"><div id="objective-bar" class="progress-fill"></div></div>
+            <span id="objective-value">0 / 0</span>
+          </div>
+        </div>
+
+        <div id="compass"></div>
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        <div id="tutorial" class="tutorial"></div>
+
+        <div id="hud-bottom" class="hud">
+          <div id="hero-vitals" class="vitals">
+            <div id="hero-portrait" class="portrait"></div>
+            <div class="vitals-bars">
+              <div class="hpbar"><div id="hero-hp-fill"></div><span id="hero-hp-text">0 / 0</span></div>
+              <div class="xpbar"><div id="hero-xp-fill"></div><span id="hero-level">Nv 1</span></div>
+              <div class="donjonbar"><div id="donjon-hp-fill"></div><span id="donjon-hp-text">Donjon</span></div>
+            </div>
+          </div>
+          <div id="skills" class="skills"></div>
+          <div id="wave-actions" class="wave-actions">
+            <button id="btn-auto" class="auto-btn" aria-label="Mode auto">AUTO</button>
+            <button id="btn-launch" class="launch-btn" aria-label="Lancer la vague">
+              <span class="launch-title">Lancer la vague</span>
+              <span id="launch-sub" class="launch-sub">25 s</span>
+            </button>
+            <button id="btn-kingdom" class="kingdom-btn" aria-label="Royaume">♜</button>
+          </div>
+        </div>
+
+        <div id="modal-root"></div>
+        <div id="rotate-hint" class="rotate-hint"></div>
+        <div id="combo" class="combo"></div>
+        <div id="build-tip" class="build-tip"></div>
+      </div>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

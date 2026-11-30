@@ -1,0 +1,17 @@
+node_modules
+dist
+dist-ssr
+coverage
+test-results
+playwright-report
+blob-report
+playwright/.cache
+.DS_Store
+*.local
+.env
+.env.*
+!.env.example
+.vite
+*.tsbuildinfo
+
+artifacts/

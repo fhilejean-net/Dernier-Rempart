@@ -1,0 +1,1043 @@
+import type { BuildingType, SaveData, SlotRuntime } from '../types';
+import type { Game, GameHost, WaveResult } from '../game/game';
+import type { Renderer } from '../render/renderer';
+import { BALANCE, dungeonCost, dungeonHp, fmt } from '../data/balance';
+import { BUILDINGS, unlockedBuildings } from '../data/buildings';
+import { CHAPTERS, chapterOf } from '../data/chapters';
+import { ENEMIES } from '../data/enemies';
+import { HEROES, SKILLS } from '../data/heroes';
+import { pick, setLang, t } from '../data/i18n';
+import { RELICS } from '../data/relics';
+import { audio } from '../core/audio';
+import { exportCode, importCode, persistSave, resetSaveData } from '../core/save';
+import {
+  buyCrownUpgrade,
+  buyEquip,
+  buySkin,
+  buyStat,
+  claimDaily,
+  claimQuest,
+  doPrestige,
+  equipRelic,
+  prestigeValue,
+  respecTalents,
+  setSkin,
+  spendTalent,
+  switchHero,
+  unlockedSkills,
+  upgradeDungeon,
+} from '../game/progress';
+import { buildingSprite, heroSprite } from '../render/sprites';
+import { achievementsPanel, basePanel, campaignPanel, crownPanel, esc, heroPanel, optionsPanel, questsPanel, relicsPanel, dailyToday } from './panels';
+
+type Kind = 'none' | 'kingdom' | 'reward' | 'defeat' | 'pause' | 'offline' | 'build' | 'branch';
+
+export class UI implements GameHost {
+  game: Game | null = null;
+  renderer: Renderer | null = null;
+  save: SaveData;
+  private root: HTMLElement;
+  private modalRoot: HTMLElement;
+  private coinsEl!: HTMLElement;
+  private crownsEl!: HTMLElement;
+  private chapterEl!: HTMLElement;
+  private waveEl!: HTMLElement;
+  private objectiveLabel!: HTMLElement;
+  private objectiveBar!: HTMLElement;
+  private objectiveValue!: HTMLElement;
+  private hpFill!: HTMLElement;
+  private hpText!: HTMLElement;
+  private donjonFill!: HTMLElement;
+  private donjonText!: HTMLElement;
+  private xpFill!: HTMLElement;
+  private levelEl!: HTMLElement;
+  private skillsEl!: HTMLElement;
+  private launchBtn!: HTMLButtonElement;
+  private launchTitle!: HTMLElement;
+  private launchSub!: HTMLElement;
+  private autoBtn!: HTMLButtonElement;
+  private tutorialEl!: HTMLElement;
+  private toastEl!: HTMLElement;
+  private buildTip!: HTMLElement;
+  private portrait!: HTMLElement;
+
+  activeTab = 'base';
+  modalKind: Kind = 'none';
+  reward: WaveResult | null = null;
+  defeatTip = '';
+  offline: { seconds: number; coins: number } | null = null;
+  detailBuilding: BuildingType | null = null;
+  buildSlot: SlotRuntime | null = null;
+  branchSlot: SlotRuntime | null = null;
+  private toastTimer = 0;
+  private autoTimer = 0;
+  private hudTimer = 0;
+  private skillSignature = 'init';
+  private tutorialText = '';
+  private lastPortraitKey = '';
+  private lastHp = -1;
+  private lastCoins = -1;
+  private lastCrowns = -1;
+  private lastWave = -1;
+  private lastObjective = '';
+  private portraitCanvas: HTMLCanvasElement;
+  private kindBeforeKingdom: Kind = 'none';
+
+  constructor(root: HTMLElement, save: SaveData) {
+    this.root = root;
+    this.save = save;
+    this.modalRoot = document.getElementById('modal-root') as HTMLElement;
+    this.bindEls();
+    this.portraitCanvas = document.createElement('canvas');
+    this.portraitCanvas.width = 64;
+    this.portraitCanvas.height = 76;
+    this.portraitCanvas.className = 'portrait-canvas';
+    this.portrait.appendChild(this.portraitCanvas);
+    this.bindEvents();
+    (document.getElementById('rotate-hint') as HTMLElement).textContent = t('rotate');
+  }
+
+  private bindEls(): void {
+    const get = (id: string) => document.getElementById(id) as HTMLElement;
+    this.coinsEl = get('coin-count');
+    this.crownsEl = get('crown-count');
+    this.chapterEl = get('chapter-name');
+    this.waveEl = get('wave-label');
+    this.objectiveLabel = get('objective-label');
+    this.objectiveBar = get('objective-bar');
+    this.objectiveValue = get('objective-value');
+    this.hpFill = get('hero-hp-fill');
+    this.hpText = get('hero-hp-text');
+    this.donjonFill = get('donjon-hp-fill');
+    this.donjonText = get('donjon-hp-text');
+    this.xpFill = get('hero-xp-fill');
+    this.levelEl = get('hero-level');
+    this.skillsEl = get('skills');
+    this.launchBtn = get('btn-launch') as HTMLButtonElement;
+    this.launchTitle = this.launchBtn.querySelector('.launch-title') as HTMLElement;
+    this.launchSub = get('launch-sub');
+    this.autoBtn = get('btn-auto') as HTMLButtonElement;
+    this.tutorialEl = get('tutorial');
+    this.toastEl = get('toast');
+    this.buildTip = get('build-tip');
+    this.portrait = get('hero-portrait');
+  }
+
+  private bindEvents(): void {
+    document.addEventListener('click', (e) => {
+      const target = (e.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+      if (!target) {
+        const overlay = e.target as HTMLElement;
+        if (overlay.dataset.overlay && ['kingdom', 'pause', 'build', 'branch', 'offline'].includes(this.modalKind)) this.closeModal();
+        return;
+      }
+      this.handleAction(target.dataset.action ?? '', target.dataset.arg ?? '', target);
+    });
+    (document.getElementById('btn-launch') as HTMLButtonElement).addEventListener('click', () => {
+      if (!this.game) return;
+      audio.init();
+      if (this.game.phase === 'prep') this.game.startWave();
+    });
+    (document.getElementById('btn-auto') as HTMLButtonElement).addEventListener('click', () => {
+      if (!this.game) return;
+      this.save.auto = !this.save.auto;
+      persistSave(this.save);
+      this.toast(this.save.auto ? t('hud.autoOn') : t('hud.autoOff'), 'info');
+      this.syncHud();
+    });
+    (document.getElementById('btn-kingdom') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('base'));
+    (document.getElementById('btn-menu') as HTMLButtonElement).addEventListener('click', () => this.showPause());
+    (document.getElementById('btn-resources') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('base'));
+    (document.getElementById('btn-crowns') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('crowns'));
+  }
+
+  attach(game: Game, renderer: Renderer): void {
+    this.game = game;
+    this.renderer = renderer;
+    this.save = game.save;
+    setLang(this.save.settings.lang);
+    this.syncHud(true);
+    this.buildSkills();
+    this.onTutorial(this.save.tutorial);
+    this.rebuildI18n();
+  }
+
+  rebuildI18n(): void {
+    setLang(this.save.settings.lang);
+    this.game?.applySettings();
+    this.syncHud(true);
+    if (this.modalKind !== 'none') this.renderModal();
+  }
+
+  // ————— HUD —————
+  syncHud(force = false): void {
+    const g = this.game;
+    if (!g) return;
+    const save = this.save;
+    if (force || save.coins !== this.lastCoins) {
+      this.coinsEl.textContent = fmt(save.coins);
+      this.lastCoins = save.coins;
+    }
+    if (force || save.crowns !== this.lastCrowns) {
+      this.crownsEl.textContent = fmt(save.crowns);
+      this.lastCrowns = save.crowns;
+    }
+    if (force || g.wave !== this.lastWave) {
+      const ch = CHAPTERS[chapterOf(g.wave) - 1];
+      this.chapterEl.textContent = pick(ch.name);
+      this.waveEl.textContent = `${t('hud.wave', { n: g.wave })}${g.plan?.isBoss ? ' ☠' : ''}`;
+      this.lastWave = g.wave;
+      (document.body.dataset.chapter = String(chapterOf(g.wave)));
+    }
+    const obj = g.getObjective();
+    const objKey = `${obj.label}|${obj.current}|${obj.target}`;
+    if (force || objKey !== this.lastObjective) {
+      this.objectiveLabel.textContent = obj.label;
+      this.objectiveValue.textContent = `${fmt(obj.current)} / ${fmt(obj.target)}`;
+      this.objectiveBar.style.width = `${Math.max(2, Math.min(100, (obj.current / Math.max(1, obj.target)) * 100))}%`;
+      this.objectiveBar.title = obj.label;
+      this.lastObjective = objKey;
+    }
+    const pct = Math.max(0, Math.min(1, g.hero.hp / Math.max(1, g.hero.maxHp)));
+    if (force || Math.abs(pct - this.lastHp) > 0.005) {
+      this.hpFill.style.width = `${pct * 100}%`;
+      this.hpFill.classList.toggle('low', pct < 0.3);
+      this.hpText.textContent = `${Math.ceil(g.hero.hp)} / ${Math.ceil(g.hero.maxHp)}`;
+      this.lastHp = pct;
+    }
+    const donjonPct = Math.max(0, Math.min(1, g.donjonHp / Math.max(1, g.donjonMax)));
+    this.donjonFill.style.width = `${donjonPct * 100}%`;
+    this.donjonFill.classList.toggle('low', donjonPct < 0.3);
+    this.donjonText.textContent = `${t('hud.donjon')} · ${Math.ceil(g.donjonHp)} / ${Math.ceil(g.donjonMax)}`;
+    const xpNeed = Math.max(1, 55 * Math.pow(this.save.hero.level, 1.45));
+    this.xpFill.style.width = `${Math.min(100, (save.hero.xp / xpNeed) * 100)}%`;
+    this.levelEl.textContent = t('hud.level', { n: save.hero.level });
+
+    if (g.phase === 'prep') {
+      const bonus = Math.round(Math.max(0, g.prepLeft) * BALANCE.launchBonusPerSecond);
+      this.launchTitle.textContent = t('hud.launch');
+      this.launchSub.textContent = `${Math.ceil(g.prepLeft)} s${bonus > 0 ? ` · +${fmt(bonus)} ◉` : ''}`;
+      this.launchBtn.disabled = false;
+      this.launchBtn.classList.remove('disabled');
+    } else if (g.phase === 'wave') {
+      this.launchTitle.textContent = t('hud.wave', { n: g.wave });
+      const remaining = g.enemies.length + Math.max(0, g.spawnQueue.length - g.spawnIndex);
+      this.launchSub.textContent = `${remaining} ☠`;
+      this.launchBtn.disabled = true;
+      this.launchBtn.classList.add('disabled');
+    } else {
+      this.launchTitle.textContent = t('hud.launch');
+      this.launchSub.textContent = g.phase === 'reward' ? '✓' : '…';
+      this.launchBtn.disabled = true;
+      this.launchBtn.classList.add('disabled');
+    }
+    this.autoBtn.classList.toggle('on', save.auto);
+    this.autoBtn.setAttribute('aria-pressed', String(save.auto));
+    this.updateSkillCooldowns();
+    this.drawPortrait();
+    this.updateBuildTip();
+    this.updateTutorialCard();
+    this.tutorialEl.dataset.step = String(g.tutorialStep);
+  }
+
+  private drawPortrait(): void {
+    const g = this.game;
+    if (!g) return;
+    const key = `${g.hero.id}|${Object.values(this.save.hero.equipment).join(',')}|${this.save.prestige.activeSkin}`;
+    if (key === this.lastPortraitKey) return;
+    this.lastPortraitKey = key;
+    const ctx = this.portraitCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 64, 76);
+    const sprite = heroSprite(g.hero.id, this.save.hero.equipment, this.save.prestige.activeSkin, 0);
+    ctx.drawImage(sprite, 0, 0, 96, 112, 2, 2, 60, 70);
+  }
+
+  private buildSkills(): void {
+    if (!this.game) return;
+    const skills = unlockedSkills(this.save);
+    const sig = skills.map((s) => s.id).join(',');
+    if (sig === this.skillSignature) return;
+    this.skillSignature = sig;
+    if (!skills.length) {
+      this.skillsEl.innerHTML = `<span class="skills-locked">${t('hero.skills')} · ${t('hero.skillUnlock', { n: 2 })}</span>`;
+      return;
+    }
+    this.skillsEl.innerHTML = skills
+      .map(
+        (s, i) => `<button class="skill-btn" data-action="skill" data-arg="${i}" aria-label="${esc(pick(s.name))}">
+          <span class="skill-ico">${s.icon}</span>
+          <span class="skill-cd-mask"></span>
+          <span class="skill-cd"></span>
+          <span class="skill-key">${i + 1}</span>
+        </button>`,
+      )
+      .join('');
+  }
+
+  private updateSkillCooldowns(): void {
+    const g = this.game;
+    if (!g) return;
+    const skills = unlockedSkills(this.save);
+    this.buildSkills();
+    const buttons = this.skillsEl.querySelectorAll<HTMLButtonElement>('.skill-btn');
+    buttons.forEach((btn, i) => {
+      const skill = skills[i];
+      if (!skill) return;
+      const cd = g.hero.skillCd[skill.id] ?? 0;
+      const mask = btn.querySelector<HTMLElement>('.skill-cd-mask');
+      const label = btn.querySelector<HTMLElement>('.skill-cd');
+      const ready = cd <= 0;
+      btn.classList.toggle('ready', ready);
+      if (mask) mask.style.height = `${(cd / skill.cooldown) * 100}%`;
+      if (label) label.textContent = ready ? '' : String(Math.ceil(cd));
+    });
+  }
+
+  private updateBuildTip(): void {
+    const g = this.game;
+    if (!g) return;
+    const slot = g.activeSlot;
+    if (!slot || g.phase === 'reward' || g.phase === 'defeat' || this.modalKind !== 'none') {
+      this.buildTip.classList.remove('show');
+      return;
+    }
+    let text = '';
+    if (slot.building && slot.building.hp > 0) {
+      const b = slot.building;
+      const def = BUILDINGS[b.type];
+      const name = pick({ fr: def.names.fr[b.tier - 1], en: def.names.en[b.tier - 1] });
+      if (b.tier < def.maxTier) {
+        const cost = Math.round(def.baseCost * Math.pow(1.5, b.tier) * Math.pow(1.7, this.save.dungeon - 1));
+        text = `${name} → ${t('common.tier', { n: b.tier + 1 })} · ◉ ${fmt(cost)}`;
+      } else {
+        text = `${name} · ${t('common.max')}`;
+      }
+    } else if (slot.building) {
+      text = `Détruit — ${t('build.tip')}`;
+    } else if (slot.kind === 'free') {
+      text = t('radial.title');
+    } else {
+      const def = BUILDINGS[slot.kind];
+      const cost = Math.round(def.baseCost * Math.pow(1.7, this.save.dungeon - 1));
+      text = `${pick({ fr: def.names.fr[0], en: def.names.en[0] })} · ◉ ${fmt(cost)}`;
+    }
+    this.buildTip.textContent = text;
+    this.buildTip.classList.add('show');
+  }
+
+  private updateTutorialCard(): void {
+    const g = this.game;
+    if (!g) return;
+    const step = g.tutorialStep;
+    if (step >= 5) {
+      this.tutorialEl.classList.remove('show');
+      return;
+    }
+    const key = `tut.${['move', 'launch', 'kill', 'coin', 'build'][Math.min(4, step)]}`;
+    const text = t(key);
+    if (text !== this.tutorialText) {
+      this.tutorialEl.innerHTML = `<span class="tut-mark">✦</span><span>${esc(text)}</span><button class="tut-skip" data-action="tutorial-skip">${t('common.close')}</button>`;
+      this.tutorialText = text;
+    }
+    this.tutorialEl.classList.add('show');
+  }
+
+  tick(dt: number): void {
+    const g = this.game;
+    if (!g) return;
+    this.hudTimer += dt;
+    if (this.hudTimer > 0.1) {
+      this.hudTimer = 0;
+      this.syncHud();
+    }
+    if (this.modalKind === 'reward' && this.save.auto) {
+      this.autoTimer += dt;
+      if (this.autoTimer > 3) {
+        this.autoTimer = 0;
+        g.nextWave();
+        this.closeModal();
+      }
+    }
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) this.toastEl.classList.remove('show');
+    }
+  }
+
+  // ————— Modal shell —————
+  private openModal(kind: Kind): void {
+    this.modalKind = kind;
+    if (this.game && (this.game.phase === 'prep' || this.game.phase === 'wave')) this.game.paused = true;
+    if (this.game) audio.play('click');
+  }
+
+  openKingdom(tab = 'base'): void {
+    if (!this.game) return;
+    if (this.modalKind === 'reward' || this.modalKind === 'defeat') this.kindBeforeKingdom = this.modalKind;
+    this.activeTab = tab;
+    this.detailBuilding = null;
+    this.openModal('kingdom');
+    this.renderModal();
+  }
+
+  showPause(): void {
+    if (!this.game) return;
+    if (this.modalKind === 'reward' || this.modalKind === 'defeat') return;
+    this.openModal('pause');
+    this.renderModal();
+  }
+
+  closeModal(): void {
+    const g = this.game;
+    if (this.kindBeforeKingdom === 'reward' || this.kindBeforeKingdom === 'defeat') {
+      this.modalKind = this.kindBeforeKingdom;
+      this.kindBeforeKingdom = 'none';
+      this.renderModal();
+      return;
+    }
+    this.modalRoot.innerHTML = '';
+    this.modalKind = 'none';
+    this.buildSlot = null;
+    this.branchSlot = null;
+    if (g) {
+      g.radialSlot = null;
+      if (g.phase === 'prep' || g.phase === 'wave') g.paused = false;
+    }
+    this.syncHud(true);
+  }
+
+  private tabsBar(): string {
+    const tabs: [string, string][] = [
+      ['base', t('tabs.base')],
+      ['hero', t('tabs.hero')],
+      ['relics', t('tabs.relics')],
+      ['campaign', t('tabs.campaign')],
+      ['quests', t('tabs.quests')],
+      ['achievements', t('tabs.achievements')],
+      ['crowns', t('tabs.crowns')],
+      ['options', t('tabs.options')],
+    ];
+    return `<nav class="tabs">${tabs
+      .map(
+        ([id, label]) =>
+          `<button class="tab ${this.activeTab === id ? 'active' : ''}" data-action="tab" data-arg="${id}">${label}</button>`,
+      )
+      .join('')}</nav>`;
+  }
+
+  renderModal(): void {
+    if (this.modalKind === 'none' || !this.game) return;
+    const g = this.game;
+    const scroll = this.modalRoot.querySelector<HTMLElement>('.sheet-body')?.scrollTop ?? 0;
+    let html = '';
+    if (this.modalKind === 'kingdom') {
+      let body = '';
+      switch (this.activeTab) {
+        case 'base':
+          body = basePanel(g, this.detailBuilding);
+          break;
+        case 'hero':
+          body = heroPanel(g);
+          break;
+        case 'relics':
+          body = relicsPanel(g);
+          break;
+        case 'campaign':
+          body = campaignPanel(g);
+          break;
+        case 'quests':
+          body = questsPanel(g, dailyToday());
+          break;
+        case 'achievements':
+          body = achievementsPanel(g);
+          break;
+        case 'crowns':
+          body = crownPanel(g);
+          break;
+        case 'options':
+          body = optionsPanel(g, this.save, dailyToday());
+          break;
+        default:
+          body = basePanel(g, null);
+      }
+      html = `<div class="overlay" data-overlay="1"><div class="sheet" role="dialog" aria-modal="true" aria-label="${t('menu.title')}">
+        <div class="sheet-head"><div><h2>${t('menu.title')}</h2><small>${pick(CHAPTERS[chapterOf(g.wave) - 1].name)} · ${t('hud.wave', { n: g.wave })}</small></div>
+        <div class="sheet-currencies">${this.currencyPills()}</div>
+        <button class="icon-btn close" data-action="close" aria-label="${t('common.close')}">✕</button></div>
+        ${this.tabsBar()}
+        <div class="sheet-body">${body}</div>
+      </div></div>`;
+    } else if (this.modalKind === 'pause') {
+      const pause = `<div class="overlay" data-overlay="1"><div class="sheet small" role="dialog" aria-modal="true">
+        <div class="sheet-head"><h2>${t('common.pause')}</h2><button class="icon-btn close" data-action="close">✕</button></div>
+        <div class="sheet-body pause-body">
+          <p class="muted">${t('common.pauseDesc')}</p>
+          <button class="btn gold" data-action="resume">${t('common.resume')}</button>
+          <button class="btn" data-action="kingdom">♜ ${t('menu.title')}</button>
+          <button class="btn ghost" data-action="options">⚙ ${t('common.options')}</button>
+          <button class="btn ghost" data-action="fullscreen">⛶ ${t('opt.fullscreen')}</button>
+        </div>
+      </div></div>`;
+      html = pause;
+    } else if (this.modalKind === 'reward') {
+      html = this.rewardModal();
+    } else if (this.modalKind === 'defeat') {
+      html = this.defeatModal();
+    } else if (this.modalKind === 'offline') {
+      html = this.offlineModal();
+    } else if (this.modalKind === 'build') {
+      html = this.buildModal();
+    } else if (this.modalKind === 'branch') {
+      html = this.branchModal();
+    }
+    this.modalRoot.innerHTML = html;
+    this.paintPreviews(this.modalRoot);
+    const body = this.modalRoot.querySelector<HTMLElement>('.sheet-body');
+    if (body) body.scrollTop = scroll;
+  }
+
+  private currencyPills(): string {
+    return `<span class="pill"><span class="coin-ico">◉</span>${fmt(this.save.coins)}</span><span class="pill crowns"><span class="crown-ico">♛</span>${fmt(this.save.crowns)}</span>`;
+  }
+
+  private rewardModal(): string {
+    const r = this.reward;
+    if (!r) return '';
+    const relic = r.relic ? RELICS.find((x) => x.id === r.relic) : null;
+    const rank = r.relic ? this.save.relics[r.relic] ?? 1 : 0;
+    return `<div class="overlay reward" data-overlay="1"><div class="sheet small reward-sheet" role="dialog" aria-modal="true">
+      <div class="reward-burst">✦</div>
+      <h2>${t('reward.title', { n: r.wave })}</h2>
+      ${r.firstClear ? `<p class="reward-first">${t('reward.first')}</p>` : ''}
+      <div class="reward-rows">
+        <div><span>${t('reward.loot')}</span><strong>+${fmt(r.reward)} ◉</strong></div>
+        <div><span>${t('reward.collected')}</span><strong>+${fmt(r.coinsCollected)} ◉</strong></div>
+        ${r.boss ? `<div><span>☠ ${t('camp.boss')}</span><strong>+${r.crowns} ♛</strong></div>` : ''}
+        ${r.chest ? `<div class="reward-chest"><span>🎁 ${t('reward.chest')}</span><strong>${relic ? `${relic.icon} ${esc(pick(relic.name))}` : t('toast.noRelic')}</strong></div>` : ''}
+        ${relic ? `<div><span>${t('relics.rank', { n: rank })}</span><strong>${esc(pick(relic.desc))}</strong></div>` : ''}
+      </div>
+      <div class="reward-actions">
+        <button class="btn gold big" data-action="next-wave">${t('reward.next')} →</button>
+        <button class="btn ghost" data-action="kingdom">${t('reward.kingdom')}</button>
+      </div>
+      ${this.save.auto ? `<p class="muted center">${t('reward.autoNext')}</p>` : ''}
+    </div></div>`;
+  }
+
+  private defeatModal(): string {
+    return `<div class="overlay defeat" data-overlay="1"><div class="sheet small defeat-sheet" role="dialog" aria-modal="true">
+      <div class="defeat-icon">☠</div>
+      <h2>${t('defeat.title')}</h2>
+      <p class="muted">${t('defeat.keep')} ${t('defeat.repaired')}</p>
+      <div class="tip-card"><strong>${t('defeat.tipTitle')}</strong><p>${esc(this.defeatTip)}</p></div>
+      <div class="reward-actions">
+        <button class="btn gold big" data-action="retry">${t('defeat.retry')} ↻</button>
+        <button class="btn ghost" data-action="kingdom">${t('defeat.kingdom')}</button>
+      </div>
+    </div></div>`;
+  }
+
+  private offlineModal(): string {
+    const off = this.offline;
+    if (!off) return '';
+    const hours = Math.floor(off.seconds / 3600);
+    const minutes = Math.floor((off.seconds % 3600) / 60);
+    return `<div class="overlay" data-overlay="1"><div class="sheet small" role="dialog" aria-modal="true">
+      <div class="offline-icon">⏳</div>
+      <h2>${t('offline.title')}</h2>
+      <p>${t('offline.desc', { n: `<strong>${fmt(off.coins)}</strong>`, t: `${hours} h ${minutes} min` })}</p>
+      <p class="muted">${t('offline.cap')}</p>
+      <button class="btn gold" data-action="offline-claim">${t('offline.claim')}</button>
+    </div></div>`;
+  }
+
+  private buildModal(): string {
+    const g = this.game;
+    if (!g) return '';
+    const slot = this.buildSlot;
+    if (!slot) return '';
+    const options = unlockedBuildings(this.save.dungeon)
+      .map((type) => {
+        const def = BUILDINGS[type];
+        const cost = Math.round(def.baseCost * Math.pow(1.7, this.save.dungeon - 1));
+        const can = this.save.coins >= cost;
+        return `<button class="build-option ${can ? '' : 'poor'}" data-action="build" data-arg="${type}">
+          <span class="build-icon">${def.icon}</span>
+          <span class="build-name">${esc(pick({ fr: def.names.fr[0], en: def.names.en[0] }))}</span>
+          <span class="build-cost">◉ ${fmt(cost)}</span>
+        </button>`;
+      })
+      .join('');
+    return `<div class="overlay build" data-overlay="1"><div class="sheet radial-sheet" role="dialog" aria-modal="true">
+      <div class="sheet-head"><h2>${t('radial.title')}</h2><button class="icon-btn close" data-action="close">✕</button></div>
+      <p class="muted">${t('radial.upgrade')}</p>
+      <div class="build-grid">${options}</div>
+    </div></div>`;
+  }
+
+  private branchModal(): string {
+    const g = this.game;
+    const slot = this.branchSlot;
+    if (!g || !slot?.building) return '';
+    const def = BUILDINGS[slot.building.type];
+    const cost = Math.round(def.baseCost * Math.pow(1.5, slot.building.tier) * Math.pow(1.7, this.save.dungeon - 1));
+    const branches = (def.branches ?? [])
+      .map(
+        (b, i) => `<button class="branch-option" data-action="branch" data-arg="${i}">
+          <span class="branch-icon">${b.icon}</span>
+          <strong>${esc(pick(b.name))}</strong>
+          <small>${esc(pick(b.desc))}</small>
+        </button>`,
+      )
+      .join('');
+    return `<div class="overlay branch" data-overlay="1"><div class="sheet small" role="dialog" aria-modal="true">
+      <h2>${t('branch.title')}</h2>
+      <p class="muted">${t('branch.desc')} · ${t('branch.cost', { n: fmt(cost) })}</p>
+      <div class="branch-options">${branches}</div>
+      <button class="btn ghost" data-action="close">${t('common.cancel')}</button>
+    </div></div>`;
+  }
+
+  private paintPreviews(root: HTMLElement): void {
+    root.querySelectorAll<HTMLCanvasElement>('canvas[data-building]').forEach((canvas) => {
+      const type = canvas.dataset.building as BuildingType;
+      const tier = Number(canvas.dataset.tier ?? 1);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const sprite = buildingSprite(type, tier, 0);
+      const s = canvas.width;
+      ctx.drawImage(sprite, 0, 0, 200, 200, s * 0.04, -s * 0.05, s * 0.92, s * 0.92);
+    });
+    root.querySelectorAll<HTMLCanvasElement>('canvas[data-hero]').forEach((canvas) => {
+      const hero = (canvas.dataset.hero ?? 'knight') as keyof typeof HEROES;
+      const skin = canvas.dataset.skin || null;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const eq = { ...this.save.hero.equipment };
+      const sprite = heroSprite(hero, eq, skin, 0);
+      ctx.drawImage(sprite, 0, 0, 96, 112, canvas.width * 0.06, canvas.height * 0.02, canvas.width * 0.88, canvas.height * 0.96);
+    });
+  }
+
+  // ————— Actions —————
+  private handleAction(action: string, arg: string, el: HTMLElement): void {
+    const g = this.game;
+    if (!g) return;
+    const changeTab = (tab: string) => {
+      this.activeTab = tab;
+      this.detailBuilding = null;
+      this.renderModal();
+    };
+    switch (action) {
+      case 'tab':
+        changeTab(arg);
+        return;
+      case 'close':
+      case 'dismiss':
+        this.closeModal();
+        return;
+      case 'resume':
+        this.closeModal();
+        return;
+      case 'pause':
+        this.showPause();
+        return;
+      case 'kingdom':
+        this.openKingdom('base');
+        return;
+      case 'options':
+        this.modalKind = 'kingdom';
+        this.activeTab = 'options';
+        this.renderModal();
+        return;
+      case 'next-wave':
+        this.closeModal();
+        if (this.modalKind === 'none') g.nextWave();
+        return;
+      case 'retry':
+        this.closeModal();
+        g.retryWave();
+        return;
+      case 'wave':
+        this.closeModal();
+        g.setWave(Number(arg));
+        return;
+      case 'skill':
+        g.useSkill(Number(arg));
+        return;
+      case 'tutorial-skip':
+        this.save.tutorial = 5;
+        g.tutorialStep = 5;
+        persistSave(this.save);
+        this.updateTutorialCard();
+        return;
+      case 'dungeon-upgrade':
+        if (upgradeDungeon(this.save)) {
+          audio.play('upgrade');
+          g.afterDungeonUpgrade();
+          this.renderModal();
+          this.syncHud(true);
+        }
+        return;
+      case 'stat-buy':
+        if (buyStat(this.save, arg as never)) {
+          audio.play('click');
+          g.refreshDerived();
+          g.saveNow();
+          this.syncHud(true);
+          this.renderModal();
+        }
+        return;
+      case 'equip-buy':
+        if (buyEquip(this.save, arg as never)) {
+          audio.play('upgrade');
+          g.refreshDerived();
+          g.saveNow();
+          this.syncHud(true);
+          this.renderModal();
+        }
+        return;
+      case 'talent':
+        if (spendTalent(this.save, arg)) {
+          audio.play('click');
+          g.refreshDerived();
+          g.saveNow();
+          this.renderModal();
+        }
+        return;
+      case 'respec': {
+        const refunded = respecTalents(this.save);
+        if (refunded > 0) {
+          g.refreshDerived();
+          g.saveNow();
+          this.toast(t('hero.respecDone', { n: refunded }), 'info');
+          this.renderModal();
+        }
+        return;
+      }
+      case 'hero-switch':
+        if (switchHero(this.save, arg as never)) {
+          g.refreshDerived();
+          g.hero = g.makeHero();
+          g.saveNow();
+          audio.play('click');
+          this.syncHud(true);
+          this.renderModal();
+        }
+        return;
+      case 'relic-equip': {
+        const slots = Math.min(6, Math.max(3, 3 + Math.floor((this.save.dungeon - 1) / 3)));
+        let index = this.save.hero.relics.findIndex((r, i) => i < slots && !r);
+        if (index < 0) index = 0;
+        if (equipRelic(this.save, arg, index)) {
+          audio.play('coinBig');
+          g.refreshDerived();
+          g.saveNow();
+          this.renderModal();
+          this.syncHud(true);
+        }
+        return;
+      }
+      case 'relic-unequip':
+        this.save.hero.relics[Number(arg)] = null;
+        this.saveNowSafe();
+        g.refreshDerived();
+        this.renderModal();
+        this.syncHud(true);
+        return;
+      case 'relic-unequip-id': {
+        const idx = this.save.hero.relics.indexOf(arg);
+        if (idx >= 0) this.save.hero.relics[idx] = null;
+        this.saveNowSafe();
+        g.refreshDerived();
+        this.renderModal();
+        this.syncHud(true);
+        return;
+      }
+      case 'quest-claim': {
+        const res = claimQuest(this.save, arg);
+        if (res.coins || res.crowns) {
+          audio.play('coinBig');
+          this.toast(`+${fmt(res.coins)} ◉${res.crowns ? ` · +${res.crowns} ♛` : ''}`, 'gold');
+        }
+        this.saveNowSafe();
+        this.renderModal();
+        this.syncHud(true);
+        return;
+      }
+      case 'daily-claim': {
+        const reward = claimDaily(this.save, dailyToday());
+        if (reward > 0) {
+          audio.play('chest');
+          this.toast(`+${fmt(reward)} ◉`, 'gold');
+        }
+        this.saveNowSafe();
+        this.renderModal();
+        this.syncHud(true);
+        return;
+      }
+      case 'crown-buy':
+        if (buyCrownUpgrade(this.save, arg)) {
+          audio.play('upgrade');
+          g.refreshDerived();
+          this.saveNowSafe();
+          this.renderModal();
+          this.syncHud(true);
+        }
+        return;
+      case 'skin-buy':
+        if (buySkin(this.save, arg)) {
+          audio.play('chest');
+          setSkin(this.save, arg);
+          this.saveNowSafe();
+          this.renderModal();
+          this.syncHud(true);
+        }
+        return;
+      case 'skin-wear':
+        setSkin(this.save, this.save.prestige.activeSkin === arg ? null : arg);
+        this.saveNowSafe();
+        this.renderModal();
+        this.syncHud(true);
+        return;
+      case 'prestige': {
+        if (this.save.stats.bestWave < BALANCE.prestigeMinWave) return;
+        if (!window.confirm(t('crown.confirm'))) return;
+        const crowns = doPrestige(this.save);
+        audio.play('victory');
+        g.afterPrestige();
+        this.toast(t('toast.prestige', { n: crowns }), 'gold');
+        this.closeModal();
+        this.syncHud(true);
+        return;
+      }
+      case 'building':
+        this.detailBuilding = this.detailBuilding === (arg as BuildingType) ? null : (arg as BuildingType);
+        this.renderModal();
+        return;
+      case 'build':
+        g.chooseBuild(arg as BuildingType);
+        this.closeModal();
+        return;
+      case 'branch':
+        if (this.branchSlot) g.chooseBranch(this.branchSlot.id, Number(arg));
+        this.closeModal();
+        return;
+      case 'toggle-sound':
+        this.save.settings.sound = (el as HTMLInputElement).checked;
+        audio.setMuted(!this.save.settings.sound);
+        if (this.save.settings.sound) {
+          audio.init();
+          audio.play('click');
+        }
+        this.saveNowSafe();
+        return;
+      case 'toggle-fx':
+        this.save.settings.reducedFx = (el as HTMLInputElement).checked;
+        g.applySettings();
+        this.saveNowSafe();
+        return;
+      case 'toggle-vibration':
+        this.save.settings.vibration = (el as HTMLInputElement).checked;
+        this.saveNowSafe();
+        return;
+      case 'lang':
+        this.save.settings.lang = arg === 'en' ? 'en' : 'fr';
+        setLang(this.save.settings.lang);
+        g.applySettings();
+        this.saveNowSafe();
+        this.rebuildI18n();
+        return;
+      case 'quality':
+        this.save.settings.quality = arg === 'high' ? 'high' : arg === 'low' ? 'low' : 'auto';
+        g.applySettings();
+        this.saveNowSafe();
+        this.renderModal();
+        return;
+      case 'fullscreen':
+        this.toggleFullscreen();
+        return;
+      case 'export': {
+        const code = exportCode(this.save);
+        const area = document.getElementById('save-code') as HTMLTextAreaElement | null;
+        if (area) {
+          area.value = code;
+          area.focus();
+          area.select();
+        }
+        return;
+      }
+      case 'copy': {
+        const area = document.getElementById('save-code') as HTMLTextAreaElement | null;
+        if (area?.value) {
+          void navigator.clipboard?.writeText(area.value).catch(() => undefined);
+          this.toast(t('opt.copied'), 'good');
+        }
+        return;
+      }
+      case 'import': {
+        const area = document.getElementById('save-code') as HTMLTextAreaElement | null;
+        if (!area?.value) return;
+        const imported = importCode(area.value);
+        if (!imported) {
+          this.toast(t('toast.importError'), 'bad');
+          audio.play('error');
+          return;
+        }
+        persistSave(imported);
+        this.toast(t('toast.imported'), 'good');
+        setTimeout(() => location.reload(), 500);
+        return;
+      }
+      case 'reset':
+        if (window.confirm(t('opt.resetConfirm'))) {
+          resetSaveData();
+          location.reload();
+        }
+        return;
+      case 'offline-claim':
+        this.offline = null;
+        this.closeModal();
+        this.syncHud(true);
+        return;
+      case 'debug-coins':
+        this.save.coins += 1_000_000;
+        this.save.stats.coinsEarned += 1_000_000;
+        g.saveNow();
+        this.syncHud(true);
+        this.renderModal();
+        return;
+      case 'debug-crowns':
+        this.save.crowns += 100;
+        g.saveNow();
+        this.renderModal();
+        return;
+      case 'debug-heal':
+        g.hero.hp = g.hero.maxHp;
+        g.donjonHp = g.donjonMax;
+        g.saveNow();
+        this.syncHud(true);
+        return;
+      case 'debug-skip':
+        this.modalRoot.innerHTML = '';
+        this.modalKind = 'none';
+        g.paused = false;
+        if (g.phase === 'prep') g.startWave();
+        if (g.phase === 'wave') {
+          g.enemies.length = 0;
+          g.spawnQueue = [];
+          g.spawnIndex = 0;
+          g.completeWave();
+        }
+        return;
+      default:
+        return;
+    }
+  }
+
+  private saveNowSafe(): void {
+    if (this.game) this.game.saveNow();
+    else persistSave(this.save);
+  }
+
+  private toggleFullscreen(): void {
+    try {
+      if (!document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.();
+        (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.('portrait').catch(() => undefined);
+      } else {
+        void document.exitFullscreen?.();
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // ————— GameHost implementation —————
+  toast(message: string, kind: 'info' | 'good' | 'bad' | 'gold' = 'info'): void {
+    this.toastEl.textContent = message;
+    this.toastEl.className = `toast show ${kind}`;
+    this.toastTimer = 2.8;
+  }
+
+  showReward(result: WaveResult): void {
+    this.reward = result;
+    this.autoTimer = 0;
+    this.openModal('reward');
+    this.renderModal();
+  }
+
+  showDefeat(tip: string): void {
+    this.defeatTip = tip;
+    this.openModal('defeat');
+    this.renderModal();
+  }
+
+  showLevelUp(levels: number): void {
+    const hero = pick(HEROES[this.save.hero.id].name);
+    this.toast(`★ ${hero} · ${t('hero.level', { n: this.save.hero.level })}${levels > 1 ? ` (+${levels})` : ''} · ${t('hero.points', { n: this.save.hero.level })}`, 'gold');
+    document.body.classList.remove('level-flash');
+    void document.body.offsetWidth;
+    document.body.classList.add('level-flash');
+  }
+
+  showRelic(id: string): void {
+    const relic = RELICS.find((r) => r.id === id);
+    if (!relic) return;
+    const rank = this.save.relics[id] ?? 1;
+    this.toast(rank > 1 ? t('toast.relicRank', { name: pick(relic.name), n: rank }) : t('toast.relic', { name: pick(relic.name) }), 'gold');
+    audio.play('chest');
+  }
+
+  showBuildMenu(slot: SlotRuntime | null): void {
+    if (!slot) {
+      if (this.modalKind === 'build') this.closeModal();
+      return;
+    }
+    this.buildSlot = slot;
+    this.openModal('build');
+    this.renderModal();
+  }
+
+  showBranchMenu(slot: SlotRuntime | null): void {
+    if (!slot) {
+      if (this.modalKind === 'branch') this.closeModal();
+      return;
+    }
+    this.branchSlot = slot;
+    this.openModal('branch');
+    this.renderModal();
+  }
+
+  onTutorial(_step: number): void {
+    this.updateTutorialCard();
+  }
+
+  refreshAll(): void {
+    if (this.modalKind === 'kingdom') this.renderModal();
+    this.skillSignature = '';
+    this.syncHud(true);
+  }
+
+  showOffline(seconds: number, coins: number): void {
+    if (coins <= 0) return;
+    this.offline = { seconds, coins };
+    this.openModal('offline');
+    this.renderModal();
+  }
+
+  pushRewardAuto(): void {
+    this.autoTimer = 0;
+  }
+
+  setWaveInfo(): void {
+    this.syncHud(true);
+  }
+
+  get currentSkillCount(): number {
+    return SKILLS.filter((s) => s.hero === this.save.hero.id && this.save.hero.level >= s.unlockLevel).length;
+  }
+}

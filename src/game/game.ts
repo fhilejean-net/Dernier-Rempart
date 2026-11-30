@@ -1,0 +1,1236 @@
+import type {
+  ActiveBuff,
+  BuildingType,
+  Coin,
+  Enemy,
+  FloatText,
+  Particle,
+  Phase,
+  Projectile,
+  RuntimeHero,
+  SaveData,
+  Shockwave,
+  SlotRuntime,
+  Soldier,
+  WavePlan,
+} from '../types';
+import { BALANCE, clamp, dungeonCost, dungeonHp, dungeonName, fmt, tierCap } from '../data/balance';
+import { BUILDINGS, buildingStats, canUpgrade, nextTierCost, SLOTS } from '../data/buildings';
+import { CHAPTERS, chapterOf } from '../data/chapters';
+import { HEROES } from '../data/heroes';
+import { ENEMIES, enemyScale } from '../data/enemies';
+import { castSkill, updateSkillEffects } from './skills';
+import { pick, t } from '../data/i18n';
+import { audio } from '../core/audio';
+import { InputManager } from '../core/input';
+import { persistSave } from '../core/save';
+import { addHeroXp, addQuestProgress, buildingAuras, computeHero, costForBuild, costForUpgrade, productionPerSecond, randomRelic, unlockedSkills, checkAchievements } from './progress';
+import { buildSpawnQueue, generateWave } from './waves';
+import { SpatialHash } from './spatial';
+import { makeGround } from '../render/ground';
+import type { DerivedHero } from './progress';
+import { updateWorld } from './world';
+import { spawnCoinBurst, spawnParticle, spawnText } from './world';
+
+export interface WaveResult {
+  wave: number;
+  reward: number;
+  bonus: number;
+  coinsCollected: number;
+  boss: boolean;
+  chest: boolean;
+  relic: string | null;
+  crowns: number;
+  firstClear: boolean;
+  totalCoins: number;
+}
+
+export interface GameHost {
+  syncHud(): void;
+  toast(message: string, kind?: 'info' | 'good' | 'bad' | 'gold'): void;
+  showReward(result: WaveResult): void;
+  showDefeat(tip: string): void;
+  showLevelUp(levels: number): void;
+  showRelic(id: string): void;
+  showBuildMenu(slot: SlotRuntime | null): void;
+  showBranchMenu(slot: SlotRuntime | null): void;
+  closeModal(): void;
+  showPause(): void;
+  onTutorial(step: number): void;
+  refreshAll(): void;
+}
+
+export class Game {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  host: GameHost;
+  save: SaveData;
+  derived: DerivedHero;
+  input: InputManager;
+
+  slots: SlotRuntime[] = [];
+  enemies: Enemy[] = [];
+  coins: Coin[] = [];
+  projectiles: Projectile[] = [];
+  soldiers: Soldier[] = [];
+  particles: Particle[] = [];
+  texts: FloatText[] = [];
+  shocks: Shockwave[] = [];
+  enemyById = new Map<number, Enemy>();
+  poolEnemies: Enemy[] = [];
+  poolCoins: Coin[] = [];
+  poolProjectiles: Projectile[] = [];
+  poolParticles: Particle[] = [];
+  spatial = new SpatialHash(90);
+
+  hero: RuntimeHero;
+  donjonHp = 1;
+  donjonMax = 1;
+  wave = 1;
+  plan: WavePlan;
+  phase: Phase = 'prep';
+  prepLeft: number = BALANCE.prepSeconds;
+  spawnQueue: { enemyId: string; direction: number; elite: boolean; delay: number; waveIndex: number }[] = [];
+  spawnIndex = 0;
+  spawnTimer = 0;
+  time = 0;
+  timeScale = 1;
+  slowTimer = 0;
+  shake = 0;
+  shakeX = 0;
+  shakeY = 0;
+  hitstop = 0;
+  combo = 0;
+  comboTimer = 0;
+  coinsAtWaveStart = 0;
+  coinsEarnedWave = 0;
+  killsWave = 0;
+  bossEnemy: Enemy | null = null;
+  bossKilled = false;
+  activeSlot: SlotRuntime | null = null;
+  radialSlot: SlotRuntime | null = null;
+  ground: HTMLCanvasElement | null = null;
+  groundKey = '';
+  paused = false;
+  tutorialStep = 0;
+  autosaveTimer = 0;
+  achTimer = 0;
+  spawnedTotal = 0;
+  killedTotal = 0;
+  buffs: ActiveBuff[] = [];
+  shield = 0;
+  shieldTimer = 0;
+  downTimer = 0;
+  whirlTimer = 0;
+  whirlTick = 0;
+  rainTimer = 0;
+  rainTick = 0;
+  dashTimer = 0;
+  dashX = 0;
+  dashY = 0;
+  skillFx: { id: string; x: number; y: number; time: number; max: number }[] = [];
+  worldSize = 900;
+  fps = 60;
+  quality = 1;
+  reducedFx = false;
+  pausedAt = 0;
+  offlineSeconds = 0;
+  offlineCoins = 0;
+  nextEnemyId = 1;
+  debug = false;
+  totalPlaytime = 0;
+  lastFrame = 0;
+
+  constructor(canvas: HTMLCanvasElement, save: SaveData, host: GameHost) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
+    this.save = save;
+    this.host = host;
+    if (!Array.isArray(this.save.pendingBuilds)) this.save.pendingBuilds = [];
+    this.derived = computeHero(save);
+    this.reducedFx = save.settings.reducedFx;
+    this.hero = this.makeHero();
+    this.input = new InputManager(canvas);
+    this.input.onGesture = () => audio.init();
+    this.input.onLaunch = () => this.onLaunchPressed();
+    this.input.onPause = () => this.host.showPause();
+    this.input.onSkill = (i) => this.useSkill(i);
+    this.input.onAnyKey = () => this.onFirstInteraction();
+    this.wave = Math.max(1, save.currentWave);
+    this.plan = generateWave(this.wave);
+    this.tutorialStep = save.tutorial;
+    this.initSlots();
+    this.refundPendingBuilds();
+    this.donjonMax = dungeonHp(save.dungeon) * (1 + (save.prestige.bonuses.vigor ?? 0) * 0.1);
+    this.donjonHp = this.donjonMax;
+    this.rebuildGround();
+    this.applySettings();
+    this.enterPrep(BALANCE.prepSeconds, true);
+    this.debug = new URLSearchParams(location.search).get('debug') === '1';
+    this.refreshHud();
+  }
+
+  makeHero(): RuntimeHero {
+    const d = this.derived;
+    return {
+      id: d.id,
+      x: this.worldSize / 2,
+      y: this.worldSize / 2 + 74,
+      vx: 0,
+      vy: 0,
+      dir: 1,
+      hp: d.maxHp,
+      maxHp: d.maxHp,
+      level: this.save.hero.level,
+      damage: d.damage,
+      rate: d.rate,
+      range: d.range,
+      speed: d.speed,
+      magnet: d.magnet,
+      coinBonus: d.coinMult,
+      regen: d.regen,
+      crit: d.crit,
+      attackCd: 0,
+      skillCd: {},
+      buffs: {},
+      anim: 0,
+      moving: false,
+      hitFlash: 0,
+      downCount: 0,
+    };
+  }
+
+  initSlots(): void {
+    const size = 900 + 58 * (this.save.dungeon - 1);
+    this.worldSize = size;
+    const half = size / 2;
+    this.slots = [];
+    for (const def of SLOTS) {
+      this.slots.push({
+        ...def,
+        x: half + def.nx * half,
+        y: half + def.ny * half,
+        building: this.save.buildings[def.id] ?? null,
+        task: null,
+        pulse: Math.random() * Math.PI * 2,
+        touched: 0,
+      });
+    }
+  }
+
+  rebuildGround(force = false): void {
+    const key = `${this.worldSize}|${chapterOf(this.wave)}|${this.save.dungeon}`;
+    if (!force && key === this.groundKey && this.ground) return;
+    this.groundKey = key;
+    this.ground = makeGround(
+      this.worldSize,
+      chapterOf(this.wave),
+      this.save.dungeon,
+      this.slots.map((s) => ({ x: s.x, y: s.y })),
+      this.wave * 31 + this.save.dungeon,
+    );
+  }
+
+  refreshDerived(): void {
+    this.derived = computeHero(this.save);
+    const h = this.hero;
+    h.maxHp = this.derived.maxHp;
+    h.damage = this.derived.damage;
+    h.rate = this.derived.rate;
+    h.range = this.derived.range;
+    h.speed = this.derived.speed;
+    h.magnet = this.derived.magnet;
+    h.coinBonus = this.derived.coinMult;
+    h.regen = this.derived.regen;
+    h.crit = this.derived.crit;
+  }
+
+  refreshHud(): void {
+    this.host.syncHud();
+  }
+
+  applySettings(): void {
+    audio.setMuted(!this.save.settings.sound);
+    this.reducedFx = this.save.settings.reducedFx;
+    this.quality = this.save.settings.quality === 'high' ? 1 : this.save.settings.quality === 'low' ? 0.55 : this.fps < 45 ? 0.6 : 1;
+  }
+
+  vibrate(ms: number | number[]): void {
+    if (!this.save.settings.vibration) return;
+    audio.vibrate(ms);
+  }
+
+  onFirstInteraction(): void {
+    audio.init();
+  }
+
+  onLaunchPressed(): void {
+    if (this.phase === 'prep') this.startWave();
+  }
+
+  startWave(): void {
+    if (this.phase !== 'prep') return;
+    const bonus = Math.round(Math.max(0, this.prepLeft) * BALANCE.launchBonusPerSecond);
+    if (bonus > 0) {
+      this.save.coins += bonus;
+      this.save.stats.coinsEarned += bonus;
+      spawnText(this, this.hero.x, this.hero.y - 40, `+${fmt(bonus)}`, '#ffe58a', 18);
+      audio.play('coinBig');
+    }
+    this.coinsAtWaveStart = this.save.coins - bonus;
+    this.coinsEarnedWave = 0;
+    this.killsWave = 0;
+    this.spawnedTotal = 0;
+    this.killedTotal = 0;
+    this.plan = generateWave(this.wave);
+    this.spawnQueue = buildSpawnQueue(this.plan);
+    this.spawnIndex = 0;
+    this.spawnTimer = 0;
+    this.phase = 'wave';
+    this.prepLeft = 0;
+    this.bossKilled = false;
+    this.bossEnemy = null;
+    this.host.closeModal();
+    this.host.syncHud();
+    // Tavern buffs at the start of each wave.
+    for (const slot of this.slots) {
+      if (slot.building?.type === 'tavern' && slot.building.hp > 0) {
+        this.applyTavernBuff(buildingStats('tavern', slot.building.tier).aura);
+      }
+    }
+    if (this.plan.isBoss) {
+      audio.play('boss');
+      this.shake = 14;
+      const bossName = ENEMIES[CHAPTERS[this.plan.chapter - 1].boss]?.name;
+      this.host.toast(t('toast.bossIncoming', { name: bossName ? pick(bossName) : 'Boss' }), 'bad');
+    } else if (this.plan.special === 'horde') {
+      this.host.toast(t('toast.horde'), 'bad');
+      audio.play('boss');
+    } else if (this.plan.title) {
+      this.host.toast(pick(this.plan.title), 'info');
+    }
+    this.updateTutorialForLaunch();
+  }
+
+  applyTavernBuff(powerTier: number): void {
+    const kinds: ActiveBuff['kind'][] = ['damage', 'coin', 'speed', 'magnet'];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    const power = 0.15 + powerTier * 0.6;
+    this.buffs = this.buffs.filter((b) => b.kind !== kind);
+    this.buffs.push({ kind, time: 35, power });
+    const labels: Record<ActiveBuff['kind'], { fr: string; en: string }> = {
+      damage: { fr: 'Dégâts', en: 'Damage' },
+      coin: { fr: 'Butin', en: 'Loot' },
+      speed: { fr: 'Vitesse', en: 'Speed' },
+      magnet: { fr: 'Aimant', en: 'Magnet' },
+    };
+    this.host.toast(t('toast.tavern', { stat: pick(labels[kind]), p: Math.round(power * 100) }), 'good');
+  }
+
+  buffPower(kind: ActiveBuff['kind']): number {
+    let total = 0;
+    for (const b of this.buffs) if (b.kind === kind) total += b.power;
+    return total;
+  }
+
+  completeWave(): void {
+    if (this.phase !== 'wave') return;
+    this.phase = 'reward';
+    const wave = this.wave;
+    const firstClear = wave >= this.save.maxWave;
+    const baseReward = this.plan.reward;
+    const collected = this.coinsEarnedWave;
+    const chest = this.plan.isBoss || Math.random() < 0.3 + this.derived.luck;
+    let relic: string | null = null;
+    let crowns = 0;
+    if (this.plan.isBoss) {
+      crowns = 1;
+      this.save.crowns += crowns;
+      this.save.stats.bosses += 1;
+    }
+    this.save.coins += baseReward;
+    this.save.stats.coinsEarned += baseReward;
+    this.save.stats.waves += 1;
+    this.save.stats.bestWave = Math.max(this.save.stats.bestWave, wave);
+    this.save.maxWave = Math.max(this.save.maxWave, wave + 1);
+    if (wave >= this.save.currentWave) this.save.currentWave = wave + 1;
+    addQuestProgress(this.save, 'waves', 1);
+    if (this.plan.isBoss) addQuestProgress(this.save, 'bosses', 1);
+
+    if (chest) {
+      relic = this.rollRelic(0.45 + this.derived.luck);
+      if (relic) this.host.showRelic(relic);
+    }
+    const unlocked = this.checkLevelAndUnlocks();
+    if (unlocked) this.refreshDerived();
+    this.checkAchievementsNow();
+    this.save.flags.chests = Number(this.save.flags.chests ?? 0) + (chest ? 1 : 0);
+    audio.play(this.plan.isBoss ? 'victory' : 'levelup');
+    this.vibrate(40);
+    this.saveNow();
+    this.host.showReward({
+      wave,
+      reward: baseReward,
+      bonus: 0,
+      coinsCollected: collected,
+      boss: this.plan.isBoss,
+      chest,
+      relic,
+      crowns,
+      firstClear,
+      totalCoins: this.save.coins,
+    });
+    this.host.syncHud();
+  }
+
+  rollRelic(chance: number): string | null {
+    if (Math.random() > chance) return null;
+    return randomRelic(() => Math.random());
+  }
+
+  checkLevelAndUnlocks(): boolean {
+    const before = this.hero.level;
+    const unlocks = this.unlockedHeroes();
+    if (unlocks.length) {
+      for (const id of unlocks) {
+        this.host.toast(t('toast.heroUnlocked', { name: pick(HEROES[id as keyof typeof HEROES].name) }), 'good');
+      }
+    }
+    if (this.hero.level > before) this.host.showLevelUp(this.hero.level - before);
+    return unlocks.length > 0;
+  }
+
+  unlockedHeroes(): string[] {
+    const out: string[] = [];
+    for (const h of Object.values(HEROES)) {
+      if (h.unlockWave > 0 && this.save.stats.bestWave >= h.unlockWave && !this.save.hero.unlocked.includes(h.id)) {
+        this.save.hero.unlocked.push(h.id);
+        out.push(h.id);
+      }
+    }
+    this.save.stats.heroesUnlocked = this.save.hero.unlocked.length;
+    return out;
+  }
+
+  checkAchievementsNow(): void {
+    const unlocked = checkAchievements(this.save);
+    for (const a of unlocked) {
+      this.host.toast(t('toast.achievement', { n: fmt(a.reward) }), 'gold');
+    }
+  }
+
+  defeat(): void {
+    if (this.phase === 'defeat') return;
+    this.phase = 'defeat';
+    this.timeScale = 1;
+    const kept = Math.floor(this.coinsEarnedWave * BALANCE.defeatKeep);
+    this.save.coins = this.coinsAtWaveStart + kept;
+    this.coinsEarnedWave = kept;
+    // Repair the whole realm after a defeat, as promised by the design.
+    for (const slot of this.slots) {
+      if (!slot.building) continue;
+      const st = buildingStats(slot.building.type, slot.building.tier, slot.building.branch);
+      slot.building.maxHp = st.hp * this.derived.buildingHpMult;
+      slot.building.hp = slot.building.maxHp;
+    }
+    this.donjonHp = this.donjonMax;
+    this.hero.hp = this.hero.maxHp;
+    this.hero.x = this.worldSize / 2;
+    this.hero.y = this.worldSize / 2 + 74;
+    this.enemies.length = 0;
+    this.spawnQueue = [];
+    this.projectiles.length = 0;
+    this.combo = 0;
+    this.shake = 22;
+    audio.play('defeat');
+    this.vibrate([30, 40, 60]);
+    this.saveNow();
+    this.host.showDefeat(this.tipForWave());
+    this.host.syncHud();
+  }
+
+  tipForWave(): string {
+    const idx = (this.wave + this.save.dungeon) % 9;
+    return t(`tip.${idx}`);
+  }
+
+  enterPrep(seconds: number, first = false): void {
+    this.phase = 'prep';
+    this.prepLeft = seconds;
+    this.plan = generateWave(this.wave);
+    this.rebuildGround();
+    this.donjonHp = this.donjonMax;
+    for (const slot of this.slots) {
+      if (slot.building && slot.building.hp > 0) {
+        slot.building.hp = Math.min(slot.building.maxHp, slot.building.hp + slot.building.maxHp * 0.25);
+      }
+    }
+    this.hero.hp = Math.max(this.hero.hp, this.hero.maxHp * 0.6);
+    if (first) this.hero.hp = this.hero.maxHp;
+    this.hero.x = this.worldSize / 2;
+    this.hero.y = this.worldSize / 2 + 74;
+    this.downTimer = 0;
+    this.activeSlot = null;
+    this.spawnQueue = [];
+    this.spawnIndex = 0;
+    this.enemies.length = 0;
+    this.projectiles.length = 0;
+    this.enemyById.clear();
+    this.buffs = [];
+    this.combo = 0;
+    this.timeScale = 1;
+    this.refreshDerived();
+    if (this.save.auto) this.prepLeft = Math.min(this.prepLeft, 3);
+    this.host.syncHud();
+  }
+
+  nextWave(): void {
+    if (this.phase !== 'reward' && this.phase !== 'defeat') return;
+    this.wave = Math.max(1, this.save.currentWave);
+    this.plan = generateWave(this.wave);
+    this.host.closeModal();
+    this.enterPrep(BALANCE.prepSeconds);
+    this.host.refreshAll();
+  }
+
+  retryWave(): void {
+    this.phase = 'prep';
+    this.donjonHp = this.donjonMax;
+    this.host.closeModal();
+    this.enterPrep(BALANCE.prepSeconds);
+    this.host.refreshAll();
+  }
+
+  setWave(wave: number): void {
+    this.wave = clamp(Math.floor(wave), 1, Math.max(1, this.save.maxWave));
+    this.phase = 'prep';
+    this.host.closeModal();
+    this.enterPrep(BALANCE.prepSeconds, true);
+    this.host.refreshAll();
+  }
+
+  /** Called by the UI when the player picks a building in the radial menu. */
+  chooseBuild(type: BuildingType): void {
+    const slot = this.radialSlot;
+    this.radialSlot = null;
+    this.host.showBuildMenu(null);
+    if (!slot) return;
+    const dist = Math.hypot(this.hero.x - slot.x, this.hero.y - slot.y);
+    if (dist > 90) return;
+    this.startBuildTask(slot, type, 0, false);
+  }
+
+  chooseBranch(slotId: string, branch: number): void {
+    const slot = this.slots.find((s) => s.id === slotId);
+    this.host.showBranchMenu(null);
+    if (!slot?.building) return;
+    const tier = slot.building.tier;
+    const cost = costForUpgrade(this.save, slot.building.type, tier);
+    if (this.save.coins < cost) return;
+    this.save.coins -= cost;
+    slot.building.branch = branch;
+    slot.building.tier += 1;
+    const def = BUILDINGS[slot.building.type];
+    const st = buildingStats(slot.building.type, slot.building.tier, branch);
+    slot.building.maxHp = st.hp * this.derived.buildingHpMult;
+    slot.building.hp = slot.building.maxHp;
+    slot.building.flash = 1;
+    this.save.stats.builds += 1;
+    this.save.flags.upgrades = Number(this.save.flags.upgrades ?? 0) + 1;
+    addQuestProgress(this.save, 'upgrades', 1);
+    this.save.buildings[slot.id] = slot.building;
+    spawnText(this, slot.x, slot.y - 50, `Niveau ${slot.building.tier} !`, def.branches?.[branch]?.mods ? '#ffe58a' : '#9fe3ff', 20);
+    this.burst(slot.x, slot.y - 20, '#ffd166', 26);
+    audio.play('upgrade');
+    this.refreshDerived();
+    this.saveNow();
+    this.host.syncHud();
+    this.host.refreshAll();
+  }
+
+  startBuildTask(slot: SlotRuntime, type: BuildingType, branch: number, upgrade: boolean): boolean {
+    const def = BUILDINGS[type];
+    if (!def) return false;
+    const existing = slot.building;
+    const repair = !!existing && existing.hp <= 0;
+    if (upgrade && !existing) return false;
+    const cost = repair
+      ? Math.round(costForBuild(type, this.save.dungeon) * 0.6)
+      : upgrade
+        ? costForUpgrade(this.save, type, existing ? existing.tier : 1)
+        : costForBuild(type, this.save.dungeon);
+    if (this.save.coins < cost) {
+      audio.play('error');
+      this.host.toast(t('toast.missingCoins', { n: fmt(cost - this.save.coins) }), 'bad');
+      return false;
+    }
+    if (slot.task) return false;
+    this.save.coins -= cost;
+    this.save.pendingBuilds.push({ slotId: slot.id, cost });
+    this.saveNow();
+    slot.task = {
+      type,
+      branch,
+      upgrade: upgrade || repair,
+      progress: 0,
+      duration: repair ? 1.3 : upgrade ? 2.1 : 1.7,
+      cost,
+    };
+    audio.play('build');
+    this.vibrate(10);
+    this.host.syncHud();
+    return true;
+  }
+
+  completeBuildTask(slot: SlotRuntime): void {
+    const task = slot.task;
+    if (!task) return;
+    const def = BUILDINGS[task.type];
+    const wasRepair = !!slot.building && slot.building.hp <= 0;
+    const prevTier = slot.building?.tier ?? 0;
+    const nextTier = wasRepair ? (slot.building?.tier ?? 1) : prevTier + 1;
+    const branch = slot.building ? slot.building.branch : task.branch;
+    const st = buildingStats(task.type, nextTier, branch);
+    if (slot.building && wasRepair) {
+      slot.building.hp = slot.building.maxHp;
+    } else if (slot.building) {
+      slot.building.tier = nextTier;
+      slot.building.maxHp = st.hp * this.derived.buildingHpMult;
+      slot.building.hp = slot.building.maxHp;
+      slot.building.type = task.type;
+    } else {
+      slot.building = {
+        type: task.type,
+        tier: 1,
+        branch: task.branch,
+        hp: st.hp * this.derived.buildingHpMult,
+        maxHp: st.hp * this.derived.buildingHpMult,
+        cooldown: 0,
+        prodTimer: 0,
+        flash: 1,
+        soldiers: 0,
+        soldierHp: 0,
+        soldierMaxHp: 0,
+        buffTimer: 0,
+      };
+    }
+    if (slot.building) this.save.buildings[slot.id] = slot.building;
+    this.save.pendingBuilds = this.save.pendingBuilds.filter((p) => p.slotId !== slot.id);
+    slot.task = null;
+    slot.building.flash = 1;
+    this.save.stats.builds += 1;
+    if (!wasRepair) {
+      this.save.flags.upgrades = Number(this.save.flags.upgrades ?? 0) + 1;
+      addQuestProgress(this.save, 'upgrades', 1);
+    }
+    this.save.flags.builds = Number(this.save.flags.builds ?? 0) + 1;
+    addQuestProgress(this.save, 'builds', 1);
+    spawnText(this, slot.x, slot.y - 48, wasRepair ? 'Réparé !' : !prevTier ? `${def.names.fr[0]}` : `Niveau ${nextTier} !`, '#ffe58a', 20);
+    this.burst(slot.x, slot.y - 16, '#d9c9a8', 20);
+    this.burst(slot.x, slot.y - 10, '#ffe58a', 10);
+    audio.play('upgrade');
+    this.vibrate(15);
+    this.shake = Math.max(this.shake, 3);
+    this.refreshDerived();
+    this.saveNow();
+    this.advanceTutorial(5);
+    this.host.syncHud();
+    this.host.refreshAll();
+  }
+
+  interactBuildings(dt: number): void {
+    let target: SlotRuntime | null = null;
+    let best = 62;
+    for (const slot of this.slots) {
+      const d = Math.hypot(this.hero.x - slot.x, this.hero.y - slot.y);
+      if (d < best) {
+        best = d;
+        target = slot;
+      }
+    }
+    this.activeSlot = target;
+    for (const slot of this.slots) {
+      if (slot !== target) {
+        slot.touched = 0;
+      }
+    }
+    if (!target) return;
+    target.touched += dt;
+    if (target.task) {
+      if (target.touched > 0.05) {
+        const speed = this.hero.moving ? 0.4 : 1;
+        target.task.progress = Math.min(1, target.task.progress + (dt / target.task.duration) * speed);
+        if (Math.random() < dt * 8) {
+          this.coinFly(this.hero.x, this.hero.y - 24, target.x, target.y - 12);
+        }
+        if (target.task.progress >= 1) this.completeBuildTask(target);
+      }
+      return;
+    }
+    const b = target.building;
+    const hp = b?.hp ?? 0;
+    if (b && hp <= 0) {
+      if (target.touched > 0.4) this.startBuildTask(target, b.type, b.branch, false);
+      return;
+    }
+    if (!b) {
+      if (target.touched < 0.45) return;
+      if (target.kind === 'free') {
+        if (this.radialSlot !== target) {
+          this.radialSlot = target;
+          this.host.showBuildMenu(target);
+          audio.play('click');
+        }
+        return;
+      }
+      this.startBuildTask(target, target.kind as BuildingType, 0, false);
+      target.touched = 0;
+      return;
+    }
+    if (target.touched < 0.45) return;
+    if (!canUpgrade(b.type, b.tier, this.save.dungeon)) {
+      if (target.touched > 0.5 && target.touched < 0.6) {
+    this.host.toast(t('toast.maxTier', { n: this.save.dungeon }), 'info');
+      }
+      return;
+    }
+    const def = BUILDINGS[b.type];
+    const nextTier = b.tier + 1;
+    if (def.branches && nextTier === 3) {
+      this.host.showBranchMenu(target);
+      target.touched = -999;
+      return;
+    }
+    this.startBuildTask(target, b.type, b.branch, true);
+    target.touched = 0;
+  }
+
+  coinFly(x: number, y: number, tx: number, ty: number): void {
+    if (this.reducedFx && this.particles.length > 40) return;
+    const p = this.getParticle();
+    p.alive = true;
+    p.x = x + (Math.random() - 0.5) * 18;
+    p.y = y - Math.random() * 20;
+    p.vx = (tx - p.x) * 2.2;
+    p.vy = (ty - p.y) * 2.2;
+    p.life = 0.4;
+    p.maxLife = 0.4;
+    p.size = 3 + Math.random() * 2;
+    p.color = Math.random() < 0.5 ? '#ffe58a' : '#e8c35a';
+    p.kind = 'star';
+    p.rot = 0;
+    p.vr = 4;
+    p.grav = 0;
+    this.particles.push(p);
+  }
+
+  burst(x: number, y: number, color: string, count: number): void {
+    const n = this.reducedFx ? Math.ceil(count * 0.4) : count;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 30 + Math.random() * 130;
+      spawnParticle(this, x, y, Math.cos(a) * s, Math.sin(a) * s - 40, color, 'dust', 0.5 + Math.random() * 0.4, 3 + Math.random() * 4);
+    }
+  }
+
+  getParticle(): Particle {
+    const p = this.poolParticles.pop();
+    if (p) return p;
+    return {
+      alive: true,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      life: 0,
+      maxLife: 1,
+      size: 3,
+      color: '#fff',
+      kind: 'dust',
+      rot: 0,
+      vr: 0,
+      grav: 0,
+    };
+  }
+
+  useSkill(index: number): void {
+    if (this.phase !== 'wave' && this.phase !== 'prep') return;
+    const skills = unlockedSkills(this.save);
+    const skill = skills[index];
+    if (!skill) return;
+    const cd = this.hero.skillCd[skill.id] ?? 0;
+    if (cd > 0) {
+      audio.play('error');
+      return;
+    }
+    if (this.hero.hp <= 0) return;
+    this.hero.skillCd[skill.id] = skill.cooldown * this.derived.cooldownMult;
+    castSkill(this, skill.kind);
+    audio.play('skill');
+    this.vibrate(12);
+    this.host.syncHud();
+  }
+
+  doDamage(amount: number, x: number, y: number, crit = false, color = '#fff3c4'): void {
+    if (!this.reducedFx) spawnText(this, x, y, crit ? `${fmt(amount)}!` : fmt(amount), color, crit ? 22 : 15);
+  }
+
+  addCoins(value: number, x: number, y: number, fromWave = false): void {
+    const v = value * this.hero.coinBonus;
+    this.save.coins += v;
+    this.save.stats.coinsEarned += v;
+    if (fromWave) this.coinsEarnedWave += v;
+    addQuestProgress(this.save, 'coins', v);
+    if (!this.reducedFx) spawnText(this, x, y - 14, `+${fmt(v)}`, '#ffe58a', 13);
+  }
+
+  downHero(): void {
+    if (this.downTimer > 0) return;
+    this.downTimer = this.derived.reviveTime;
+    this.whirlTimer = 0;
+    this.shield = 0;
+    audio.play('defeat');
+    this.shake = 8;
+    this.host.toast(t('toast.heroDown'), 'bad');
+    this.vibrate(40);
+  }
+
+  reviveHero(): void {
+    this.hero.hp = this.hero.maxHp * 0.6;
+    this.hero.x = this.worldSize / 2 + 40;
+    this.hero.y = this.worldSize / 2 + 70;
+    this.downTimer = 0;
+    spawnText(this, this.hero.x, this.hero.y - 40, 'Relevé !', '#9fe3ff', 18);
+    this.burst(this.hero.x, this.hero.y, '#9fe3ff', 20);
+  }
+
+  update(dtRaw: number): void {
+    if (this.paused) return;
+    const dt0 = Math.min(0.05, Math.max(0, dtRaw));
+    this.totalPlaytime += dt0;
+    if (this.hitstop > 0) {
+      this.hitstop -= dt0;
+      this.shake *= 0.9;
+      return;
+    }
+    let dt = dt0 * this.timeScale;
+    if (this.slowTimer > 0) {
+      this.slowTimer -= dt0;
+      if (this.slowTimer <= 0) this.timeScale = 1;
+    }
+    this.time += dt;
+    this.shake = Math.max(0, this.shake - dt * 40);
+    this.shakeX = (Math.random() - 0.5) * this.shake;
+    this.shakeY = (Math.random() - 0.5) * this.shake;
+    this.comboTimer -= dt;
+    if (this.comboTimer <= 0 && this.combo > 0) this.combo = 0;
+    for (const b of this.buffs) b.time -= dt;
+    this.buffs = this.buffs.filter((b) => b.time > 0);
+    if (this.shieldTimer > 0) {
+      this.shieldTimer -= dt;
+      if (this.shieldTimer <= 0) this.shield = 0;
+    }
+    if (this.wave === 0) this.wave = 1;
+    this.plan = this.phase === 'prep' || this.phase === 'wave' ? this.plan : this.plan;
+    if (this.phase === 'prep') {
+      this.prepLeft -= dt;
+      if (this.prepLeft <= 0) this.startWave();
+    }
+    if (this.phase === 'defeat') {
+      this.updateParticlesOnly(dt);
+      return;
+    }
+    if (this.phase === 'reward') {
+      this.updateParticlesOnly(dt);
+      return;
+    }
+    if (this.phase === 'wave') this.updateSpawner(dt);
+    this.spatial.clear();
+    for (const e of this.enemies) if (e.alive) this.spatial.insert(e);
+    updateWorld(this, dt);
+    updateSkillEffects(this, dt);
+    this.interactBuildings(dt);
+    this.updateEffects(dt);
+    this.updateAutosave(dt);
+    if (this.phase === 'wave') {
+      const alive = this.enemies.length > 0;
+      const doneSpawning = this.spawnIndex >= this.spawnQueue.length;
+      if (doneSpawning && !alive && this.spawnedTotal > 0) this.completeWave();
+    }
+    if (this.hero.level !== this.save.hero.level) {
+      this.hero.level = this.save.hero.level;
+      this.refreshDerived();
+    }
+    const g = this.groundKey.split('|');
+    if (Number(g[2]) !== this.save.dungeon) {
+      this.initSlots();
+      this.rebuildGround(true);
+    }
+  }
+
+  updateSpawner(dt: number): void {
+    this.spawnTimer += dt;
+    const first = this.spawnQueue[0];
+    const hurry = this.spawnIndex > 0 && this.spawnTimer > 8 + this.spawnIndex * 0.02;
+    while (this.spawnIndex < this.spawnQueue.length) {
+      const item = this.spawnQueue[this.spawnIndex];
+      if (item.delay > this.spawnTimer + (hurry ? 4 : 0)) break;
+      this.spawnEnemy(item.enemyId, item.direction, item.elite);
+      this.spawnIndex += 1;
+      this.spawnedTotal += 1;
+    }
+    void first;
+  }
+
+  spawnEnemy(enemyId: string, direction: number, elite: boolean): void {
+    if (this.enemies.length >= BALANCE.maxEnemies) return;
+    const def = ENEMIES[enemyId];
+    if (!def) return;
+    const e = this.poolEnemies.pop() ?? ({} as Enemy);
+    const size = this.worldSize;
+    const offset = 36;
+    let x = size / 2;
+    let y = size / 2;
+    if (direction === 0) {
+      x = size / 2 + (Math.random() - 0.5) * 90;
+      y = -offset;
+    } else if (direction === 1) {
+      x = size + offset;
+      y = size / 2 + (Math.random() - 0.5) * 90;
+    } else if (direction === 2) {
+      x = size / 2 + (Math.random() - 0.5) * 90;
+      y = size + offset;
+    } else {
+      x = -offset;
+      y = size / 2 + (Math.random() - 0.5) * 90;
+    }
+    const scale = enemyScale(this.wave, this.plan.chapter);
+    const hp = def.hp * scale.hp * (elite ? 2.2 : 1) * (this.plan.isBoss && def.boss ? 1 : 1);
+    Object.assign(e, {
+      alive: true,
+      id: this.nextEnemyId++,
+      def,
+      x,
+      y,
+      hp,
+      maxHp: hp,
+      speed: def.speed * (elite ? 1.05 : 1) * (0.95 + Math.random() * 0.12),
+      damage: def.damage * scale.dmg * (elite ? 1.5 : 1),
+      radius: def.radius * (def.boss ? 1.7 : 1),
+      elite,
+      attackCd: 0,
+      hitFlash: 0,
+      slowT: 0,
+      slowPct: 0,
+      burnT: 0,
+      burnDps: 0,
+      kbx: 0,
+      kby: 0,
+      anim: Math.random() * 10,
+      targetSlot: -1,
+      boss: !!def.boss,
+      summonCd: 3,
+      scale: def.boss ? 2.1 : elite ? 1.25 : 1,
+      lane: Math.random() * Math.PI * 2,
+      dir: 1,
+    } as Enemy);
+    this.enemies.push(e);
+    this.enemyById.set(e.id, e);
+    if (def.boss) {
+      this.bossEnemy = e;
+      this.shake = 10;
+    }
+  }
+
+  killEnemy(e: Enemy): void {
+    if (!e.alive) return;
+    e.alive = false;
+    this.enemyById.delete(e.id);
+    this.killedTotal += 1;
+    this.killsWave += 1;
+    this.combo += 1;
+    this.comboTimer = 2.8;
+    this.save.stats.kills += 1;
+    this.save.stats.maxCombo = Math.max(this.save.stats.maxCombo, this.combo);
+    addQuestProgress(this.save, 'kills', 1);
+    const scale = Math.max(1, Math.sqrt(e.maxHp / 30));
+    const coinValue = e.def.coins * (1 + this.wave * 0.05) * (e.elite ? 2.5 : 1) * Math.max(1, scale * 0.35);
+    const pieces = 2 + Math.floor(Math.random() * 3) + (e.boss ? 8 : 0);
+    spawnCoinBurst(this, e.x, e.y, coinValue, pieces);
+    if (e.boss) {
+      this.bossKilled = true;
+      this.timeScale = 0.35;
+      this.slowTimer = 1.4;
+      this.hitstop = 0.09;
+      this.shake = 20;
+      spawnText(this, e.x, e.y - 60, 'BOSS VAINCU !', '#ffd166', 26);
+      audio.play('victory');
+      this.vibrate([40, 30, 80]);
+    }
+    const xpGain = e.def.xp * (1 + this.wave * 0.06) * this.derived.xpMult * (e.elite ? 2 : 1) * 0.35;
+    const res = addHeroXp(this.save, xpGain);
+    if (res.levels > 0) {
+      this.refreshDerived();
+      this.hero.maxHp = this.derived.maxHp;
+      this.hero.hp = this.hero.maxHp;
+      audio.play('levelup');
+      spawnText(this, this.hero.x, this.hero.y - 52, `NIVEAU ${this.save.hero.level} !`, '#9fe3ff', 22);
+      this.host.showLevelUp(res.levels);
+      this.host.refreshAll();
+    }
+    if (!this.reducedFx) {
+      for (let i = 0; i < 5; i++) {
+        spawnParticle(this, e.x, e.y - 6, (Math.random() - 0.5) * 90, -40 - Math.random() * 80, '#8a2f3a', 'spark', 0.35, 3);
+      }
+    }
+    audio.play('coin', { pitch: 0.8 + Math.min(1.8, this.combo * 0.02), volume: 0.6 });
+    if (this.combo > 0 && this.combo % 25 === 0) {
+      audio.play('crit');
+      spawnText(this, this.hero.x, this.hero.y - 60, `${this.combo} COMBO !`, '#ffd166', 22);
+    }
+    this.poolEnemies.push(e);
+  }
+
+  updateEffects(dt: number): void {
+    for (const p of this.particles) {
+      if (!p.alive) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.alive = false;
+        this.poolParticles.push(p);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += p.grav * dt;
+      p.rot += p.vr * dt;
+      p.vx *= 1 - dt * 1.6;
+      p.vy *= 1 - dt * 1.6;
+    }
+    this.compact(this.particles);
+    for (const t of this.texts) {
+      if (!t.alive) continue;
+      t.life -= dt;
+      t.y -= t.vy * dt;
+      if (t.life <= 0) t.alive = false;
+    }
+    this.compact(this.texts);
+    for (const s of this.shocks) {
+      if (!s.alive) continue;
+      s.life -= dt;
+      s.r = s.maxR * (1 - s.life / s.maxLife);
+      if (s.life <= 0) s.alive = false;
+    }
+    this.compact(this.shocks);
+  }
+
+  updateParticlesOnly(dt: number): void {
+    this.updateEffects(dt);
+  }
+
+  compact<T extends { alive: boolean }>(arr: T[]): void {
+    let w = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i].alive) arr[w++] = arr[i];
+    }
+    arr.length = w;
+  }
+
+  updateAutosave(dt: number): void {
+    this.autosaveTimer += dt;
+    this.achTimer += dt;
+    if (this.achTimer > 3) {
+      this.achTimer = 0;
+      this.checkAchievementsNow();
+    }
+    if (this.autosaveTimer > BALANCE.autosaveSeconds) {
+      this.autosaveTimer = 0;
+      this.saveNow();
+    }
+  }
+
+  saveNow(): void {
+    this.save.lastSeen = Date.now();
+    this.save.hero.level = this.save.hero.level;
+    this.save.stats.playtime = Math.floor((this.save.stats.playtime ?? 0) + this.totalPlaytime);
+    this.totalPlaytime = 0;
+    persistSave(this.save);
+  }
+
+  refreshAll(): void {
+    this.refreshDerived();
+    this.refreshHud();
+    this.host.refreshAll();
+  }
+
+  // ——— tutorial ———
+  advanceTutorial(step: number): void {
+    if (this.tutorialStep >= step) return;
+    this.tutorialStep = step;
+    this.save.tutorial = step;
+    this.host.onTutorial(step);
+  }
+
+  updateTutorialForLaunch(): void {
+    if (this.tutorialStep === 1) this.advanceTutorial(2);
+  }
+
+  tutorialMovement(): void {
+    if (this.tutorialStep === 0) this.advanceTutorial(1);
+  }
+
+  tutorialCoin(): void {
+    if (this.tutorialStep === 3) this.advanceTutorial(4);
+  }
+
+  tutorialKill(): void {
+    if (this.tutorialStep === 2) this.advanceTutorial(3);
+  }
+
+  getObjective(): { label: string; current: number; target: number; kind: string } {
+    let best: { label: string; current: number; target: number; kind: string } | null = null;
+    if (this.save.dungeon < 10) {
+      const cost = dungeonUpgradeCost(this.save.dungeon);
+      best = {
+        label: t('objective.dungeon', { n: this.save.dungeon + 1 }),
+        current: Math.min(this.save.coins, cost),
+        target: cost,
+        kind: 'dungeon',
+      };
+    }
+    for (const slot of this.slots) {
+      if (slot.unlock > this.save.dungeon) continue;
+      const b = slot.building;
+      if (!b) {
+        if (slot.kind !== 'free' && slot.kind) {
+          const def = BUILDINGS[slot.kind as BuildingType];
+          const c = costForBuild(slot.kind as BuildingType, this.save.dungeon);
+          if (!best || c < best.target) {
+            best = {
+              label: t('objective.build', { name: pick({ fr: def.names.fr[0], en: def.names.en[0] }) }),
+              current: Math.min(this.save.coins, c),
+              target: c,
+              kind: 'build',
+            };
+          }
+        }
+        continue;
+      }
+      if (!canUpgrade(b.type, b.tier, this.save.dungeon)) continue;
+      const c = costForUpgrade(this.save, b.type, b.tier);
+      if (!best || c < best.target) {
+        const def = BUILDINGS[b.type];
+        const index = Math.min(b.tier, def.names.fr.length - 1);
+        best = {
+          label: t('objective.upgrade', { name: pick({ fr: def.names.fr[index], en: def.names.en[index] }) }),
+          current: Math.min(this.save.coins, c),
+          target: c,
+          kind: 'upgrade',
+        };
+      }
+    }
+    return best ?? { label: t('objective.done'), current: 1, target: 1, kind: 'done' };
+  }
+
+  nextTierOf(slot: SlotRuntime): number {
+    return this.save.dungeon;
+  }
+
+  private refundPendingBuilds(): void {
+    const pending = this.save.pendingBuilds ?? [];
+    if (!pending.length) return;
+    this.save.coins += pending.reduce((sum, p) => sum + Math.max(0, p.cost), 0);
+    this.save.pendingBuilds = [];
+    this.saveNow();
+  }
+
+  afterDungeonUpgrade(): void {
+    this.donjonMax = dungeonHp(this.save.dungeon) * (1 + (this.save.prestige.bonuses.vigor ?? 0) * 0.1);
+    this.donjonHp = this.donjonMax;
+    this.initSlots();
+    this.rebuildGround(true);
+    this.refreshDerived();
+    this.saveNow();
+    this.host.syncHud();
+  }
+
+  afterPrestige(): void {
+    this.save.buildings = {};
+    this.save.pendingBuilds = [];
+    this.wave = Math.max(1, this.save.currentWave);
+    this.plan = generateWave(this.wave);
+    this.initSlots();
+    this.donjonMax = dungeonHp(this.save.dungeon);
+    this.donjonHp = this.donjonMax;
+    this.refreshDerived();
+    this.hero = this.makeHero();
+    this.rebuildGround(true);
+    this.enterPrep(BALANCE.prepSeconds, true);
+    this.saveNow();
+    this.host.refreshAll();
+  }
+}
+
+
+export function dungeonUpgradeCost(level: number): number {
+  return dungeonCost(level);
+}
+
+export function slotDisplayName(slot: SlotRuntime): string {
+  if (slot.building) {
+    const def = BUILDINGS[slot.building.type];
+    return def.names.fr[Math.min(def.names.fr.length - 1, slot.building.tier - 1)];
+  }
+  if (slot.kind !== 'free') {
+    const def = BUILDINGS[slot.kind as BuildingType];
+    return def.names.fr[0];
+  }
+  return 'Emplacement libre';
+}
+
+export function dungeonLabel(save: SaveData): string {
+  return dungeonName(save.dungeon).fr;
+}
+
+export function waveProgress(game: Game): number {
+  if (game.phase === 'prep') return 1 - clamp(game.prepLeft / BALANCE.prepSeconds, 0, 1);
+  if (game.plan.total === 0) return 0;
+  return clamp(game.killedTotal / Math.max(1, game.plan.total), 0, 1);
+}
+
+export function tierLabel(type: BuildingType, tier: number): string {
+  const def = BUILDINGS[type];
+  return def.names.fr[Math.min(def.names.fr.length - 1, Math.max(0, tier - 1))];
+}
+
+export function tierCapFor(type: BuildingType, dungeon: number): number {
+  return tierCap(dungeon, BUILDINGS[type].maxTier);
+}
+
+export function nearbyUpgrade(game: Game): { slot: SlotRuntime; cost: number } | null {
+  let best: { slot: SlotRuntime; cost: number } | null = null;
+  for (const slot of game.slots) {
+    if (!slot.building) continue;
+    if (!canUpgrade(slot.building.type, slot.building.tier, game.save.dungeon)) continue;
+    const cost = nextTierCost(slot.building.type, slot.building.tier) * Math.pow(1.7, game.save.dungeon - 1);
+    if (!best || cost < best.cost) best = { slot, cost: Math.round(cost) };
+  }
+  return best;
+}
+
+export function chapterName(wave: number): string {
+  return CHAPTERS[chapterOf(wave) - 1].name.fr;
+}
+
+export function productionLabel(save: SaveData): string {
+  return `${fmt(productionPerSecond(save) * 60)}/min`;
+}
+
+export function auraSummary(save: SaveData): string {
+  const a = buildingAuras(save);
+  return `Dégâts +${Math.round(a.damage * 100)} %`;
+}
+
+void dungeonLabel;
+void productionLabel;
+void auraSummary;

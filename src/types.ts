@@ -1,0 +1,385 @@
+// Shared types for Dernier Rempart.
+
+export type Lang = 'fr' | 'en';
+
+export interface L10n {
+  fr: string;
+  en: string;
+}
+
+export type HeroId = 'knight' | 'archer' | 'mage';
+export type StatKey = 'damage' | 'rate' | 'hp' | 'speed' | 'magnet' | 'coin' | 'regen' | 'crit';
+export type EquipSlot = 'weapon' | 'helm' | 'armor' | 'offhand' | 'mount';
+export type TalentBranch = 'war' | 'fortune' | 'command';
+
+export type BuildingType =
+  | 'archers'
+  | 'siege'
+  | 'wall'
+  | 'barracks'
+  | 'trap'
+  | 'mage'
+  | 'forge'
+  | 'chapel'
+  | 'farm'
+  | 'mine'
+  | 'market'
+  | 'tavern'
+  | 'stable'
+  | 'flag'
+  | 'torch'
+  | 'garden'
+  | 'fountain'
+  | 'statue';
+
+export type BuildingCat = 'defense' | 'economy' | 'support' | 'deco';
+
+export interface SlotDef {
+  id: string;
+  nx: number;
+  ny: number;
+  unlock: number;
+  kind: BuildingType | 'free';
+}
+
+export interface BuildingState {
+  type: BuildingType;
+  tier: number;
+  branch: number;
+  hp: number;
+  maxHp: number;
+  cooldown: number;
+  prodTimer: number;
+  flash: number;
+  soldiers: number;
+  soldierHp: number;
+  soldierMaxHp: number;
+  buffTimer: number;
+}
+
+export interface BuildTask {
+  type: BuildingType;
+  branch: number;
+  upgrade: boolean;
+  progress: number;
+  duration: number;
+  cost: number;
+  broken?: boolean;
+}
+
+export interface SlotRuntime extends SlotDef {
+  x: number;
+  y: number;
+  building: BuildingState | null;
+  task: BuildTask | null;
+  pulse: number;
+  touched: number;
+}
+
+export type EnemyBehavior =
+  | 'melee'
+  | 'fast'
+  | 'tank'
+  | 'ranged'
+  | 'siege'
+  | 'flying'
+  | 'kamikaze'
+  | 'summoner'
+  | 'boss';
+
+export interface EnemyDef {
+  id: string;
+  chapter: number;
+  name: L10n;
+  behavior: EnemyBehavior;
+  hp: number;
+  speed: number;
+  damage: number;
+  radius: number;
+  threat: number;
+  xp: number;
+  coins: number;
+  attackRange: number;
+  attackRate: number;
+  color: string;
+  accent: string;
+  flying?: boolean;
+  siege?: boolean;
+  boss?: boolean;
+  summon?: string;
+  aura?: string;
+  art: string;
+}
+
+export interface SpawnGroup {
+  enemyId: string;
+  count: number;
+  direction: number;
+  elite: boolean;
+  delay?: number;
+}
+
+export type WaveSpecial = 'horde' | 'fog' | 'storm' | null;
+
+export interface WavePlan {
+  index: number;
+  chapter: number;
+  isBoss: boolean;
+  special: WaveSpecial;
+  directions: number[];
+  groups: SpawnGroup[];
+  total: number;
+  reward: number;
+  title: L10n | null;
+  threat: number;
+}
+
+export interface Settings {
+  sound: boolean;
+  reducedFx: boolean;
+  vibration: boolean;
+  lang: Lang;
+  quality: 'auto' | 'high' | 'low';
+}
+
+export interface HeroStatsSave {
+  damage: number;
+  rate: number;
+  hp: number;
+  speed: number;
+  magnet: number;
+  coin: number;
+  regen: number;
+  crit: number;
+}
+
+export interface HeroSave {
+  id: HeroId;
+  level: number;
+  xp: number;
+  stats: HeroStatsSave;
+  equipment: Record<EquipSlot, number>;
+  talents: Record<string, number>;
+  relics: (string | null)[];
+  unlocked: HeroId[];
+}
+
+export interface QuestSave {
+  id: string;
+  progress: number;
+  goal: number;
+  claimed: boolean;
+}
+
+export interface QuestBook {
+  date: string;
+  items: QuestSave[];
+}
+
+export interface PrestigeSave {
+  count: number;
+  bonuses: Record<string, number>;
+  skins: string[];
+  activeSkin: string | null;
+}
+
+export interface GameStatsSave {
+  kills: number;
+  waves: number;
+  bosses: number;
+  coinsEarned: number;
+  builds: number;
+  prestiges: number;
+  maxCombo: number;
+  playtime: number;
+  bestWave: number;
+  heroesUnlocked: number;
+}
+
+export interface SaveData {
+  version: number;
+  createdAt: number;
+  lastSeen: number;
+  coins: number;
+  crowns: number;
+  maxWave: number;
+  currentWave: number;
+  dungeon: number;
+  buildings: Record<string, BuildingState>;
+  /** Construction costs paid but not completed yet, refunded if the game reloads. */
+  pendingBuilds: { slotId: string; cost: number }[];
+  hero: HeroSave;
+  auto: boolean;
+  settings: Settings;
+  stats: GameStatsSave;
+  achievements: Record<string, boolean>;
+  relics: Record<string, number>;
+  quests: QuestBook;
+  daily: { last: string; streak: number };
+  prestige: PrestigeSave;
+  tutorial: number;
+  flags: Record<string, number>;
+}
+
+export interface RuntimeHero {
+  id: HeroId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  dir: number;
+  hp: number;
+  maxHp: number;
+  level: number;
+  damage: number;
+  rate: number;
+  range: number;
+  speed: number;
+  magnet: number;
+  coinBonus: number;
+  regen: number;
+  crit: number;
+  attackCd: number;
+  skillCd: Record<string, number>;
+  buffs: Record<string, { time: number; power: number }>;
+  anim: number;
+  moving: boolean;
+  hitFlash: number;
+  downCount: number;
+}
+
+export interface Enemy {
+  alive: boolean;
+  id: number;
+  def: EnemyDef;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  damage: number;
+  radius: number;
+  elite: boolean;
+  attackCd: number;
+  hitFlash: number;
+  slowT: number;
+  slowPct: number;
+  burnT: number;
+  burnDps: number;
+  kbx: number;
+  kby: number;
+  anim: number;
+  targetSlot: number;
+  boss: boolean;
+  summonCd: number;
+  scale: number;
+  lane: number;
+  dir: number;
+}
+
+export interface Coin {
+  alive: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  value: number;
+  life: number;
+  grounded: boolean;
+  big: boolean;
+  spin: number;
+}
+
+export interface Projectile {
+  alive: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  radius: number;
+  life: number;
+  friendly: boolean;
+  kind: 'arrow' | 'bolt' | 'stone' | 'fire' | 'magic' | 'frost' | 'enemy' | 'spear';
+  aoe: number;
+  targetId: number;
+  color: string;
+  slow: number;
+  burn: number;
+  pierce: number;
+  tx: number;
+  ty: number;
+  homing: boolean;
+}
+
+export interface Soldier {
+  alive: boolean;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  attackCd: number;
+  slotId: number;
+  targetId: number;
+  anim: number;
+  returning: number;
+}
+
+export interface Particle {
+  alive: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+  kind: 'dust' | 'spark' | 'blood' | 'star' | 'smoke' | 'leaf';
+  rot: number;
+  vr: number;
+  grav: number;
+}
+
+export interface FloatText {
+  alive: boolean;
+  x: number;
+  y: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  text: string;
+  color: string;
+  size: number;
+}
+
+export interface Shockwave {
+  alive: boolean;
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  width: number;
+}
+
+export interface ChestDrop {
+  alive: boolean;
+  x: number;
+  y: number;
+  tier: number;
+  bob: number;
+}
+
+export type Phase = 'menu' | 'prep' | 'wave' | 'reward' | 'defeat' | 'victory';
+
+export type BuffKind = 'damage' | 'coin' | 'speed' | 'magnet';
+
+export interface ActiveBuff {
+  kind: BuffKind;
+  time: number;
+  power: number;
+}

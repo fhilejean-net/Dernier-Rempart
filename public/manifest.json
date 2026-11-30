@@ -1,0 +1,19 @@
+{
+  "name": "Dernier Rempart",
+  "short_name": "Dernier Rempart",
+  "description": "Bâtissez, défendez et faites prospérer votre royaume médiéval, vague après vague.",
+  "lang": "fr",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#1c2b3a",
+  "theme_color": "#1c2b3a",
+  "categories": ["games", "strategy", "entertainment"],
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

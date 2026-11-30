@@ -1,0 +1,145 @@
+// Central balance curves. Every tunable number lives in src/data so the game
+// can be re-balanced without touching the simulation code.
+
+export const BALANCE = {
+  prepSeconds: 25,
+  /** Enemy HP / damage growth per wave (brief: x1.12). */
+  waveHpScale: 1.12,
+  waveDmgScale: 1.105,
+  chapterScale: 1.35,
+  /** Bonus coins per remaining prep second when launching early. */
+  launchBonusPerSecond: 3,
+  /** Coins kept on defeat (brief: 50%). */
+  defeatKeep: 0.5,
+  heroReviveSeconds: 12,
+  heroDownPenalty: 0.25,
+  baseCoinValue: 1,
+  maxRelicSlots: 6,
+  startingRelicSlots: 3,
+  offlineCapHours: 8,
+  autosaveSeconds: 10,
+  maxParticles: 420,
+  maxEnemies: 320,
+  maxWave: 50,
+  prestigeMinWave: 30,
+  maxHeroLevel: 40,
+  maxStatLevel: 20,
+  maxEquipTier: 8,
+  talentPointsPerLevel: 1,
+  dungeonCount: 10,
+} as const;
+
+export function fmt(n: number): string {
+  const neg = n < 0;
+  const v = Math.abs(n);
+  let s: string;
+  if (v < 1000) s = String(Math.floor(v));
+  else if (v < 1e6) s = trim(v / 1e3) + 'K';
+  else if (v < 1e9) s = trim(v / 1e6) + 'M';
+  else if (v < 1e12) s = trim(v / 1e9) + 'B';
+  else s = trim(v / 1e12) + 'T';
+  return (neg ? '-' : '') + s;
+}
+
+function trim(v: number): string {
+  const s = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+  return s.replace(/\.0+$/, '').replace(/(\.\d)0$/, '$1');
+}
+
+/** Cost to upgrade a building from `tier` to `tier + 1`: base x 1.5^tier. */
+export function upgradeCost(base: number, tier: number): number {
+  return Math.round(base * Math.pow(1.5, tier));
+}
+
+/** Coins needed to raise the Donjon from `level` to `level + 1`. */
+export function dungeonCost(level: number): number {
+  return Math.round(500 * Math.pow(2.65, level - 1));
+}
+
+/** Highest wave that must be reached before the next Donjon level. */
+export function dungeonWaveReq(level: number): number {
+  return 4 + (level - 1) * 5;
+}
+
+/** Upgrade depth allowed by the current Donjon level (1..maxTier). */
+export function tierCap(dungeon: number, maxTier: number): number {
+  const cap = 2 + Math.floor((dungeon - 1) / 3);
+  return Math.max(1, Math.min(maxTier, cap));
+}
+
+export function heroXpForLevel(level: number): number {
+  return Math.round(55 * Math.pow(level, 1.45));
+}
+
+export function statUpgradeCost(key: string, level: number): number {
+  const base: Record<string, number> = {
+    damage: 40,
+    rate: 55,
+    hp: 35,
+    speed: 60,
+    magnet: 45,
+    coin: 60,
+    regen: 70,
+    crit: 80,
+  };
+  return Math.round((base[key] ?? 50) * Math.pow(1.52, level));
+}
+
+export function equipUpgradeCost(slot: string, tier: number): number {
+  const base: Record<string, number> = {
+    weapon: 150,
+    helm: 110,
+    armor: 130,
+    offhand: 120,
+    mount: 260,
+  };
+  return Math.round((base[slot] ?? 140) * Math.pow(1.95, tier));
+}
+
+export function relicSlotsForDungeon(dungeon: number): number {
+  if (dungeon >= 10) return 6;
+  if (dungeon >= 8) return 5;
+  if (dungeon >= 6) return 4;
+  return 3;
+}
+
+export function dungeonName(level: number): { fr: string; en: string } {
+  const names = [
+    { fr: 'Camp de tentes', en: 'Tent Camp' },
+    { fr: 'Palissade', en: 'Palisade' },
+    { fr: 'Hameau', en: 'Hamlet' },
+    { fr: 'Village fortifié', en: 'Fortified Village' },
+    { fr: 'Bourg', en: 'Borough' },
+    { fr: 'Fort de pierre', en: 'Stone Fort' },
+    { fr: 'Citadelle', en: 'Citadel' },
+    { fr: 'Château', en: 'Castle' },
+    { fr: 'Grand château', en: 'Grand Castle' },
+    { fr: 'Forteresse royale', en: 'Royal Fortress' },
+  ];
+  return names[Math.max(0, Math.min(9, level - 1))];
+}
+
+export function dungeonHp(level: number): number {
+  return Math.round(1200 * Math.pow(1.75, level - 1));
+}
+
+export function dungeonDamageBonus(level: number): number {
+  // Each Donjon level empowers the whole realm.
+  return 1 + (level - 1) * 0.14;
+}
+
+export function prestigeCrowns(bestWave: number, bosses: number, dungeons: number): number {
+  const w = Math.max(0, bestWave - 10);
+  return Math.floor(Math.pow(w, 1.25) / 5) + bosses * 3 + dungeons * 2;
+}
+
+export function dailySeed(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function clamp(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
