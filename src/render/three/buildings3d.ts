@@ -698,7 +698,7 @@ export function donjonModel(level: number): THREE.Group {
     // A hall attached to the keep, with a real roof, windows and chimney.
     b.box(44, 4, 30, MAT.stoneDark, [0, 3, -30]);
     b.box(40, 16, 26, MAT.wood, [0, 11, -30]);
-    b.gable(45, 14, 30, MAT.thatch, [0, 19, -30]);
+    b.gable(45, 14, 30, MAT.tile, [0, 19, -30]);
     b.box(12, 14, 2, MAT.woodDark, [0, 9, -16.6]);
     addWindow(b, -13, 11, -16.4, 4, 5);
     addWindow(b, 13, 11, -16.4, 4, 5);
@@ -710,7 +710,7 @@ export function donjonModel(level: number): THREE.Group {
     b.cylinder(25, 28, 6, MAT.stoneDark, [0, 3, 0], 12);
     b.cylinder(18, 22, 37, MAT.wood, [0, 24, 0], 10);
     b.cylinder(21, 21, 3, MAT.woodDark, [0, 43, 0], 10);
-    b.cone(27, 23, MAT.thatch, [0, 55, 0], 10);
+    b.cone(27, 23, MAT.tile, [0, 55, 0], 10);
     b.sphere(4.5, MAT.window, [0, 22, 20], [1.5, 1.1, 0.4]);
     b.box(7, 9, 2, MAT.woodDark, [0, 10, 22]);
     for (const x of [-11, 11]) b.box(2.2, 20, 2, MAT.woodDark, [x, 24, 20.8]);
@@ -719,7 +719,7 @@ export function donjonModel(level: number): THREE.Group {
     b.cylinder(9, 12, 44, MAT.wood, [55, 22, -26], 8);
     b.box(27, 3, 25, MAT.woodDark, [55, 40, -26]);
     for (const x of [-10, 10]) for (const z of [-9, 9]) b.cylinder(2, 3, 20, MAT.wood, [55 + x, 30, -26 + z], 5);
-    b.cone(20, 13, MAT.thatch, [55, 49, -26], 8);
+    b.cone(20, 13, MAT.tileBlue, [55, 49, -26], 8);
     addFlag(b, 55, -26, 59, MAT.clothGreen);
     for (const x of [-38, -34, -30]) b.box(2, 13, 2, MAT.woodDark, [x, 7, -8], [0, 0, x * 0.02]);
     for (const x of [-38, -34, -30]) b.add(new THREE.ConeGeometry(1.2, 4, 4), MAT.ironDark, [x, 15, -8]);

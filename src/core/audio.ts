@@ -36,6 +36,8 @@ export class AudioEngine {
   private coinChain = 0;
   private coinChainAt = 0;
   private nodename = 0;
+  /** 0 = gong/lute, 1 = bass, 2 = drums, 3 = brass. */
+  private stage = 0;
 
   get enabled(): boolean {
     return this.started && !this.muted;
@@ -227,6 +229,11 @@ export class AudioEngine {
     }
   }
 
+  /** The score thickens as the base grows, like the ad's layered music. */
+  setStage(stage: number): void {
+    this.stage = Math.max(0, Math.min(3, Math.floor(stage)));
+  }
+
   /** Schedules the procedural score; call every frame with the frame time. */
   update(_dt: number): void {
     if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
@@ -255,10 +262,17 @@ export class AudioEngine {
     const note = chord[beat % 4];
     const freq = base * Math.pow(2, note / 12);
     this.musicNote(freq, 0.32, 'triangle', 0.05, time);
-    if (beat === 0) this.musicNote(freq / 2, 0.8, 'sine', 0.06, time);
-    if (beat === 4) this.musicNote(chord[1] * 0 + base * Math.pow(2, chord[2] / 12) / 2, 0.6, 'sine', 0.035, time);
+    if (this.stage >= 1 && beat === 0) this.musicNote(freq / 2, 1.1, 'sine', 0.07, time);
+    if (beat === 4) this.musicNote(base * Math.pow(2, chord[2] / 12) / 2, 0.6, 'sine', 0.035, time);
     if (step % 16 === 0) this.musicNote(freq * 2, 0.5, 'sine', 0.025, time);
-    if (step % 4 === 2) this.musicHit(time);
+    if (this.stage >= 2) {
+      if (step % 2 === 0) this.musicHit(time, step % 4 === 0 ? 1 : 0.6);
+    } else if (step % 4 === 2) {
+      this.musicHit(time, 0.7);
+    }
+    if (this.stage >= 3 && step % 8 === 0) {
+      this.musicNote(base * Math.pow(2, (chord[2] + 12) / 12), 1.4, 'sawtooth', 0.02, time);
+    }
     // sparse melody every other bar
     if (step % 8 === 6) {
       const mel = chord[Math.floor(step / 8) % chord.length];
@@ -281,14 +295,14 @@ export class AudioEngine {
     osc.stop(Math.max(0, time) + Math.max(0.05, dur) + 0.02);
   }
 
-  private musicHit(time: number): void {
+  private musicHit(time: number, power = 1): void {
     if (!this.ctx || !this.musicGain) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(90, time);
     osc.frequency.exponentialRampToValueAtTime(40, time + 0.08);
-    gain.gain.setValueAtTime(0.035, time);
+    gain.gain.setValueAtTime(0.035 * power, time);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.12);
     osc.connect(gain).connect(this.musicGain);
     osc.start(time);

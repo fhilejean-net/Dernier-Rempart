@@ -10,7 +10,7 @@ import { CHAPTERS, chapterOf } from '../data/chapters';
 import { fmt } from '../data/balance';
 import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
-import { MAT } from './three/materials';
+import { GeoBuilder, MAT } from './three/materials';
 import { buildingModel, donjonModel, ghostModel } from './three/buildings3d';
 import { EnemyViews, HeroView } from './three/characters3d';
 import { Scenery } from './three/scenery';
@@ -46,7 +46,7 @@ export class Renderer {
   private rampartKey = '';
   private slotViews = new Map<string, { group: THREE.Group | null; ring: THREE.Mesh | null; glow: THREE.Mesh | null; ghost: THREE.Group | null; key: string }>();
   private coinMesh: THREE.InstancedMesh;
-  private soldierMesh: THREE.InstancedMesh;
+  private soldierMeshes: THREE.InstancedMesh[] = [];
   private projectileMeshes: THREE.InstancedMesh[] = [];
   private projectileKinds: string[] = [];
   private particleGeometry: THREE.BufferGeometry;
@@ -128,12 +128,24 @@ export class Renderer {
     this.coinMesh.frustumCulled = false;
     this.scene.add(this.coinMesh);
 
-    const soldierGeo = new THREE.CapsuleGeometry(4, 14, 3, 6);
-    const soldierMat = new THREE.MeshStandardMaterial({ color: 0x355b82, roughness: 0.65, metalness: 0.25 });
-    this.soldierMesh = new THREE.InstancedMesh(soldierGeo, soldierMat, 60);
-    this.soldierMesh.castShadow = true;
-    this.soldierMesh.frustumCulled = false;
-    this.scene.add(this.soldierMesh);
+    // Little blue soldiers with a spear and shield, built once and instanced.
+    const soldierBuilder = new GeoBuilder();
+    soldierBuilder.cylinder(3.6, 4.4, 10, new THREE.MeshStandardMaterial({ color: 0x355b82, roughness: 0.7 }), [0, 8, 0], 8);
+    soldierBuilder.sphere(4.4, new THREE.MeshStandardMaterial({ color: 0xe8c9a0, roughness: 0.85 }), [0, 16.5, 0]);
+    soldierBuilder.add(new THREE.SphereGeometry(4.8, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.62), MAT.metal, [0, 18, 0]);
+    soldierBuilder.cylinder(0.75, 0.85, 18, MAT.woodDark, [4.2, 13, 1.6], 5);
+    soldierBuilder.add(new THREE.ConeGeometry(1.2, 4, 4), MAT.metal, [4.2, 23, 1.6]);
+    soldierBuilder.box(1.2, 8, 7, MAT.clothRed, [-4.2, 10, 2]);
+    const soldierGroup = soldierBuilder.build();
+    soldierGroup.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const im = new THREE.InstancedMesh(child.geometry, child.material, 60);
+      im.castShadow = true;
+      im.frustumCulled = false;
+      im.count = 0;
+      this.soldierMeshes.push(im);
+      this.scene.add(im);
+    });
 
     const projectileDefs: { kind: string; geo: THREE.BufferGeometry; mat: THREE.Material }[] = [
       { kind: 'arrow', geo: new THREE.CylinderGeometry(0.55, 0.7, 17, 4), mat: new THREE.MeshStandardMaterial({ color: 0xe5d7b0, roughness: 0.7 }) },
@@ -318,8 +330,8 @@ export class Renderer {
     }
     const aspect = this.cssW / this.cssH;
     const portrait = aspect < 0.9;
-    const targetWidth = portrait ? 320 : 560;
-    const targetHeight = portrait ? 430 : 380 + g.save.dungeon * 9;
+    const targetWidth = portrait ? 300 : 560;
+    const targetHeight = portrait ? 360 : 380 + g.save.dungeon * 9;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const distH = targetWidth / (2 * tan * aspect);
     const distV = targetHeight / (2 * tan);
@@ -425,7 +437,7 @@ export class Renderer {
           if (slot.building.hp <= 0) group.rotation.z = 0.12;
           this.scene.add(group);
           view.group = group;
-        } else if (slot.unlock <= g.save.dungeon) {
+        } else if (g.isSlotUnlocked(slot)) {
           if (slot.kind !== 'free') {
             const ghost = ghostModel(slot.kind);
             ghost.position.set(slot.x, 0, slot.y);
@@ -451,7 +463,7 @@ export class Renderer {
       }
       view.ring.position.set(slot.x, 0.35, slot.y);
       if (view.glow) view.glow.position.set(slot.x, 0.28, slot.y);
-      const unlocked = slot.unlock <= g.save.dungeon;
+      const unlocked = g.isSlotUnlocked(slot);
       const empty = !slot.building && unlocked;
       const dist = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y);
       const nearby = dist < 300;
@@ -465,7 +477,7 @@ export class Renderer {
       if (view.ring) {
         // Owned buildings keep a small blue upgrade hoop; finished plots with
         // nothing left to buy lose the big circle entirely.
-        const showRing = !slot.building || !!action || !!slot.task;
+        const showRing = unlocked && (!slot.building || !!action || !!slot.task);
         view.ring.visible = showRing;
         view.glow!.visible = showRing;
         view.ring.scale.setScalar(pulse * (nearby ? 1 : 0.94));
@@ -525,14 +537,17 @@ export class Renderer {
     let count = 0;
     for (const s of g.soldiers) {
       if (!s.alive || count >= 60) continue;
-      this.tmpObject.position.set(s.x, 15, s.y);
-      this.tmpObject.rotation.set(0, s.anim * 0.12, 0);
+      this.tmpObject.position.set(s.x, 0, s.y);
+      this.tmpObject.rotation.set(0, s.anim * 0.6, 0);
       this.tmpObject.scale.setScalar(0.9);
       this.tmpObject.updateMatrix();
-      this.soldierMesh.setMatrixAt(count++, this.tmpObject.matrix);
+      for (const mesh of this.soldierMeshes) mesh.setMatrixAt(count, this.tmpObject.matrix);
+      count++;
     }
-    this.soldierMesh.count = count;
-    this.soldierMesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of this.soldierMeshes) {
+      mesh.count = count;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private updateProjectiles(g: Game): void {
@@ -625,7 +640,7 @@ export class Renderer {
   private updateLabels(g: Game): void {
     const seen = new Set<string>();
     for (const slot of g.slots) {
-      if (slot.unlock > g.save.dungeon) continue;
+      if (!g.isSlotUnlocked(slot)) continue;
       seen.add(slot.id);
       let label = this.slotLabels.get(slot.id);
       if (!label) {
@@ -771,7 +786,7 @@ export class Renderer {
     let target: SlotRuntime | null = null;
     let best = Infinity;
     for (const slot of g.slots) {
-      if (slot.unlock > g.save.dungeon || slot.building || slot.kind === 'free') continue;
+      if (!g.isSlotUnlocked(slot) || slot.building || slot.kind === 'free') continue;
       const d = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y);
       if (d < best) {
         best = d;

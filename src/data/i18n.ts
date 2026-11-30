@@ -59,6 +59,7 @@ const D: Record<string, [string, string]> = {
   'toast.missingCoins': ['Il manque {n} pièces', 'Missing {n} coins'],
   'toast.bossIncoming': ['☠ {name} approche !', '☠ {name} approaches!'],
   'toast.horde': ['Une horde innombrable approche !', 'A countless horde approaches!'],
+  'toast.newRoad': ['Une nouvelle route s’ouvre à l’ennemi !', 'A new road opens to the enemy!'],
   'toast.maxTier': ['Niveau maximum pour le Donjon {n}', 'Maximum tier for Dungeon {n}'],
   'toast.upgradeLocked': ['Améliorez d’abord le Donjon au niveau {n}.', 'Upgrade the Dungeon to level {n} first.'],
   'toast.heroDown': ['Le héros est tombé ! Il se relèvera près du Donjon…', 'The hero has fallen! They will rise near the Dungeon…'],

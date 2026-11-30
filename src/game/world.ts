@@ -753,6 +753,10 @@ function updateProjectiles(g: Game, dt: number): void {
     }
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    // Short luminous trail so bolts and boulders read in flight.
+    if (p.friendly && !g.reducedFx && Math.random() < dt * 26) {
+      spawnParticle(g, p.x, p.y, 0, -8, p.color, 'spark', 0.2, 2.2, 0);
+    }
     if (!p.friendly) {
       // cosmetic enemy projectile
       if (dist < 16) {

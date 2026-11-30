@@ -25,13 +25,14 @@ export function makeGround(
   // Base grass.
   ctx.fillStyle = pal.grass;
   ctx.fillRect(0, 0, worldSize, worldSize);
-  for (let i = 0; i < 260; i++) {
-    ctx.globalAlpha = 0.16 + rand() * 0.2;
+  // Soft, small patches: big blobs at this texel density read as mud.
+  for (let i = 0; i < 320; i++) {
+    ctx.globalAlpha = 0.06 + rand() * 0.08;
     ctx.fillStyle = i % 3 === 0 ? pal.grass2 : i % 3 === 1 ? pal.dirt : pal.accent;
     const x = rand() * worldSize;
     const y = rand() * worldSize;
     ctx.beginPath();
-    ctx.ellipse(x, y, 20 + rand() * 60, 12 + rand() * 38, rand() * 3, 0, Math.PI * 2);
+    ctx.ellipse(x, y, 12 + rand() * 30, 8 + rand() * 20, rand() * 3, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;

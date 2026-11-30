@@ -258,6 +258,18 @@ export class Game {
     this.firstBuildDone = !!this.save.flags.firstBuild || Object.keys(this.save.buildings ?? {}).length > 0;
   }
 
+  /**
+   * Plot availability. The Donjon opens the later rings; the first two extra
+   * plots are saved for the ad-like opening (second circle after wave 1,
+   * barracks after wave 2) instead of showing 31 rings at once.
+   */
+  isSlotUnlocked(slot: SlotRuntime): boolean {
+    if (slot.unlock > this.save.dungeon) return false;
+    if (slot.id === 's2' && this.save.stats.waves < 1) return false;
+    if (slot.id === 's3' && this.save.stats.waves < 2) return false;
+    return true;
+  }
+
   /** Cost and effect of the action offered by a plot, if any. */
   circleAction(slot: SlotRuntime): { type: BuildingType; upgrade: boolean; repair: boolean; cost: number } | null {
     if (slot.task) return null;
@@ -349,6 +361,11 @@ export class Game {
     this.spawnedTotal = 0;
     this.killedTotal = 0;
     this.plan = generateWave(this.wave);
+    // Announce a newly opened road with a war horn before the first enemy.
+    if (this.wave === 6 || this.wave === 16 || this.wave === 21) {
+      this.host.toast(t('toast.newRoad'), 'bad');
+      audio.play('boss', { volume: 0.5 });
+    }
     this.spawnQueue = buildSpawnQueue(this.plan);
     this.spawnIndex = 0;
     this.spawnTimer = 0;
@@ -433,6 +450,12 @@ export class Game {
     this.checkAchievementsNow();
     this.save.flags.chests = Number(this.save.flags.chests ?? 0) + (chest ? 1 : 0);
     audio.play(this.plan.isBoss ? 'victory' : 'levelup');
+    // Coin shower and fanfare at the end of every wave.
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 30 + Math.random() * 150;
+      spawnParticle(this, this.keepX + Math.cos(a) * r, this.keepY + Math.sin(a) * r, 0, -60 - Math.random() * 90, i % 2 ? '#ffe58a' : '#ffd166', 'star', 0.8 + Math.random() * 0.6, 5, 60);
+    }
     this.vibrate(40);
     this.saveNow();
     this.host.showReward({
@@ -726,7 +749,7 @@ export class Game {
     let target: SlotRuntime | null = null;
     let best: number = radius;
     for (const slot of this.slots) {
-      if (slot.unlock > this.save.dungeon) continue;
+      if (!this.isSlotUnlocked(slot)) continue;
       const d = Math.hypot(this.hero.x - slot.x, this.hero.y - slot.y);
       if (d > radius * 1.2) {
         slot.armed = true;
@@ -929,6 +952,23 @@ export class Game {
       if (this.slowTimer <= 0) this.timeScale = 1;
     }
     this.time += dt;
+    // Layer the music with the base: bass after a first tower, drums with the
+    // barracks, brass for bosses and a developed keep.
+    if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) {
+      let stage = 0;
+      let towers = 0;
+      let barracks = false;
+      for (const slot of this.slots) {
+        const b = slot.building;
+        if (!b || b.hp <= 0) continue;
+        if (b.type === 'archers' || b.type === 'siege' || b.type === 'mage') towers += 1;
+        if (b.type === 'barracks') barracks = true;
+      }
+      if (towers > 0) stage = 1;
+      if (barracks) stage = 2;
+      if (this.save.dungeon >= 4 || this.plan?.isBoss) stage = 3;
+      audio.setStage(stage);
+    }
     this.shake = Math.max(0, this.shake - dt * 40);
     this.shakeX = (Math.random() - 0.5) * this.shake;
     this.shakeY = (Math.random() - 0.5) * this.shake;
@@ -1068,6 +1108,9 @@ export class Game {
     this.killsWave += 1;
     this.combo += 1;
     this.comboTimer = 2.8;
+    // Small hit-stop keeps big swings meaty without stuttering the horde.
+    if (!this.reducedFx && this.combo % 10 === 0) this.hitstop = Math.max(this.hitstop, 0.05);
+    this.shake = Math.max(this.shake, 1.6);
     this.save.stats.kills += 1;
     this.save.stats.maxCombo = Math.max(this.save.stats.maxCombo, this.combo);
     addQuestProgress(this.save, 'kills', 1);
@@ -1217,7 +1260,7 @@ export class Game {
       };
     }
     for (const slot of this.slots) {
-      if (slot.unlock > this.save.dungeon) continue;
+      if (!this.isSlotUnlocked(slot)) continue;
       const b = slot.building;
       if (!b) {
         if (slot.kind !== 'free' && slot.kind) {
