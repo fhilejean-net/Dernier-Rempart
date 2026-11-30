@@ -27,19 +27,20 @@ export function drawHero(ctx: Ctx, look: HeroLook): void {
   const frame = look.frame % 4;
   const atk = frame === 1 || frame === 2;
   const bob = frame === 3 ? -1 : 0;
-  const mount = eq.mount;
+  const bootTier = eq.mount ?? 0;
+  const bootColor = bootTier >= 5 ? '#e0b84e' : bootTier >= 3 ? '#8a929b' : bootTier >= 1 ? '#7a5533' : '#3a2a24';
   const baseY = 96;
   ctx.save();
-  if (mount > 0) {
-    drawMount(ctx, 48, baseY + 4, mount, main, accent);
-    ctx.translate(0, -12 - Math.min(3, mount * 0.4));
-  } else {
-    // legs
-    const swing = frame === 0 || frame === 2 ? 0 : 3;
-    rect(ctx, 38 + swing, 84, 8, 12, look.hero === 'mage' ? '#4a3f78' : '#4a3a2c', true, 3);
-    rect(ctx, 50 - swing, 84, 8, 12, look.hero === 'mage' ? '#4a3f78' : '#4a3a2c', true, 3);
-    rect(ctx, 35 + swing, 90, 12, 6, '#3a2a24', true, 3);
-    rect(ctx, 49 - swing, 90, 12, 6, '#3a2a24', true, 3);
+  // On foot: the same king, now with a readable stride and boot tiers.
+  const swing = frame === 0 || frame === 2 ? 0 : 3;
+  const legColor = look.hero === 'mage' ? '#4a3f78' : '#4a3a2c';
+  rect(ctx, 38 + swing, 84, 8, 12, legColor, true, 3);
+  rect(ctx, 50 - swing, 84, 8, 12, legColor, true, 3);
+  rect(ctx, 35 + swing, 90, 12, 6, bootColor, true, 3);
+  rect(ctx, 49 - swing, 90, 12, 6, bootColor, true, 3);
+  if (bootTier >= 5) {
+    line(ctx, 36 + swing, 88, 46 + swing, 88, accent, 2);
+    line(ctx, 50 - swing, 88, 60 - swing, 88, accent, 2);
   }
   const y = baseY - 12 + bob;
   if (look.hero === 'knight') drawKnight(ctx, 48, y, main, accent, eq, atk, bob);
@@ -422,55 +423,6 @@ function drawWeapon(ctx: Ctx, x: number, y: number, tier: number, accent: string
     circle(ctx, hx + 9, hy - 30, 2.5, '#ffffff', false);
   }
   void hero;
-}
-
-function drawMount(ctx: Ctx, cx: number, y: number, tier: number, main: string, accent: string): void {
-  const s = 1 + Math.min(0.35, tier * 0.04);
-  const bodyColor = tier >= 6 ? '#f3e7c8' : tier >= 4 ? '#b98a52' : tier >= 2 ? '#8a6238' : '#a97a4c';
-  // legs
-  for (const x of [cx - 18, cx - 8, cx + 8, cx + 18]) rect(ctx, x, y - 12, 6, 16, bodyColor, true, 3);
-  ctx.beginPath();
-  ctx.ellipse(cx, y - 20, 28 * s, 14 * s, 0, 0, Math.PI * 2);
-  ctx.fillStyle = bodyColor;
-  ctx.fill();
-  ctx.strokeStyle = OUT;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-  // neck + head
-  poly(ctx, [[cx + 16, y - 26], [cx + 30, y - 42], [cx + 36, y - 36], [cx + 26, y - 18]], bodyColor);
-  ctx.beginPath();
-  ctx.ellipse(cx + 34, y - 42, 10 * s, 7 * s, -0.4, 0, Math.PI * 2);
-  ctx.fillStyle = bodyColor;
-  ctx.fill();
-  ctx.strokeStyle = OUT;
-  ctx.stroke();
-  circle(ctx, cx + 37, y - 45, 1.8, '#2e211c', false);
-  // mane / tail
-  line(ctx, cx + 20, y - 30, cx + 12, y - 16, shade(bodyColor, 0.7), 5);
-  line(ctx, cx - 26, y - 22, cx - 36, y - 30, shade(bodyColor, 0.7), 4);
-  // saddle / caparison
-  if (tier >= 2) {
-    rect(ctx, cx - 14, y - 32, 26, 12, main, true, 3);
-    line(ctx, cx - 14, y - 27, cx + 12, y - 27, accent, 2);
-  }
-  if (tier >= 4) {
-    poly(ctx, [[cx - 28, y - 22], [cx - 26, y - 4], [cx - 14, y - 4], [cx - 16, y - 24]], main);
-    line(ctx, cx - 26, y - 18, cx - 15, y - 18, accent, 2);
-  }
-  if (tier >= 6) {
-    // barding plates
-    for (const x of [cx - 24, cx + 6]) {
-      rect(ctx, x, y - 26, 14, 12, '#c2c7d0', true, 4);
-    }
-    circle(ctx, cx + 34, y - 48, 3, accent, false);
-  }
-  if (tier >= 8) {
-    ctx.save();
-    ctx.globalAlpha = 0.25;
-    circle(ctx, cx, y - 24, 42, accent, false);
-    ctx.restore();
-    poly(ctx, [[cx + 30, y - 50], [cx + 36, y - 62], [cx + 40, y - 48]], accent);
-  }
 }
 
 function shade(hex: string, factor: number): string {

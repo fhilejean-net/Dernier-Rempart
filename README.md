@@ -2,9 +2,9 @@
 
 **Dernier Rempart** est un jeu web médiéval original de **tycoon + défense de vagues**, jouable au clavier et au tactile. On déplace un héros, on ramasse les pièces tombées au sol, on bâtit un royaume en restant debout sur les emplacements, puis on repousse des vagues toujours plus nombreuses — dix vagues par chapitre, un boss à la dixième.
 
-Le rendu est un **diorama 3D cartoon low-poly** dans Three.js : lumière chaude fixe, ombres douces, herbe dessinée, modèles colorés, foules instanciées. La caméra est inclinée à 55° avec un FOV de 35° pour garder le petit roi à cheval lisible au milieu des ennemis. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
+Le rendu est un **diorama 3D cartoon low-poly** dans Three.js : lumière chaude fixe, ombres douces, herbe dessinée, modèles colorés, foules instanciées. La caméra est inclinée à 55° avec un FOV de 35° pour garder le petit roi à pied lisible au milieu des ennemis. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
 
-[![Le roi, le Donjon et le premier cercle de construction](docs/screenshots/pass4-start.png)](docs/screenshots/pass4-start.png)
+[![Le roi à pied, le Donjon et la prairie](docs/screenshots/pass5-final.png)](docs/screenshots/pass5-final.png)
 
 ## Lancer le jeu
 
@@ -49,7 +49,7 @@ La **Renaissance** (prestige) est disponible à partir de la vague 30 : elle ré
 - **18 bâtiments** sur 31 emplacements : défenses (tour d’archers, baliste, mur, porte, caserne, pièges, tour de mage, forge, chapelle), économie (ferme/moulin, mine, marché, taverne, écurie) et décoration (drapeau, torche, jardin, fontaine, statue).
 - **5 paliers minimum** par bâtiment (3 pour murs et pièges), avec **une silhouette différente à chaque palier** ; embranchement au choix aux paliers 3 et 4 des tours.
 - **Donjon 10 niveaux** : camp de tentes → palissade → hameau → village fortifié → bourg → fort de pierre → citadelle → château → grand château → forteresse royale. Chaque niveau agrandit la carte, débloque des emplacements, des bâtiments, des paliers et des PV.
-- **3 héros** (Chevalier, Archère, Mage), **8 stats × 20 niveaux**, **5 pièces d’équipement × 8 paliers visibles**, 12 compétences actives, 3 branches de talents, **28 reliques** fusionnables, **56 succès**, quêtes journalières et récompense de connexion.
+- **3 héros** (Chevalier, Archère, Mage), **8 stats × 20 niveaux**, **5 pièces d’équipement × 8 paliers visibles** (arme, casque, armure, bouclier, bottes), 12 compétences actives, 3 branches de talents, **28 reliques** fusionnables, **56 succès**, quêtes journalières et récompense de connexion.
 - **5 chapitres × 10 vagues** : plaines, forêt maudite, marais, montagnes, terres gelées ; 21 types d’ennemis (essaims, tanks, rapides, distance, siège, volants, kamikazes, invocateurs), variantes élites, vagues spéciales (horde 200+, brouillard, orage) et boss à chaque dixième vague. Au-delà de la vague 50, le mode infini continue et le meilleur score reste local.
 - **Renaissance** : 6 améliorations permanentes et 6 skins cosmétiques.
 - **Game feel** : screen shake, hit-stop, ralenti de boss, chiffres de dégâts, combo, particules, pièces en arc, squash & stretch, vibration optionnelle.

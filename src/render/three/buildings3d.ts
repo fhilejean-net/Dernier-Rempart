@@ -640,8 +640,9 @@ export function donjonModel(level: number): THREE.Group {
   const innerWood = new THREE.MeshStandardMaterial({ color: 0x6d472f, roughness: 0.92 });
   const innerDark = new THREE.MeshStandardMaterial({ color: 0x452d1f, roughness: 0.94 });
   const innerThatch = MAT.thatchDark;
-  b.cylinder(132, 140, 8, MAT.dirt, [0, 3, 0], 32);
-  b.cylinder(112, 116, 1.6, MAT.path, [0, 7, 0], 32);
+  // A low kerb, not an 8-unit mound: the old platform buried the hero's legs
+  // and its stretched cylinder-cap UVs turned the apron into a flat beige ring.
+  b.cylinder(124, 132, 1.2, MAT.dirt, [0, 0.5, 0], 32);
 
   // Three rings of settlement grow around the keep with the dungeon level.
   const houseCount = Math.min(12, Math.max(0, lvl - 2) * 2);
@@ -829,6 +830,32 @@ export function donjonModel(level: number): THREE.Group {
     }
   }
   const group = markGroup(b.build());
+
+  // Correctly-scaled paving on top of the kerb: CircleGeometry UVs are easy
+  // to scale, unlike a cylinder cap. The ring around it is packed earth.
+  const scaleUv = (geometry: THREE.BufferGeometry, factor: number): THREE.BufferGeometry => {
+    const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
+    if (uv) {
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * factor, uv.getY(i) * factor);
+      uv.needsUpdate = true;
+    }
+    return geometry;
+  };
+  const pavingMat = MAT.path.clone();
+  pavingMat.color.setHex(0xd8c9aa);
+  const paving = new THREE.Mesh(scaleUv(new THREE.CircleGeometry(113, 44), 226 / 44), pavingMat);
+  paving.rotation.x = -Math.PI / 2;
+  paving.position.y = 1.13;
+  paving.receiveShadow = true;
+  group.add(paving);
+  const apronMat = MAT.path.clone();
+  apronMat.color.setHex(0x9d7d57);
+  const apron = new THREE.Mesh(scaleUv(new THREE.RingGeometry(112, 131, 44), 262 / 44), apronMat);
+  apron.rotation.x = -Math.PI / 2;
+  apron.position.y = 1.12;
+  apron.receiveShadow = true;
+  group.add(apron);
+
   if (lvl === 1) {
     // Warm the first fort's timber independently of the shared base materials.
     const swaps = new Map<THREE.Material, THREE.Material>([

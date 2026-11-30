@@ -206,6 +206,8 @@ small { font-size: 0.78rem; }
   pointer-events: none;
   opacity: 0.94;
 }
+.objective { transition: opacity 0.25s ease, transform 0.25s ease; }
+.objective.hide { opacity: 0; transform: translateX(-50%) translateY(-7px); }
 .objective-inner {
   display: flex;
   align-items: center;
@@ -533,7 +535,7 @@ small { font-size: 0.78rem; }
 }
 .build-tip.show { opacity: 1; pointer-events: auto; }
 .build-tip.show:not(:disabled) { cursor: pointer; border-color: rgba(255, 229, 138, 0.7); }
-.build-tip:disabled { cursor: default; }
+.build-tip:disabled { opacity: 0; cursor: default; }
 .build-tip-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .build-tip-copy strong { color: var(--gold-2); font-size: 0.78rem; }
 .build-tip-copy small { color: var(--ink); font-size: 0.66rem; line-height: 1.2; opacity: 0.86; }
@@ -1241,16 +1243,30 @@ body.level-flash::after {
   font-weight: bold;
   text-shadow: 0 2px 3px rgba(0, 0, 0, 0.75), 0 0 8px rgba(0, 0, 0, 0.45);
 }
-.boss-label {
-  flex-direction: column;
-  gap: 4px;
-  min-width: 124px;
-  border-color: rgba(255, 100, 70, 0.5);
-  background: rgba(31, 12, 10, 0.82);
+.boss-hud {
+  position: absolute;
+  top: calc(58px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(340px, calc(100vw - 28px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 100, 70, 0.45);
+  background: rgba(31, 12, 10, 0.84);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  z-index: 4;
+  pointer-events: none;
 }
-.boss-label strong { color: #ffc1a8; }
-.boss-bar { display: block; width: 100%; height: 5px; overflow: hidden; border-radius: 999px; background: rgba(0, 0, 0, 0.5); }
-.boss-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ff5c45, #ffb35c); }
+.boss-hud[hidden] { display: none; }
+.boss-skull { color: #ff8a6a; font-size: 0.95rem; line-height: 1; }
+.boss-hud-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+#boss-name { color: #ffc1a8; font-size: 0.68rem; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.boss-hud-bar { height: 6px; border-radius: 999px; background: rgba(0, 0, 0, 0.5); overflow: hidden; }
+#boss-fill { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, #ff5c45, #ffb35c); transition: width 0.15s linear; }
+#boss-hp { min-width: 34px; text-align: right; color: #ffd7c8; font-size: 0.64rem; font-weight: bold; }
 .wave-arrow {
   position: absolute;
   display: flex;
@@ -1387,3 +1403,8 @@ textarea:focus-visible {
 
 .info-sheet .sheet-body { display: flex; flex-direction: column; gap: 10px; }
 .info-hint { margin: 0; padding: 9px 11px; border-radius: 10px; background: rgba(255, 229, 138, 0.09); color: var(--gold-2); font-size: 0.76rem; line-height: 1.35; }
+
+
+/* While the build prompt is up, the top wave arrow sits behind it. Keep the
+   prompt readable; the side arrows still show the other directions. */
+body:has(#build-tip.show) .wave-arrow.dir-0 { opacity: 0; }

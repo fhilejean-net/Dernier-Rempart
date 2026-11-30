@@ -74,7 +74,7 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 
 - **Chevalier** (mêlée, robuste) au départ, **Archère** et **Mage** débloqués par la campagne. Chaque héros a une portée, une cadence, des PV et une compétence propres.
 - 8 statistiques × 20 niveaux : dégâts, cadence, PV, vitesse, aimant, bonus de pièces, régénération, critique.
-- 5 équipements × 8 paliers, **visibles sur le sprite** (arme, casque, armure, bouclier/carquois, monture). L'équipement est partagé entre les héros pour éviter la multiplication des grinds.
+- 5 équipements × 8 paliers, **visibles sur le sprite** (arme, casque, armure, bouclier/carquois, bottes). La monture a été retirée : le roi combat à pied, et l'ancien emplacement « monture » devient une paire de bottes qui donne vitesse et aimant. L'équipement est partagé entre les héros pour éviter la multiplication des grinds.
 - 4 compétences actives par héros, débloquées par niveau, avec cooldown tactile.
 - 3 branches de talents (Guerre, Fortune, Commandement), 1 point par niveau, respec gratuit.
 - 28 reliques, 3 à 6 équipées selon le Donjon, doublons fusionnés en rang. Les reliques sont obtenues via boss et coffres, avec une rareté pondérée.
@@ -94,7 +94,10 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 
 - 3D cartoon low-poly : caméra à 55°, FOV 35°, lumière chaude fixe (le cycle jour/nuit a été coupé), ombres douces, brouillard léger, herbe procédurale en petites touches, props low-poly, équipement visible et particules. Les icônes PWA sont générées en PNG par `scripts/gen-icons.mjs` avec `zlib`.
 - Or et acier : sans environment map, un `metalness` élevé rendait la couronne noire. L'or est passé à `metalness 0,3` + émissive brune, et la couronne est un anneau de rayon 10,7 posé **autour** de la tête (10,4).
-- Le cheval a la tête basse et proche du poitrail : à 55°, une tête avancée de 20 unités se projetait au-dessus du visage du roi et le cachait.
+- Le roi est **à pied** : jambes, bottes, démarche, cape et épée au repos sont construits pour être lisibles à 55°. La monture a été supprimée (elle mangeait le visage du roi et n'apportait rien au geste de construction) ; les paliers de l'emplacement « monture » sont devenus des bottes.
+- Le sol est une **prairie peinte en une seule texture** (dérive de teintes, touffes, fleurs, bord qui se fond dans le brouillard) + une tuile de détail multipliée dans le shader pour le grain au ras du sol. Les anciennes taches sombres en cercles et les tuiles répétées 80 fois ont disparu. Des touffes, fleurs, buissons et rochers instanciés cassent les grandes zones vides.
+- La plateforme du Donjon a été aplatie (elle enterrait les jambes du héros) et son pavage reçoit des UV à l'échelle du monde, plus un anneau de terre battue étroit.
+- Le fantôme de bâtiment s'efface quand le héros entre dans le cercle : la bannière de construction porte déjà le nom, et la tour translucide ne doit pas avaler le personnage.
 - Le premier cercle est au sud du Donjon, à 150 unités, dans l'axe du roi ; la ferme s'ouvre après la vague 1 et la caserne après la vague 2.
 - Audio 100 % WebAudio : bruits synthétisés (pièces, coups, upgrades, boss, victoire), musique procédurale simple, démarrage après le premier geste utilisateur, bouton muet et option effets réduits.
 - Lisibilité : contours, ombres, tailles minimales, HUD contrasté, labels d'emplacements proches du héros uniquement, culling des entités hors écran.
@@ -109,7 +112,9 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 ## 11. Technique et performances
 
 - **TypeScript + Vite + Three.js 0.180** pour le rendu 3D, sans framework UI. La logique de jeu reste indépendante du renderer (justification et architecture dans le README).
-- Boucle : simulation à pas fixe 60 Hz avec accumulateur et rattrapage plafonné à 5 pas ; rendu au temps réel ; `dt` plafonné ; DPR ≤ 2.
+- Boucle : simulation à pas fixe 60 Hz avec accumulateur et rattrapage plafonné à 5 pas ; rendu au temps réel ; `dt` plafonné.
+- Mobile : DPR plafonné à 1,5 (1,75 sur ordinateur), ombres 1024 et bloom désactivé sur pointeur tactile ; qualité auto 1 / 0,75 / 0,55 avec ombres et détails de matériaux adaptés.
+- Les buffers d'instances vides (pièces, soldats, projectiles, particules, types d'ennemis) ne sont plus réenvoyés chaque frame ; la détection de mort est en O(n) au lieu de O(n²), et les cartes DOM ne sont réécrites que lorsqu'elles changent.
 - Pooling des ennemis, pièces, projectiles et particules ; spatial hash pour les collisions ; culling dans la caméra ; tri par `y` ; sprites pré-rendus.
 - Qualité adaptative : si les FPS passent sous le seuil, le nombre de particules baisse ; réglage auto/haut/bas dans les options.
 - Sauvegarde versionnée + migration + export/import + repli mémoire ; remboursement des constructions interrompues.
@@ -123,11 +128,12 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 - `npm run check:i18n` : 263 clés, aucune clé littérale manquante ni dupliquée.
 - Version publiée testée dans le navigateur cloud (30 novembre 2026) : 6 touches réelles + un glissement tactile, zéro erreur console, plus de 5 minutes de déplacement sans crash ; construction à l'arrêt, non-achat en courant, sortie/retour pour le palier 2 ; vague 1 à 3 ennemis et Donjon invulnérable avant la vague 4.
 - `tests/e2e/live.spec.ts` rejoue ces gestes sur la version publiée (Chromium + WebKit, mobile + bureau) dans GitHub Actions ; il échoue sur toute erreur console ou tout crash.
+- Passe « sol / héros à pied / HUD » (30 novembre 2026) : build, 22 tests et i18n verts ; captures `pass5-final.png`, `pass5-boss.png`, `pass5-hero3.png` regardées dans le navigateur cloud en qualité haute (prairie, plateforme, roi à pied, barre de boss à 62 %, PV ennemis). La fluidité mobile réelle n'a pas pu être mesurée (rendu logiciel du navigateur cloud).
 
 ## 13. Limites connues
 
 - L'équilibrage n'a pas été validé par 8–10 h de playtest humain. Les courbes sont centralisées et testées, mais des ajustements de coûts/HP restent probables.
-- Le rendu reste un diorama low-poly maison : lisible et coloré, mais encore loin de la finesse d'une pub Kingshot (pas de personnages glTF sculptés, pas de bloom, pas de changements de saison animés).
+- Le rendu reste un diorama low-poly maison : lisible et coloré, mais encore loin de la finesse d'une pub Kingshot (personnages toujours procéduraux, pas de saisons animées). Le sol est nettement plus riche qu'avant (texture peinte + détail + fleurs + props) mais reste stylisé, pas photoréaliste.
 - Le combat à 100+ ennemis et le boss n'ont pas été rejoués dans cette passe ; seules les vagues 1 à 3 et les tests unitaires de composition les couvrent.
 - Le mode infini n'a pas de classement en ligne : le score est local, conformément à la contrainte « aucune requête externe ».
 - Pas de sauvegarde cloud ni de compte : la progression vit dans le navigateur et s'exporte par code.

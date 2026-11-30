@@ -148,12 +148,12 @@ export const EQUIP_DEFS: {
   },
   {
     slot: 'mount',
-    name: N('Monture', 'Mount'),
-    icon: '🐎',
+    name: N('Bottes', 'Boots'),
+    icon: '👢',
     bonus: N('+7 % de vitesse et +12 d’aimant par palier.', '+7% speed and +12 magnet per tier.'),
     tiers: {
-      fr: ['À pied', 'Poney', 'Cheval de trait', 'Cheval de guerre', 'Destrier', 'Destrier caparaçonné', 'Cavalier d’élite', 'Monture royale'],
-      en: ['On Foot', 'Pony', 'Draft Horse', 'Warhorse', 'Destrier', 'Barded Destrier', 'Elite Courser', 'Royal Mount'],
+      fr: ['Sandales', 'Bottes de cuir', 'Bottes cloutées', 'Bottes de fer', 'Bottes de plates', 'Bottes dorées', 'Bottes de chevalier', 'Bottes royales'],
+      en: ['Sandals', 'Leather Boots', 'Studded Boots', 'Iron Boots', 'Plate Boots', 'Gilded Boots', 'Knightly Boots', 'Royal Boots'],
     },
   },
 ];

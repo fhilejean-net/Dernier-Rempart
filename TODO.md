@@ -35,7 +35,7 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] Caméra 55°, FOV 35°, cadrage diorama (Donjon + cercle + roi) en portrait et paysage
 - [x] Lumière chaude fixe, brouillard léger, vignette, palette saturée (cycle jour/nuit neutralisé)
 - [x] Herbe procédurale propre, chemins de terre, props low-poly
-- [x] Héros : roi chibi à cheval, couronne dorée visible, cape rouge, épée, 8 paliers d'équipement
+- [x] Héros : roi chibi **à pied**, couronne dorée visible, cape rouge, épée, 8 paliers d'équipement (bottes)
 - [x] Animations repos / galop / attaque / KO, poussière, ombre, anneau
 - [x] **4 passes** de correction du héros avec captures sous 4 angles (`pass2-angle-*.png`, `pass4-*`)
 - [x] Ennemis cartoon : grosse tête, petites jambes, yeux, couleurs distinctes
@@ -70,5 +70,18 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 
 ## Limites assumées de cette passe
 - Le rendu est un diorama low-poly maison lisible et coloré, **pas encore au niveau de finesse d'une pub Kingshot**.
-- Le combat à 100+ ennemis, le boss et les 5 paliers visuels n'ont pas été rejoués ici.
+- Le combat à 100+ ennemis et les 5 paliers visuels n'ont pas été rejoués ici ; le HUD de boss a été vérifié en forçant la vague 10 (barre à 62 %).
 - Le son n'a pas pu être écouté dans le navigateur cloud.
+
+## T8. Sol, roi à pied, HUD et fluidité (passe du 30 novembre)
+- [x] Sol repeint : une seule prairie peinte (dérive de teintes, touffes, fleurs), tuile de détail multipliée dans le shader, bord fondu dans le brouillard
+- [x] Touffes d'herbe, fleurs, buissons et rochers instanciés (les GLB de buisson/herbe existaient mais n'étaient jamais placés)
+- [x] Plateforme du Donjon aplatie (le héros n'a plus les jambes enterrées), pavage à UV corrects, anneau de terre battue réduit
+- [x] Monture supprimée : roi à pied avec démarche, attaque, cape, couronne, bottes à 8 paliers ; portrait 2D mis à jour
+- [x] Fantôme de bâtiment masqué quand le héros est dans le cercle (plus de tour translucide sur le roi)
+- [x] HUD : barre d'objectif masquée quand elle est atteinte ou hors préparation, doublon label/carte supprimé, compétence verrouillée compacte
+- [x] HUD ennemis : barre de boss fixe sous la barre du haut (nom + PV), barres de PV instanciées sur les ennemis blessés proches (44 max)
+- [x] Fluidité : DPR plafonné sur mobile, ombres/bloom adaptés, buffers d'instances vides non réenvoyés, morts d'ennemis en O(n), écritures DOM mises en cache
+- [x] Vérifié : `npm run build`, 22 tests, `check:i18n`, captures haute qualité regardées (prairie, roi, barre de boss, PV ennemis)
+- [ ] Mesure FPS sur un téléphone réel (le navigateur cloud rend en logiciel : ~10 FPS non représentatifs)
+- [ ] Écoute critique du mix audio (toujours impossible dans le navigateur cloud sans son)

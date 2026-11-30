@@ -254,7 +254,7 @@ export interface RuntimeHero {
   moving: boolean;
   hitFlash: number;
   downCount: number;
-  /** World yaw, so the mount turns where it actually rides. */
+  /** World yaw, so the hero faces where he actually walks. */
   facing: number;
 }
 

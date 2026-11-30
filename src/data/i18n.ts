@@ -165,7 +165,7 @@ const D: Record<string, [string, string]> = {
   'hero.helm': ['Casque', 'Helmet'],
   'hero.armor': ['Armure', 'Armour'],
   'hero.offhand': ['Main gauche', 'Off-hand'],
-  'hero.mount': ['Monture', 'Mount'],
+  'hero.mount': ['Bottes', 'Boots'],
   'hero.talentWar': ['Guerre', 'War'],
   'hero.talentFortune': ['Fortune', 'Fortune'],
   'hero.talentCommand': ['Commandement', 'Command'],

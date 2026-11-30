@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
 import { approachLanes, distanceToLanes } from '../../data/lanes';
+import { makeGrassDetailTexture, makeMeadowTexture } from './groundTexture';
 
 type ModelName = 'tree_default' | 'tree_detailed' | 'tree_cone' | 'tree_oak' | 'rock_largeA' | 'rock_largeC' | 'rock_smallA' | 'plant_bushDetailed' | 'grass' | 'stump_round';
 type LoadedModel = { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] };
@@ -63,6 +64,8 @@ export class Scenery {
   group = new THREE.Group();
   private props = new THREE.Group();
   private ground: THREE.Group | null = null;
+  private groundMap: THREE.Texture | null = null;
+  private groundDetail: THREE.Texture | null = null;
   private models = new Map<ModelName, LoadedModel>();
   private ready = false;
   private worldSize = 900;
@@ -130,6 +133,8 @@ export class Scenery {
     this.group.add(g);
     this.buildGround(g, worldSize, dungeon, chapter);
     this.buildProps(worldSize, dungeon, chapter);
+    this.buildTufts(worldSize, dungeon, chapter);
+    this.buildFlowers(worldSize, dungeon, chapter);
   }
 
   /** Flat ribbon following a polyline; used for every invasion road. */
@@ -155,7 +160,7 @@ export class Scenery {
       positions.push(point.x + nx * half, y, point.y + nz * half);
       positions.push(point.x - nx * half, y, point.y - nz * half);
       const v = distance / 44;
-      uvs.push(0, v, 1, v);
+      uvs.push(0, v, half / 22, v);
       if (i < points.length - 1) {
         const a = i * 2;
         indices.push(a, a + 2, a + 1, a + 2, a + 3, a + 1);
@@ -170,95 +175,127 @@ export class Scenery {
   }
 
   private buildGround(g: THREE.Group, size: number, dungeon: number, chapter: number): void {
-    const grassMat = MAT.grass.clone();
-    // Saturated, warm meadow: the ad look, not a muddy field. The texture keeps
-    // the small detail, the tint keeps it bright at the game camera angle.
-    grassMat.color.setHex(chapter === 2 ? 0xd9e6b4 : 0xeef4d8);
-    if (chapter === 3) grassMat.color.setHex(0xd9d3a8);
-    if (chapter === 4) grassMat.color.setHex(0xe6d9bc);
-    if (chapter === 5) {
-      grassMat.map = null;
-      grassMat.color.setHex(0xdce5e7);
-      grassMat.normalMap = null;
-      grassMat.roughnessMap = null;
-      grassMat.roughness = 0.92;
-    }
-    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(size + 420, size + 420, 1, 1), grassMat);
+    // One painted field per chapter instead of a tile repeated eighty times.
+    this.groundMap?.dispose();
+    const meadow = makeMeadowTexture(chapter, size * 13 + dungeon * 37 + chapter * 7);
+    this.groundMap = meadow;
+    this.groundDetail?.dispose();
+    const detail = makeGrassDetailTexture();
+    this.groundDetail = detail;
+    const grassMat = new THREE.MeshStandardMaterial({ map: meadow, color: 0xffffff, roughness: 0.98, metalness: 0 });
+    // Multiply a tiny tiling grass grain over the painted field: blade detail
+    // at the hero's feet without repeating the large shapes.
+    grassMat.onBeforeCompile = (shader) => {
+      shader.uniforms.grassDetail = { value: detail };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D grassDetail;')
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec3 detailTexel = texture2D(grassDetail, vMapUv * 32.0).rgb;
+          diffuseColor.rgb *= mix(vec3(1.0), detailTexel * 1.32, 0.62);`,
+        );
+    };
+    grassMat.customProgramCacheKey = () => 'meadow-detail';
+    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(size + 760, size + 760, 1, 1), grassMat);
     terrain.rotation.x = -Math.PI / 2;
     terrain.position.set(size / 2, -0.25, size / 2);
     terrain.receiveShadow = true;
     g.add(terrain);
 
-    // Mottled ground under the grass texture: darker patches under the woods,
-    // dry soil near the roads. It costs a handful of flat meshes and removes
-    // the plastic, uniformly green look of the old field.
-    const patchSpecs: [number, number, number, number, number][] = [
-      [0.12, 0.8, 150, 0x4e613e, 0.36],
-      [0.28, 0.58, 110, 0x5b6d46, 0.28],
-      [0.78, 0.16, 140, 0x6d6847, 0.24],
-      [0.86, 0.72, 170, 0x455839, 0.32],
-      [0.16, 0.18, 120, 0x6a5c43, 0.22],
-      [0.58, 0.88, 100, 0x5b6644, 0.26],
-      [0.74, 0.46, 90, 0x7a6e4f, 0.16],
-    ];
-    for (const [px, pz, radius, color, opacity] of patchSpecs) {
-      if (Math.hypot(size * px - this.keepX, size * pz - this.keepY) < size * 0.36 + 70) continue;
-      const patch = new THREE.Mesh(
-        new THREE.CircleGeometry(radius, 18),
-        new THREE.MeshStandardMaterial({ color, transparent: true, opacity: opacity * 0.7, roughness: 1, depthWrite: false }),
-      );
-      patch.rotation.x = -Math.PI / 2;
-      patch.scale.set(1.2 + (px % 0.3), 0.82, 1);
-      patch.position.set(size * px, 0.012, size * pz);
-      patch.receiveShadow = true;
-      g.add(patch);
-    }
-
     const lanes = approachLanes(size, this.keepX, this.keepY);
-    const pathMat = MAT.path.clone();
-    const earthMat = MAT.dirt.clone();
-    earthMat.color.setHex(0x6b5238);
+    // Earth shoulder + worn track, with UVs in world units so the cobbles stay
+    // square instead of stretching across the road width.
+    const earthMat = new THREE.MeshStandardMaterial({ color: 0x8f7351, roughness: 1, metalness: 0 });
+    const roadMat = MAT.path.clone();
+    roadMat.color.setHex(0xc9bda2);
     for (const lane of lanes) {
-      // Broad earth shoulder, then a narrower worn cobble track. Both follow
-      // exactly the same polyline as the enemies.
-      const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 28, 0.018), earthMat);
+      const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 34, 0.018), earthMat);
       shoulder.receiveShadow = true;
       g.add(shoulder);
-      const road = new THREE.Mesh(this.roadGeometry(lane.points, lane.width, 0.035), pathMat);
+      const road = new THREE.Mesh(this.roadGeometry(lane.points, lane.width, 0.035), roadMat);
       road.receiveShadow = true;
       g.add(road);
       const gate = lane.points[3];
-      const apron = new THREE.Mesh(new THREE.CircleGeometry(lane.width * 0.55, 16), pathMat);
+      const apron = new THREE.Mesh(this.scaleUv(new THREE.CircleGeometry(lane.width * 0.55, 18), (lane.width * 1.1) / 44), roadMat);
       apron.rotation.x = -Math.PI / 2;
       apron.scale.set(1.12, 1, 1);
       apron.position.set(gate.x, 0.028, gate.y);
       apron.receiveShadow = true;
       g.add(apron);
+      // Rubble along the shoulders breaks the clean extruded edge.
+      const rubble = new GeoBuilder();
+      for (let i = 0; i < lane.points.length - 1; i++) {
+        for (let k = 0; k < 6; k++) {
+          const t = (k + 0.5) / 6;
+          const a = lane.points[i];
+          const b = lane.points[i + 1];
+          const x = a.x + (b.x - a.x) * t;
+          const z = a.y + (b.y - a.y) * t;
+          const side = k % 2 === 0 ? 1 : -1;
+          const off = lane.width / 2 + 4 + (i % 3) * 3;
+          const nx = -(b.y - a.y);
+          const nz = b.x - a.x;
+          const len = Math.hypot(nx, nz) || 1;
+          rubble.add(
+            new THREE.DodecahedronGeometry(1.6 + ((i + k) % 3) * 0.8, 0),
+            MAT.rock,
+            [x + (nx / len) * off * side, 0.8, z + (nz / len) * off * side],
+            [0.2, (i + k) * 1.7, 0.1],
+            [1.3, 0.6, 1],
+          );
+        }
+      }
+      g.add(rubble.build());
     }
 
-    // Plaza grows with the keep and gives the base a believable paved heart.
-    const plazaR = 104 + dungeon * 6;
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(plazaR, 48), pathMat);
+    // Packed-earth apron under the keep. The Donjon model already brings its
+    // own paved courtyard; a large cobbled disc here made a beige ring around
+    // the camp that read as a moat of sand. Keep it small and earthy instead.
+    const plazaR = 78 + dungeon * 3;
+    const plazaGeo = this.scaleUv(new THREE.CircleGeometry(plazaR, 40), (plazaR * 2) / 44);
+    const plaza = new THREE.Mesh(plazaGeo, earthMat);
     plaza.rotation.x = -Math.PI / 2;
-    plaza.scale.set(1.1, 0.78, 1);
+    plaza.scale.set(1.08, 0.82, 1);
     plaza.position.set(this.keepX, 0.045, this.keepY);
     plaza.receiveShadow = true;
     g.add(plaza);
 
-    // A small irregular pond and rocky shelf on the west bank: nature, not a
-    // rectangular blue strip running beside the map edge.
+    // A small irregular pond on the west bank, now with a sand shore, reeds
+    // and rocks instead of a flat blue disc floating on the grass.
     if (chapter !== 5) {
-      const bank = new THREE.Mesh(new THREE.CircleGeometry(78, 22), MAT.dirt);
+      const px = size * 0.13;
+      const pz = size * 0.72;
+      const bank = new THREE.Mesh(new THREE.CircleGeometry(80, 24), MAT.dirt);
       bank.rotation.x = -Math.PI / 2;
       bank.scale.set(1.35, 0.72, 1);
-      bank.position.set(size * 0.13, 0.04, size * 0.72);
+      bank.position.set(px, 0.04, pz);
       bank.receiveShadow = true;
       g.add(bank);
-      const pond = new THREE.Mesh(new THREE.CircleGeometry(54, 20), MAT.water);
+      const shore = new THREE.Mesh(new THREE.RingGeometry(51, 64, 26), new THREE.MeshStandardMaterial({ color: 0xcdb47f, roughness: 1 }));
+      shore.rotation.x = -Math.PI / 2;
+      shore.scale.set(1.4, 0.78, 1);
+      shore.position.set(px, 0.06, pz);
+      g.add(shore);
+      const pond = new THREE.Mesh(new THREE.CircleGeometry(54, 22), MAT.water);
       pond.rotation.x = -Math.PI / 2;
       pond.scale.set(1.4, 0.78, 1);
-      pond.position.set(size * 0.13, 0.09, size * 0.72);
+      pond.position.set(px, 0.09, pz);
       g.add(pond);
+      const reeds = new GeoBuilder();
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2 + (i % 3) * 0.07;
+        const rx = px + Math.cos(a) * 74 * 1.4;
+        const rz = pz + Math.sin(a) * 74 * 0.78;
+        const h = 8 + (i % 4) * 4;
+        reeds.box(1, h, 1, MAT.leavesDark, [rx, h / 2, rz], [0.1, a, 0.12]);
+        reeds.box(0.8, h * 0.7, 0.8, MAT.leaves, [rx + 2, h * 0.35, rz + 1], [0.1, a, -0.2]);
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.4;
+        addRock(reeds, px + Math.cos(a) * 96 * 1.35, pz + Math.sin(a) * 96 * 0.75, 5 + (i % 3) * 2, 0);
+      }
+      g.add(reeds.build(false, true));
     }
 
     if (chapter === 3) {
@@ -273,16 +310,60 @@ export class Scenery {
       snow.position.set(this.keepX, 0.04, this.keepY);
       g.add(snow);
     }
-    // Distant hills/mountains hide the hard map edge under the fog.
-    const b = new GeoBuilder();
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
-      const r = size * 0.7 + (i % 3) * 40;
-      const h = 100 + (i % 5) * 45;
-      b.cone(70 + (i % 4) * 25, h, chapter === 5 ? MAT.snow : MAT.stoneDark, [size / 2 + Math.cos(a) * r, h / 2 - 10, size / 2 + Math.sin(a) * r], 5);
+
+    // Rolling hills and a forest wall ring the battlefield. The old grey cone
+    // ring read as giant polygons at the map edge; soft lit domes plus a dense
+    // tree line dissolve into the fog instead.
+    const nearMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xb9cbd0 : 0x6f8d57, roughness: 1, flatShading: true });
+    const farMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xd2dfe2 : 0x89a06f, roughness: 1, flatShading: true });
+    const nearHills = new GeoBuilder();
+    const farHills = new GeoBuilder();
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2 + (i % 3) * 0.03;
+      const r = size * 0.82 + (i % 4) * 55;
+      const h = 95 + (i % 5) * 38;
+      nearHills.add(
+        new THREE.SphereGeometry(1, 10, 7),
+        nearMat,
+        [size / 2 + Math.cos(a) * r, -h * 0.22, size / 2 + Math.sin(a) * r],
+        [0, a, 0],
+        [170 + (i % 3) * 45, h, 130 + (i % 4) * 30],
+      );
     }
-    const hills = b.build(false, true);
-    g.add(hills);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2 + 0.1;
+      const r = size * 1.05 + (i % 3) * 80;
+      const h = 150 + (i % 4) * 60;
+      farHills.add(
+        new THREE.SphereGeometry(1, 10, 7),
+        farMat,
+        [size / 2 + Math.cos(a) * r, -h * 0.18, size / 2 + Math.sin(a) * r],
+        [0, a, 0],
+        [240, h, 190],
+      );
+    }
+    g.add(nearHills.build(false, false), farHills.build(false, false));
+
+    const treeLine = new GeoBuilder();
+    for (let i = 0; i < 84; i++) {
+      const a = (i / 84) * Math.PI * 2 + (i % 5) * 0.018;
+      const r = size * 0.6 + (i % 3) * 34;
+      const x = size / 2 + Math.cos(a) * r;
+      const z = size / 2 + Math.sin(a) * r;
+      if (distanceToLanes(x, z, lanes) < 74) continue;
+      addPine(treeLine, x, z, 2.4 + (i % 4) * 0.45);
+    }
+    g.add(treeLine.build(false, false));
+  }
+
+  /** CircleGeometry UVs run 0..1 over the disc; scale them to world units. */
+  private scaleUv(geometry: THREE.BufferGeometry, factor: number): THREE.BufferGeometry {
+    const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
+    if (uv) {
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * factor, uv.getY(i) * factor);
+      uv.needsUpdate = true;
+    }
+    return geometry;
   }
 
   private buildProps(size: number, dungeon: number, chapter: number): void {
@@ -360,7 +441,7 @@ export class Scenery {
       }
     };
 
-    const treeCount = chapter === 2 ? 44 : chapter === 4 ? 26 : chapter === 1 ? 22 : 34;
+    const treeCount = chapter === 2 ? 50 : chapter === 4 ? 30 : chapter === 1 ? 30 : 40;
     const trees = points(treeCount, 100, 155);
     addInstances('tree_default', trees.slice(0, Math.ceil(trees.length * 0.45)), 48);
     addInstances('tree_detailed', trees.slice(Math.ceil(trees.length * 0.45)), 54);
@@ -368,6 +449,17 @@ export class Scenery {
     addInstances('tree_cone', pines, 60);
     const oaks = points(Math.floor(treeCount * 0.22), 100, 150);
     addInstances('tree_oak', oaks, 50);
+
+    // The GLBs already ship a detailed bush and a grass clump; placing them
+    // breaks up the big empty meadows without another texture or draw call.
+    const bushes = points(chapter === 3 ? 50 : 78, 90, 145);
+    addInstances('plant_bushDetailed', bushes, 15);
+    const grass = points(180, 80, 140);
+    addInstances('grass', grass, 9);
+    const rocks = points(44, 90, 140);
+    const rockBuilder = new GeoBuilder();
+    for (const rock of rocks) addRock(rockBuilder, rock.x, rock.z, 3 + rock.scale * 4);
+    this.props.add(rockBuilder.build(false, true));
 
 
 
@@ -441,6 +533,115 @@ export class Scenery {
 
     const details = b.build();
     this.props.add(details);
+  }
+
+  /**
+   * Instanced grass tufts give the foreground parallax. One draw call for the
+   * whole field; they are deliberately shadowless.
+   */
+  private buildTufts(size: number, dungeon: number, chapter: number): void {
+    const tuft = new GeoBuilder();
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      tuft.add(
+        new THREE.ConeGeometry(0.85, 7 + (i % 3) * 1.8, 3),
+        bladeMat,
+        [Math.cos(a) * 1.9, 3.4, Math.sin(a) * 1.9],
+        [Math.cos(a) * 0.16, a, Math.sin(a) * 0.16],
+      );
+    }
+    const merged = tuft.build(false, false);
+    const mesh = merged.children[0] as THREE.Mesh | undefined;
+    if (!mesh) return;
+    const rand = hash(size * 11 + dungeon * 7 + chapter * 3);
+    const lanes = approachLanes(size, this.keepX, this.keepY);
+    const places: { x: number; z: number; rot: number; scale: number }[] = [];
+    let guard = 0;
+    while (places.length < 1000 && guard < 9000) {
+      guard++;
+      const x = 40 + rand() * (size - 80);
+      const z = 40 + rand() * (size - 80);
+      if (Math.hypot(x - this.keepX, z - this.keepY) < 120) continue;
+      if (distanceToLanes(x, z, lanes) < 28) continue;
+      places.push({ x, z, rot: rand() * Math.PI * 2, scale: 0.5 + rand() * 0.75 });
+    }
+    const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, Math.max(1, places.length));
+    inst.frustumCulled = false;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const color = new THREE.Color();
+    const dark = new THREE.Color(chapter === 5 ? 0xb6c6c9 : 0x6f9a49);
+    const light = new THREE.Color(chapter === 5 ? 0xe8f0f2 : 0xb9d886);
+    places.forEach((p, i) => {
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.rot);
+      m.compose(new THREE.Vector3(p.x, 0, p.z), q, new THREE.Vector3(p.scale, p.scale, p.scale));
+      inst.setMatrixAt(i, m);
+      color.copy(dark).lerp(light, rand());
+      inst.setColorAt(i, color);
+    });
+    inst.count = places.length;
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    this.props.add(inst);
+  }
+
+  /** Flat clover/wildflower heads, one draw call, no stems to mangle. */
+  private buildFlowers(size: number, dungeon: number, chapter: number): void {
+    if (chapter === 5) return;
+    const flower = new GeoBuilder();
+    const petal = new THREE.CircleGeometry(1.15, 6);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      flower.add(petal, MAT.ghost, [Math.cos(a) * 1.9, 0, Math.sin(a) * 1.9], [-Math.PI / 2, 0, 0]);
+    }
+    flower.add(new THREE.CircleGeometry(1.1, 6), MAT.ghost, [0, 0.03, 0], [-Math.PI / 2, 0, 0]);
+    const merged = flower.build(false, false);
+    const mesh = merged.children[0] as THREE.Mesh | undefined;
+    if (!mesh) return;
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
+    const rand = hash(size * 5 + dungeon * 13 + chapter * 29);
+    const lanes = approachLanes(size, this.keepX, this.keepY);
+    const centers: { x: number; z: number }[] = [];
+    let guard = 0;
+    while (centers.length < 40 && guard < 1200) {
+      guard++;
+      const x = 70 + rand() * (size - 140);
+      const z = 70 + rand() * (size - 140);
+      if (Math.hypot(x - this.keepX, z - this.keepY) < 150) continue;
+      if (distanceToLanes(x, z, lanes) < 40) continue;
+      centers.push({ x, z });
+    }
+    const places: { x: number; z: number; rot: number; scale: number; color: number }[] = [];
+    const colors = chapter === 2 ? [0xf0e6a0, 0xe0b8d0, 0xd8d0f0] : [0xf2d75c, 0xf0b8ca, 0xf6f0d8, 0xc9b8ee];
+    for (const c of centers) {
+      const count = 4 + Math.floor(rand() * 8);
+      for (let i = 0; i < count; i++) {
+        places.push({
+          x: c.x + (rand() - 0.5) * 54,
+          z: c.z + (rand() - 0.5) * 44,
+          rot: rand() * Math.PI * 2,
+          scale: 0.7 + rand() * 0.8,
+          color: colors[Math.floor(rand() * colors.length)],
+        });
+      }
+    }
+    const inst = new THREE.InstancedMesh(mesh.geometry, material, Math.max(1, places.length));
+    inst.frustumCulled = false;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const color = new THREE.Color();
+    places.forEach((f, i) => {
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.rot);
+      m.compose(new THREE.Vector3(f.x, 0.7, f.z), q, new THREE.Vector3(f.scale, f.scale, f.scale));
+      inst.setMatrixAt(i, m);
+      color.setHex(f.color);
+      inst.setColorAt(i, color);
+    });
+    inst.count = places.length;
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    this.props.add(inst);
   }
 
   /** Called after assets finish loading so a first frame is never blocked. */

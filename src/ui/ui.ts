@@ -43,6 +43,7 @@ export class UI implements GameHost {
   private crownsEl!: HTMLElement;
   private chapterEl!: HTMLElement;
   private waveEl!: HTMLElement;
+  private objectiveEl!: HTMLElement;
   private objectiveLabel!: HTMLElement;
   private objectiveBar!: HTMLElement;
   private objectiveValue!: HTMLElement;
@@ -83,6 +84,9 @@ export class UI implements GameHost {
   private lastCrowns = -1;
   private lastWave = -1;
   private lastObjective = '';
+  private lastDonjonKey = '';
+  private lastXpKey = '';
+  private buildTipSig = '';
   private portraitCanvas: HTMLCanvasElement;
   private kindBeforeKingdom: Kind = 'none';
 
@@ -106,6 +110,7 @@ export class UI implements GameHost {
     this.crownsEl = get('crown-count');
     this.chapterEl = get('chapter-name');
     this.waveEl = get('wave-label');
+    this.objectiveEl = get('objective');
     this.objectiveLabel = get('objective-label');
     this.objectiveBar = get('objective-bar');
     this.objectiveValue = get('objective-value');
@@ -209,6 +214,10 @@ export class UI implements GameHost {
       this.objectiveBar.title = obj.label;
       this.lastObjective = objKey;
     }
+    // The old banner sat at "50 / 50" for minutes and looked finished. Show
+    // the next goal only during preparation and only until it is reached.
+    const objectiveReached = obj.kind === 'done' || obj.current >= obj.target;
+    this.objectiveEl.classList.toggle('hide', objectiveReached || g.phase !== 'prep' || this.modalKind !== 'none');
     const pct = Math.max(0, Math.min(1, g.hero.hp / Math.max(1, g.hero.maxHp)));
     if (force || Math.abs(pct - this.lastHp) > 0.005) {
       this.hpFill.style.width = `${pct * 100}%`;
@@ -217,12 +226,20 @@ export class UI implements GameHost {
       this.lastHp = pct;
     }
     const donjonPct = Math.max(0, Math.min(1, g.donjonHp / Math.max(1, g.donjonMax)));
-    this.donjonFill.style.width = `${donjonPct * 100}%`;
-    this.donjonFill.classList.toggle('low', donjonPct < 0.3);
-    this.donjonText.textContent = `${t('hud.donjon')} · ${Math.ceil(g.donjonHp)} / ${Math.ceil(g.donjonMax)}`;
+    const donjonKey = `${donjonPct.toFixed(3)}|${Math.ceil(g.donjonHp)}|${Math.ceil(g.donjonMax)}`;
+    if (force || donjonKey !== this.lastDonjonKey) {
+      this.lastDonjonKey = donjonKey;
+      this.donjonFill.style.width = `${donjonPct * 100}%`;
+      this.donjonFill.classList.toggle('low', donjonPct < 0.3);
+      this.donjonText.textContent = `${t('hud.donjon')} · ${Math.ceil(g.donjonHp)} / ${Math.ceil(g.donjonMax)}`;
+    }
     const xpNeed = Math.max(1, 55 * Math.pow(this.save.hero.level, 1.45));
-    this.xpFill.style.width = `${Math.min(100, (save.hero.xp / xpNeed) * 100)}%`;
-    this.levelEl.textContent = t('hud.level', { n: save.hero.level });
+    const xpKey = `${Math.floor(save.hero.xp)}|${save.hero.level}`;
+    if (force || xpKey !== this.lastXpKey) {
+      this.lastXpKey = xpKey;
+      this.xpFill.style.width = `${Math.min(100, (save.hero.xp / xpNeed) * 100)}%`;
+      this.levelEl.textContent = t('hud.level', { n: save.hero.level });
+    }
 
     if (g.phase === 'prep') {
       const bonus = Math.round(Math.max(0, g.prepLeft) * BALANCE.launchBonusPerSecond);
@@ -271,7 +288,7 @@ export class UI implements GameHost {
     if (sig === this.skillSignature) return;
     this.skillSignature = sig;
     if (!skills.length) {
-      this.skillsEl.innerHTML = `<span class="skills-locked" title="${esc(t('hero.skills'))}">✦ ${t('hero.skillUnlock', { n: 2 })}</span>`;
+      this.skillsEl.innerHTML = `<span class="skills-locked" title="${esc(t('hero.skillUnlock', { n: 2 }))}">✦ ${t('hud.level', { n: 2 })}</span>`;
       return;
     }
     this.skillsEl.innerHTML = skills
@@ -315,6 +332,7 @@ export class UI implements GameHost {
     if (!slot || !inside || g.phase === 'reward' || g.phase === 'defeat' || this.modalKind !== 'none') {
       this.buildTip.classList.remove('show');
       this.buildTip.disabled = true;
+      this.buildTipSig = '';
       return;
     }
     const offer = g.circleAction(slot);
@@ -346,7 +364,12 @@ export class UI implements GameHost {
       desc = t('build.maxedDesc');
       label = t('info.title');
     }
-    this.buildTip.innerHTML = `<span class="build-tip-copy"><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="build-tip-action">${esc(label)}</span>`;
+    // updateBuildTip runs ten times a second: don't reparse the same markup.
+    const sig = `${title}|${desc}|${label}|${this.save.settings.confirmBuy ? 1 : 0}`;
+    if (sig !== this.buildTipSig) {
+      this.buildTipSig = sig;
+      this.buildTip.innerHTML = `<span class="build-tip-copy"><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="build-tip-action">${esc(label)}</span>`;
+    }
     this.buildTip.disabled = false;
   }
 

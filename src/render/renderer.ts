@@ -12,7 +12,8 @@ import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
 import { GeoBuilder, MAT } from './three/materials';
 import { buildingModel, donjonModel, ghostModel } from './three/buildings3d';
-import { EnemyViews, HeroView } from './three/characters3d';
+import { EnemyViews } from './three/characters3d';
+import { HeroView } from './three/hero3d';
 import { Scenery } from './three/scenery';
 import { rampartModel } from './three/ramparts';
 
@@ -61,7 +62,21 @@ export class Renderer {
   private vignette: HTMLElement | null;
   private slotLabels = new Map<string, HTMLElement>();
   private floatLabels: HTMLElement[] = [];
-  private bossLabel: HTMLElement;
+  private bossHud: HTMLElement | null;
+  private bossHudName: HTMLElement | null;
+  private bossHudFill: HTMLElement | null;
+  private bossHudHp: HTMLElement | null;
+  private bossHudKey = '';
+  private hpBars: THREE.InstancedMesh;
+  private hpFills: THREE.InstancedMesh;
+  private hpRight = new THREE.Vector3();
+  private slotLabelKeys = new Map<string, string>();
+  private coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  private tmpColor = new THREE.Color();
+  private lastCoinCount = -1;
+  private lastSoldierCount = -1;
+  private lastProjectileCount = -1;
+  private lastParticleCount = -1;
   private arrowEls: HTMLElement[] = [];
   private guide: THREE.Group | null = null;
   private composer: EffectComposer | null = null;
@@ -183,10 +198,29 @@ export class Renderer {
 
     this.labelsRoot = document.getElementById('world-labels') as HTMLElement;
     this.arrowsRoot = document.getElementById('wave-arrows') as HTMLElement;
-    this.bossLabel = document.createElement('div');
-    this.bossLabel.className = 'world-label boss-label';
-    this.bossLabel.style.display = 'none';
-    this.labelsRoot?.appendChild(this.bossLabel);
+    this.bossHud = document.getElementById('boss-hud');
+    this.bossHudName = document.getElementById('boss-name');
+    this.bossHudFill = document.getElementById('boss-fill');
+    this.bossHudHp = document.getElementById('boss-hp');
+
+    // Small floating health bars, instanced: only damaged enemies near the
+    // hero get one, so a 200-enemy wave stays readable and cheap.
+    const barGeo = new THREE.PlaneGeometry(20, 3.4);
+    const fillGeo = new THREE.PlaneGeometry(18, 2);
+    fillGeo.translate(9, 0, 0);
+    const bgMat = new THREE.MeshBasicMaterial({ color: 0x0b0805, transparent: true, opacity: 0.9, depthWrite: false });
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
+    this.hpBars = new THREE.InstancedMesh(barGeo, bgMat, 44);
+    this.hpFills = new THREE.InstancedMesh(fillGeo, fillMat, 44);
+    for (const mesh of [this.hpBars, this.hpFills]) {
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      mesh.renderOrder = 6;
+      this.scene.add(mesh);
+    }
+    const barWhite = new THREE.Color(0xffffff);
+    for (let i = 0; i < 44; i++) this.hpFills.setColorAt(i, barWhite);
+
     for (let i = 0; i < 4; i++) {
       const arrow = document.createElement('div');
       arrow.className = 'wave-arrow';
@@ -261,7 +295,17 @@ export class Renderer {
     const rect = this.canvas.getBoundingClientRect();
     this.cssW = Math.max(320, rect.width || window.innerWidth);
     this.cssH = Math.max(320, rect.height || window.innerHeight);
-    const dprCap = this.quality >= 0.9 ? 2 : this.quality >= 0.65 ? 1.5 : 1;
+    const dprCap = this.coarse
+      ? this.quality >= 0.9
+        ? 1.5
+        : this.quality >= 0.65
+          ? 1.25
+          : 1
+      : this.quality >= 0.9
+        ? 1.75
+        : this.quality >= 0.65
+          ? 1.35
+          : 1;
     this.dpr = Math.min(dprCap, window.devicePixelRatio || 1);
     const renderScale = this.quality >= 0 && this.quality < 0.6 ? 0.75 : 1;
     this.renderer.setPixelRatio(this.dpr * renderScale);
@@ -283,11 +327,12 @@ export class Renderer {
     const medium = q >= 0.7;
     this.renderer.shadowMap.enabled = medium;
     this.sun.castShadow = medium;
-    this.sun.shadow.mapSize.set(high ? 2048 : medium ? 1024 : 512, high ? 2048 : medium ? 1024 : 512);
+    const shadowSize = this.coarse ? (medium ? 1024 : 512) : high ? 2048 : medium ? 1536 : 512;
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     this.scenery.setQuality(high);
     if (this.vignette) this.vignette.style.display = q > 0.6 ? 'block' : 'none';
     this.setMaterialDetail(medium);
-    if (high && !this.composer) {
+    if (high && !this.coarse && !this.composer) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.bloom = new UnrealBloomPass(new THREE.Vector2(this.cssW, this.cssH), 0.26, 0.55, 0.82);
@@ -490,7 +535,10 @@ export class Renderer {
         (view.glow!.material as THREE.MeshBasicMaterial).color.setHex(color);
       }
       if (view.ghost) {
-        view.ghost.visible = empty;
+        // Standing in the circle means the banner already names the building:
+        // the translucent tower must not swallow the hero.
+        const heroInside = dist < BALANCE.buildRadius + 30;
+        view.ghost.visible = empty && !heroInside;
         view.ghost.position.y = 0.2 + (nearby ? Math.sin(this.time * 2.2) * 1.2 : 0);
       }
       if (view.group) {
@@ -531,6 +579,8 @@ export class Renderer {
       this.tmpObject.updateMatrix();
       this.coinMesh.setMatrixAt(count++, this.tmpObject.matrix);
     }
+    if (count === 0 && this.lastCoinCount === 0) return;
+    this.lastCoinCount = count;
     this.coinMesh.count = count;
     this.coinMesh.instanceMatrix.needsUpdate = true;
   }
@@ -546,6 +596,8 @@ export class Renderer {
       for (const mesh of this.soldierMeshes) mesh.setMatrixAt(count, this.tmpObject.matrix);
       count++;
     }
+    if (count === 0 && this.lastSoldierCount === 0) return;
+    this.lastSoldierCount = count;
     for (const mesh of this.soldierMeshes) {
       mesh.count = count;
       mesh.instanceMatrix.needsUpdate = true;
@@ -570,6 +622,9 @@ export class Renderer {
       mesh.setMatrixAt(idx, this.tmpObject.matrix);
       counts.set(this.projectileKinds[kind], idx + 1);
     }
+    const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
+    if (total === 0 && this.lastProjectileCount === 0) return;
+    this.lastProjectileCount = total;
     this.projectileMeshes.forEach((mesh, i) => {
       mesh.count = counts.get(this.projectileKinds[i]) ?? 0;
       mesh.instanceMatrix.needsUpdate = true;
@@ -585,7 +640,7 @@ export class Renderer {
     const fireSize = this.fireGeometry.getAttribute('size') as THREE.BufferAttribute;
     let n = 0;
     let f = 0;
-    const color = new THREE.Color();
+    const color = this.tmpColor;
     for (const p of g.particles) {
       if (!p.alive) continue;
       const fire = p.kind === 'spark' || p.kind === 'star';
@@ -605,6 +660,8 @@ export class Renderer {
         n++;
       }
     }
+    if (n === 0 && f === 0 && this.lastParticleCount === 0) return;
+    this.lastParticleCount = n + f;
     this.particleGeometry.setDrawRange(0, n);
     normalPos.needsUpdate = true;
     normalColor.needsUpdate = true;
@@ -653,37 +710,49 @@ export class Renderer {
       }
       const action = g.circleAction(slot);
       const affordable = !action || g.save.coins >= action.cost;
-      label.className = `world-label slot-label${action && !affordable ? ' poor' : ''}${slot.task ? ' building' : ''}${slot.building ? ' owned' : ''}`;
+      let html = '';
+      let title = '';
       if (slot.task) {
         const percent = Math.round(slot.task.progress * 100);
-        label.innerHTML = `<strong>${percent}%</strong><i class="slot-progress"><b style="width:${percent}%"></b></i>`;
+        html = `<strong>${percent}%</strong><i class="slot-progress"><b style="width:${percent}%"></b></i>`;
       } else if (slot.building) {
         const b = slot.building;
         const def = BUILDINGS[b.type];
         const name = pick({ fr: def.names.fr[Math.min(def.names.fr.length - 1, b.tier - 1)], en: def.names.en[Math.min(def.names.en.length - 1, b.tier - 1)] });
         const cost = action ? `◉ ${fmt(action.cost)}` : t('common.max');
-        label.innerHTML = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">${esc(cost)}</span>`;
-        label.title = `${name} — ${pick(def.desc)}`;
+        html = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">${esc(cost)}</span>`;
+        title = `${name} — ${pick(def.desc)}`;
       } else if (slot.kind !== 'free') {
         const def = BUILDINGS[slot.kind];
         const name = pick({ fr: def.names.fr[0], en: def.names.en[0] });
         const cost = costForBuild(slot.kind, g.save.dungeon);
-        label.innerHTML = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">◉ ${fmt(cost)}</span>`;
-        label.title = pick(def.desc);
+        html = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">◉ ${fmt(cost)}</span>`;
+        title = pick(def.desc);
       } else {
-        label.innerHTML = `<strong>${esc(t('slot.choose'))}</strong>`;
+        html = `<strong>${esc(t('slot.choose'))}</strong>`;
+      }
+      // innerHTML is expensive; only rewrite when the card actually changes.
+      const signature = `${html}|${action && !affordable ? 'poor' : ''}|${slot.task ? 'task' : ''}|${slot.building ? 'owned' : ''}`;
+      if (this.slotLabelKeys.get(slot.id) !== signature) {
+        this.slotLabelKeys.set(slot.id, signature);
+        label.className = `world-label slot-label${action && !affordable ? ' poor' : ''}${slot.task ? ' building' : ''}${slot.building ? ' owned' : ''}`;
+        label.innerHTML = html;
+        label.title = title;
       }
       const p = this.project(slot.x, slot.y, 54);
       const dist = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y);
+      // The build banner already names this circle: hide the duplicate card.
+      const inRing = dist < 84 && !!(slot.task || action);
       const near = dist < 320;
       label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
-      label.style.opacity = p.visible && near ? '1' : '0';
+      label.style.opacity = p.visible && near && !inRing ? '1' : '0';
       label.style.pointerEvents = 'none';
     }
     for (const [id, label] of this.slotLabels) {
       if (!seen.has(id)) {
         label.remove();
         this.slotLabels.delete(id);
+        this.slotLabelKeys.delete(id);
       }
     }
 
@@ -702,23 +771,12 @@ export class Renderer {
       }
       const p = this.project(text.x, text.y, 42);
       el.style.display = p.visible ? 'block' : 'none';
-      el.textContent = text.text;
+      if (el.textContent !== text.text) el.textContent = text.text;
       el.style.color = text.color;
       el.style.fontSize = `${Math.max(10, Math.min(18, text.size * 0.8))}px`;
       el.style.opacity = `${Math.max(0, Math.min(1, text.life / text.maxLife))}`;
       el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
     });
-
-    const boss = g.enemies.find((e) => e.alive && e.boss);
-    if (boss) {
-      const p = this.project(boss.x, boss.y, 42 + boss.radius * 2 + 44);
-      this.bossLabel.style.display = p.visible ? 'block' : 'none';
-      this.bossLabel.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
-      const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
-      this.bossLabel.innerHTML = `<strong>${esc(pick(boss.def.name))}</strong><span class="boss-bar"><i style="width:${pct}%"></i></span>`;
-    } else {
-      this.bossLabel.style.display = 'none';
-    }
 
     const prep = g.phase === 'prep';
     const directions = prep && g.plan ? g.plan.directions : [];
@@ -733,6 +791,63 @@ export class Renderer {
       el.innerHTML = `<span class="arrow-glyph">${glyph}</span><span>${count} ⚔</span>`;
       el.title = t(directionNames[i]);
     });
+  }
+
+  /** Dedicated boss bar under the top bar; the floating label is gone. */
+  private updateBossHud(g: Game): void {
+    const hud = this.bossHud;
+    if (!hud) return;
+    const boss = g.enemies.find((e) => e.alive && e.boss);
+    if (!boss) {
+      if (this.bossHudKey !== '') {
+        hud.hidden = true;
+        this.bossHudKey = '';
+      }
+      return;
+    }
+    hud.hidden = false;
+    const pct = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
+    const key = `${boss.id}|${Math.round(pct * 100)}`;
+    if (key === this.bossHudKey) return;
+    this.bossHudKey = key;
+    if (this.bossHudName) this.bossHudName.textContent = pick(boss.def.name);
+    if (this.bossHudFill) this.bossHudFill.style.width = `${pct * 100}%`;
+    if (this.bossHudHp) this.bossHudHp.textContent = `${Math.ceil(pct * 100)} %`;
+  }
+
+  /** Health pips only on damaged enemies near the hero: max 44 instances. */
+  private updateEnemyBars(g: Game): void {
+    this.hpRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    let count = 0;
+    const color = this.tmpColor;
+    for (const e of g.enemies) {
+      if (!e.alive || e.boss) continue;
+      const pct = e.hp / Math.max(1, e.maxHp);
+      if (pct >= 0.999) continue;
+      if (count >= 44) break;
+      const dx = e.x - g.hero.x;
+      const dz = e.y - g.hero.y;
+      if (dx * dx + dz * dz > 560 * 560) continue;
+      const y = (e.def.flying ? 68 : 50) + e.radius * 0.35;
+      this.tmpObject.position.set(e.x, y, e.y);
+      this.tmpObject.quaternion.copy(this.camera.quaternion);
+      this.tmpObject.scale.set(1, 1, 1);
+      this.tmpObject.updateMatrix();
+      this.hpBars.setMatrixAt(count, this.tmpObject.matrix);
+      // Left-anchored fill: scaling empties the bar from the right.
+      this.tmpObject.position.set(e.x - this.hpRight.x * 9, y - this.hpRight.y * 9, e.y - this.hpRight.z * 9);
+      this.tmpObject.scale.set(pct, 1, 1);
+      this.tmpObject.updateMatrix();
+      this.hpFills.setMatrixAt(count, this.tmpObject.matrix);
+      color.setHex(pct > 0.55 ? 0x7ee89a : pct > 0.28 ? 0xffd166 : 0xff6b5b);
+      this.hpFills.setColorAt(count, color);
+      count++;
+    }
+    this.hpBars.count = count;
+    this.hpFills.count = count;
+    this.hpBars.instanceMatrix.needsUpdate = true;
+    this.hpFills.instanceMatrix.needsUpdate = true;
+    if (this.hpFills.instanceColor) this.hpFills.instanceColor.needsUpdate = true;
   }
 
   draw(g: Game, dt: number): void {
@@ -753,6 +868,8 @@ export class Renderer {
     this.updateParticles(g);
     this.updateShocks(g);
     this.updateCamera(g, dt);
+    this.updateEnemyBars(g);
+    this.updateBossHud(g);
     this.updateDayNight(g);
     // Torches are placed around the base; they only emit light at night.
     const torches = g.slots.filter((s) => s.building?.type === 'torch' || s.building?.type === 'forge').slice(0, this.torchLights.length);
