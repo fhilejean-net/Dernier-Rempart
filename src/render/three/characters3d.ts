@@ -166,7 +166,7 @@ export class HeroView {
       flatShading: true,
     });
     const leather = new THREE.MeshStandardMaterial({ color: 0x4a3323, roughness: 0.9, flatShading: true });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xf0c9a0, roughness: 0.85, flatShading: true });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xf0b58a, roughness: 0.85, flatShading: true });
     const capeColor = save.prestige.activeSkin
       ? { azure: 0x2e6f9e, crimson: 0xb43a34, gold: 0xd0a23e, jade: 0x3d7b5a, obsidian: 0x33343b, ivory: 0xe0d6bd }[save.prestige.activeSkin] ?? 0xb43a34
       : 0xb43a34;
@@ -203,13 +203,15 @@ export class HeroView {
 
     // Crown: a fat gold band with five points and a ruby. Always worn.
     const crown = new THREE.Group();
-    crown.position.set(0, 9, 0);
-    crown.add(this.part(new THREE.CylinderGeometry(8.2, 7.8, 4.8, 12, 1, true), MAT.gold, 0, 0, 0));
+    // The band must sit OUTSIDE the 10.4-radius head, otherwise only the
+    // spikes show and the king looks like he wears a tiny tiara.
+    crown.position.set(0, 9.6, 0);
+    crown.add(this.part(new THREE.CylinderGeometry(10.7, 10.3, 5, 14, 1, true), MAT.gold, 0, 0, 0));
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      crown.add(this.part(new THREE.ConeGeometry(2, 7, 4), MAT.gold, Math.cos(a) * 7.2, 5, Math.sin(a) * 7.2));
+      crown.add(this.part(new THREE.ConeGeometry(2.2, 7.5, 4), MAT.gold, Math.cos(a) * 9.6, 5.4, Math.sin(a) * 9.6));
     }
-    crown.add(this.part(new THREE.OctahedronGeometry(2.3, 0), new THREE.MeshStandardMaterial({ color: 0xd8354b, emissive: 0x5a0d18, emissiveIntensity: 0.9, roughness: 0.3 }), 0, 1.4, 7.8));
+    crown.add(this.part(new THREE.OctahedronGeometry(2.4, 0), new THREE.MeshStandardMaterial({ color: 0xd8354b, emissive: 0x5a0d18, emissiveIntensity: 0.9, roughness: 0.3 }), 0, 1.6, 10.3));
     this.head.add(crown);
     this.crown = crown;
     if (helmTier >= 5) {

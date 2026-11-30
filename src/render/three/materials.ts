@@ -32,13 +32,41 @@ const pathMap = tex('textures/cobblestone_floor_01-diff.webp', true, 3);
 const pathNormal = tex('textures/cobblestone_floor_01-nor.webp', false, 3);
 const pathRough = tex('textures/cobblestone_floor_01-rough.webp', false, 3);
 
+/**
+ * A clean, bright grass tile drawn in code. The photogrammetry grass texture
+ * looked like moss at the game's camera distance; small blades on a saturated
+ * green read as a stylised meadow instead.
+ */
+function makeGrassTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#8fc066';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1100; i++) {
+    const shade = i % 5;
+    ctx.fillStyle = shade === 0 ? '#7fb055' : shade === 1 ? '#9ccb70' : shade === 2 ? '#88b95e' : shade === 3 ? '#a5d47a' : '#75a64c';
+    const x = Math.random() * 128;
+    const y = Math.random() * 128;
+    ctx.fillRect(x, y, 1.6, 2.6 + Math.random() * 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(80, 80);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+const grassCanvasMap = makeGrassTexture();
+
 export const MAT = {
   grass: new THREE.MeshStandardMaterial({
-    map: grassMap,
-    normalMap: grassNormal,
-    roughnessMap: grassRough,
+    map: grassCanvasMap,
     color: 0xffffff,
-    roughness: 0.92,
+    roughness: 0.95,
     metalness: 0,
   }),
   path: new THREE.MeshStandardMaterial({

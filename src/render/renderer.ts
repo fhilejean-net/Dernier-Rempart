@@ -330,8 +330,10 @@ export class Renderer {
     }
     const aspect = this.cssW / this.cssH;
     const portrait = aspect < 0.9;
-    const targetWidth = portrait ? 300 : 560;
-    const targetHeight = portrait ? 390 : 380 + g.save.dungeon * 9;
+    // A diorama shot: the king stays readable, but the keep, the build circle
+    // and the incoming road all fit on screen at once.
+    const targetWidth = portrait ? 430 : 620;
+    const targetHeight = portrait ? 520 : 460 + g.save.dungeon * 9;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const distH = targetWidth / (2 * tan * aspect);
     const distV = targetHeight / (2 * tan);

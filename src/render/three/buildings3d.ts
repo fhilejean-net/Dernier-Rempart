@@ -63,23 +63,21 @@ function addBuilding(type: BuildingType, tier: number, branch: number): GeoBuild
     case 'archers': {
       base(b, 38);
       if (t === 1) {
-        // A real watchtower from the first coin: stone footing, open timber
-        // deck, bright red roof and a banner — not a garden shed.
-        b.cylinder(13, 15, 4, MAT.stoneDark, [0, 2, 0], 12);
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          b.cylinder(1.4, 1.9, 30, MAT.woodDark, [Math.cos(a) * 10.4, 19, Math.sin(a) * 10.4], 6);
+        // A tall, narrow stone watchtower with a red conical roof: reads as a
+        // tower from any angle, unlike the squat shed of the first pass.
+        b.cylinder(13.5, 16, 5, MAT.stoneDark, [0, 2.5, 0], 12);
+        b.cylinder(10.5, 12.5, 38, MAT.stone, [0, 24, 0], 12);
+        b.cylinder(14, 14, 3, MAT.stoneLight, [0, 43, 0], 12);
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2;
+          b.box(4.6, 6, 1.3, MAT.wood, [Math.cos(a) * 13, 47, Math.sin(a) * 13], [0, -a, 0]);
         }
-        b.cylinder(14.5, 14.5, 2.6, MAT.wood, [0, 33, 0], 14);
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          b.box(4.2, 5.4, 1.2, MAT.woodDark, [Math.cos(a) * 12.6, 37, Math.sin(a) * 12.6], [0, -a, 0]);
-        }
-        b.cone(17, 15, MAT.tile, [0, 46, 0], 12);
-        b.cylinder(2.2, 2.2, 5, MAT.woodDark, [0, 55, 0], 6);
-        addFlag(b, 0, 0, 60, MAT.clothRed);
-        b.box(5.4, 26, 1.2, MAT.woodDark, [0, 15, 13.4], [0.08, 0, 0]);
-        addTorch(b, -13.5, 12);
+        b.cone(15.5, 18, MAT.tile, [0, 58, 0], 12);
+        b.cylinder(1.4, 1.4, 9, MAT.woodDark, [0, 70, 0], 6);
+        addFlag(b, 0, 0, 76, MAT.clothRed);
+        b.box(6, 12, 1.4, MAT.woodDark, [0, 9, 12.4]);
+        addWindow(b, 0, 28, 11.6, 4, 6);
+        addTorch(b, -14, 15);
       } else if (t === 2) {
         towerBody(b, 15, 40);
         b.cylinder(19, 16, 3, MAT.woodDark, [0, 39, 0], 12);
