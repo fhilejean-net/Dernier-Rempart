@@ -15,7 +15,7 @@
 
 - [TypeScript](https://www.typescriptlang.org/) — typage strict.
 - [Vite](https://vitejs.dev/) — serveur de développement et build.
-- [Canvas 2D](https://developer.mozilla.org/fr/docs/Web/API/Canvas_API) et [WebAudio](https://developer.mozilla.org/fr/docs/Web/API/Web_Audio_API) — rendu et son, natifs du navigateur.
+- [WebAudio](https://developer.mozilla.org/fr/docs/Web/API/Web_Audio_API) — musiques et effets synthétisés à l'exécution, sans fichier audio externe.
 - [Vitest](https://vitest.dev/) — tests unitaires.
 - [Playwright](https://playwright.dev/) — smoke tests navigateur.
 - [GitHub Actions](https://github.com/features/actions) — CI et déploiement GitHub Pages.
