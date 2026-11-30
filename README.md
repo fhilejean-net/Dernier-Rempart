@@ -27,6 +27,7 @@ npm run check:i18n  # vérifie que chaque clé t('...') existe en FR et EN
 npm run test:e2e    # smoke Playwright (nécessite npx playwright install chromium)
 npm run test:live   # entrées réelles contre l'URL publiée (Chromium + WebKit, mobile + desktop)
 npm run check       # i18n + tests + build
+npm run balance     # campagne accélérée du bot d'équilibrage (temps, or, paliers)
 npm run icons       # régénère les icônes PWA
 ```
 
@@ -120,7 +121,7 @@ src/
   ui/                 panneaux HTML, HUD, modales
 test/                 tests Vitest
 tests/e2e/            smoke + tests live Playwright (4 configurations)
-scripts/              icônes PNG, vérification i18n
+scripts/              icônes PNG, vérification i18n, bot d'équilibrage
 docs/screenshots/     captures avant/après, paliers, combat et équipement
 public/               manifest, service worker, icônes, textures WebP, modèles glTF
 .github/workflows/   CI et GitHub Pages

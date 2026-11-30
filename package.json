@@ -14,7 +14,8 @@
     "test:live": "playwright test -c playwright.live.config.ts",
     "icons": "node scripts/gen-icons.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
-    "check": "npm run check:i18n && npm run test && npm run build"
+    "check": "npm run check:i18n && npm run test && npm run build",
+    "balance": "vite-node scripts/balance-bot.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.55.0",

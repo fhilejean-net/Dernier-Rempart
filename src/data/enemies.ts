@@ -1,4 +1,5 @@
 import type { EnemyDef, L10n } from '../types';
+import { BALANCE } from './balance';
 
 const N = (fr: string, en: string): L10n => ({ fr, en });
 
@@ -407,7 +408,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
 export const ENEMY_ORDER = Object.keys(ENEMIES);
 
 export function enemyScale(wave: number, chapter: number): { hp: number; dmg: number } {
-  const hp = Math.pow(1.12, wave - 1) * Math.pow(1.35, chapter - 1);
-  const dmg = Math.pow(1.105, wave - 1) * Math.pow(1.2, chapter - 1);
+  const hp = Math.pow(BALANCE.waveHpScale, wave - 1) * Math.pow(BALANCE.chapterScale, chapter - 1);
+  const dmg = Math.pow(BALANCE.waveDmgScale, wave - 1) * Math.pow(BALANCE.chapterScale, chapter - 1);
   return { hp, dmg };
 }

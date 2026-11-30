@@ -659,6 +659,12 @@ export class Game {
       }
     }
     this.activeSlot = target;
+    // Moving away (or simply walking) must dismiss the radial sheet. Otherwise
+    // it can sit over the launch button and make the game feel frozen.
+    if (this.radialSlot && (this.radialSlot !== target || this.hero.moving)) {
+      this.radialSlot = null;
+      this.host.showBuildMenu(null);
+    }
     for (const slot of this.slots) {
       if (slot !== target) {
         slot.touched = 0;
@@ -686,8 +692,9 @@ export class Game {
     if (!b) {
       if (target.touched < 0.45) return;
       if (target.kind === 'free') {
-        // Never let the build sheet cover the battlefield during an assault.
-        if (this.phase !== 'prep') return;
+        // Never let the build sheet cover the battlefield during an assault,
+        // and only offer it once the hero actually stops on the slot.
+        if (this.phase !== 'prep' || this.hero.moving) return;
         if (this.radialSlot !== target) {
           this.radialSlot = target;
           this.host.showBuildMenu(target);
@@ -925,7 +932,10 @@ export class Game {
       y = size / 2 + (Math.random() - 0.5) * 90;
     }
     const scale = enemyScale(this.wave, this.plan.chapter);
-    const hp = def.hp * scale.hp * (elite ? 2.2 : 1) * (this.plan.isBoss && def.boss ? 1 : 1);
+    // Hordes are a wall of bodies, not a wall of HP: many weak attackers keep
+    // the mode spectacular without making late horde waves a 10-minute slog.
+    const hordeMult = this.plan.special === 'horde' ? 0.35 : 1;
+    const hp = def.hp * scale.hp * (elite ? 2.2 : 1) * hordeMult;
     Object.assign(e, {
       alive: true,
       id: this.nextEnemyId++,
@@ -935,7 +945,7 @@ export class Game {
       hp,
       maxHp: hp,
       speed: def.speed * (elite ? 1.05 : 1) * (0.95 + Math.random() * 0.12),
-      damage: def.damage * scale.dmg * (elite ? 1.5 : 1),
+      damage: def.damage * scale.dmg * (elite ? 1.5 : 1) * (hordeMult < 1 ? 0.75 : 1),
       radius: def.radius * (def.boss ? 1.7 : 1),
       elite,
       attackCd: 0,

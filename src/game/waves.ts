@@ -23,7 +23,9 @@ export function threatBudget(wave: number): number {
 }
 
 export function waveReward(wave: number, boss: boolean): number {
-  const base = 30 * Math.pow(1.17, Math.max(0, wave - 1));
+  // A little more early cash so the Donjon 2 milestone (wave 4, 500 coins)
+  // is reachable in the intended five minutes without skipping buildings.
+  const base = 65 * Math.pow(1.14, Math.max(0, wave - 1));
   return Math.round(base * (boss ? 2.4 : 1));
 }
 
@@ -84,7 +86,9 @@ export function generateWave(wave: number): WavePlan {
       .sort((a, b) => a.threat - b.threat || a.hp - b.hp)[0];
     if (cheap) {
       const existing = groups.filter((g) => g.enemyId === cheap.id).reduce((n, g) => n + g.count, 0);
-      const targetCount = Math.min(280, 120 + wave * 4);
+      // Start with a readable 60-body horde at wave 5 and grow to 240 at
+      // wave 50. The old 120 + 4*wave curve put 140 bodies on wave 5.
+      const targetCount = Math.min(280, 40 + wave * 4);
       if (existing < targetCount) {
         groups.push({ enemyId: cheap.id, count: targetCount - existing, direction: Math.floor(rand() * directions), elite: false });
       }

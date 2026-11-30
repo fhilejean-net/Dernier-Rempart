@@ -19,7 +19,7 @@ Tout le contenu est original : **Dernier Rempart**, ses bâtiments, héros, chap
 | Défaite | Donjon à 0 | Bâtiments réparés, 50 % des pièces de la vague conservées, conseil, rejeu immédiat. |
 | Renaissance | Vague 30+ | Réinitialise royaume/Donjon/vague/pièces ; garde héros, équipement, reliques, succès, couronnes. |
 
-Objectifs de rythme testés : première construction possible en quelques secondes (75 pièces de départ, tour d'archers à 50), Donjon 2 à 500 pièces et vague 4, premier boss à la vague 10. La courbe complète est prévue pour 8–10 h, mais n'a pas été validée par une campagne de playtest de cette durée (voir limites).
+Objectifs de rythme : première construction possible en quelques secondes (75 pièces de départ, tour d'archers à 50), Donjon 2 à 500 pièces et vague 4, premier boss à la vague 10. Le bot déterministe (`npm run balance`, `scripts/balance-bot.ts`) joue la campagne en simulation accélérée et donne le meilleur temps théorique (sans temps de déplacement ni hésitation humaine) : Donjon 2 ~3 min, premier boss ~7 min, 50 vagues ~1 h 48. Ces temps sont une borne basse ; les 50 vagues actuelles ne permettent pas d'atteindre 8–10 h sans allonger artificiellement chaque vague. Le détail et les limites sont mesurés par le bot à chaque changement de données.
 
 ## 3. Construction par présence
 
@@ -36,8 +36,8 @@ Objectifs de rythme testés : première construction possible en quelques second
 | --- | --- |
 | Coût de construction | `baseCost × 1,7^(Donjon−1)` |
 | Amélioration de bâtiment | `baseCost × 1,5^palier × 1,7^(Donjon−1)` |
-| Récompense de vague | `30 × 1,17^(vague−1)` (boss × 2,4) |
-| Donjon suivant | `500 × 2,65^(niveau−1)` |
+| Récompense de vague | `65 × 1,14^(vague−1)` (boss × 2,4) |
+| Donjon suivant | `500 × 1,9^(niveau−1)` |
 | PV du Donjon | `1200 × 1,75^(niveau−1)` |
 | Vague requise Donjon | `4 + 5 × (niveau−1)` |
 | Défaite | 50 % des pièces ramassées pendant la vague |
@@ -77,17 +77,16 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 ## 8. Vagues, ennemis et boss
 
 - Budget de menace : `7 + 2,6×vague + 0,04×vague²`, multiplié par 1,55 pour les hordes et 0,7 pour les boss.
-- PV ennemis ×1,12 par vague, dégâts ×1,105, avec un facteur de chapitre ×1,35.
+- PV ennemis ×1,04 par vague, dégâts ×1,065, avec un facteur de chapitre ×1,22. La croissance a été réduite après la campagne du bot : à ×1,12 les vagues 30+ devenaient infinissables avec les cinq paliers de bâtiments.
 - Un boss vaut 15 à 25 fois un ennemi de base et possède une barre de vie dédiée.
 - Cinq chapitres : plaines (bandits, pillards, loups), forêt maudite (gobelins, trolls, araignées), marais (squelettes, nécromanciens, crapauds), montagnes (orcs, béliers, catapultes, griffons), terres gelées (chevaliers noirs, spectres, yétis, dragon).
 - Comportements : mêlée, rapide, tank, distance, siège (priorité aux bâtiments), volant (ignore les murs), kamikaze, invocateur, boss.
-- Vagues scriptées : horde (garantie 200+ combattants aux vagues tardives), brouillard, orage. Les élites ont une aura et des stats renforcées.
+- Vagues scriptées : horde (60 combattants à la vague 5, 240 à la vague 50 ; leurs PV sont réduits à 35 % pour rester une marée de corps et non un mur de PV), brouillard, orage. Les élites ont une aura et des stats renforcées.
 - Au-delà de 50, le générateur continue ; le meilleur score reste local (pas de serveur).
 
 ## 9. Direction artistique et audio
 
-- Cartoon médiéval « chibi », contours épais, vue de dessus avec légère perspective, palettes par chapitre, ombres au sol.
-- Tout est dessiné en Canvas 2D par des primitives et des courbes, puis mis en cache. Les icônes PWA sont générées en PNG par `scripts/gen-icons.mjs` avec `zlib`.
+- 3D stylisée semi-réaliste Three.js : caméra inclinée à 55°, ombres portées, brouillard, cycle jour/nuit, torches, matériaux PBR, équipement visible et particules. Les icônes PWA sont générées en PNG par `scripts/gen-icons.mjs` avec `zlib`.
 - Audio 100 % WebAudio : bruits synthétisés (pièces, coups, upgrades, boss, victoire), musique procédurale simple, démarrage après le premier geste utilisateur, bouton muet et option effets réduits.
 - Lisibilité : contours, ombres, tailles minimales, HUD contrasté, labels d'emplacements proches du héros uniquement, culling des entités hors écran.
 
@@ -100,7 +99,7 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 
 ## 11. Technique et performances
 
-- **TypeScript + Vite**, Canvas 2D sans moteur externe (justification dans le README).
+- **TypeScript + Vite + Three.js 0.180** pour le rendu 3D, sans framework UI. La logique de jeu reste indépendante du renderer (justification et architecture dans le README).
 - Boucle : simulation à pas fixe 60 Hz avec accumulateur et rattrapage plafonné à 5 pas ; rendu au temps réel ; `dt` plafonné ; DPR ≤ 2.
 - Pooling des ennemis, pièces, projectiles et particules ; spatial hash pour les collisions ; culling dans la caméra ; tri par `y` ; sprites pré-rendus.
 - Qualité adaptative : si les FPS passent sous le seuil, le nombre de particules baisse ; réglage auto/haut/bas dans les options.

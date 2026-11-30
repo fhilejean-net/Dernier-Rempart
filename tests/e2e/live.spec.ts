@@ -37,6 +37,14 @@ async function prepare(page: Page): Promise<void> {
   await page.waitForTimeout(800);
 }
 
+async function closeBuildSheet(page: Page): Promise<void> {
+  const overlay = page.locator('.overlay.build');
+  if ((await overlay.count()) && (await overlay.isVisible().catch(() => false))) {
+    await overlay.locator('button[data-action="close"]').first().click();
+    await page.waitForTimeout(150);
+  }
+}
+
 async function dragPointer(page: Page, holdMs: number): Promise<void> {
   const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
   const x = viewport.width / 2;
@@ -81,6 +89,10 @@ test.describe('version déployée', () => {
     await dragPointer(page, 900);
     const mouseAfter = await hero(page);
     expect(Math.abs(mouseAfter.x - mouseBefore.x) + Math.abs(mouseAfter.y - mouseBefore.y)).toBeGreaterThan(2);
+
+    // Stopping on a free slot opens the radial build sheet; close it with the
+    // real UI before launching so a legit gameplay modal cannot mask a bug.
+    await closeBuildSheet(page);
 
     // Launch through the real UI. On a touch project use a real touch tap.
     const launch = page.getByRole('button', { name: /Lancer la vague/ });

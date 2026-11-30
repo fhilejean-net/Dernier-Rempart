@@ -3,10 +3,12 @@
 
 export const BALANCE = {
   prepSeconds: 25,
-  /** Enemy HP / damage growth per wave (brief: x1.12). */
-  waveHpScale: 1.12,
-  waveDmgScale: 1.105,
-  chapterScale: 1.35,
+  /** Enemy HP / damage growth per wave. Kept below 1.10 so the 50-wave
+   * campaign stays clearable with five building tiers; the bot in
+   * scripts/balance-bot.ts is the guardrail for this curve. */
+  waveHpScale: 1.04,
+  waveDmgScale: 1.065,
+  chapterScale: 1.22,
   /** Bonus coins per remaining prep second when launching early. */
   launchBonusPerSecond: 3,
   /** Coins kept on defeat (brief: 50%). */
@@ -53,7 +55,7 @@ export function upgradeCost(base: number, tier: number): number {
 
 /** Coins needed to raise the Donjon from `level` to `level + 1`. */
 export function dungeonCost(level: number): number {
-  return Math.round(500 * Math.pow(2.65, level - 1));
+  return Math.round(500 * Math.pow(1.9, level - 1));
 }
 
 /** Highest wave that must be reached before the next Donjon level. */
