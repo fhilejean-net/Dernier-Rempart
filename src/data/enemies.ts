@@ -19,8 +19,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     coins: 3,
     attackRange: 30,
     attackRate: 1,
-    color: '#b4553f',
-    accent: '#f0c27a',
+    color: '#8c6a4d',
+    accent: '#e0bd79',
     art: 'bandit',
   },
   pillard: {

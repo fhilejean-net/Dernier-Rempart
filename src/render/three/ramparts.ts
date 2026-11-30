@@ -9,34 +9,53 @@ import { GeoBuilder, MAT, addCrenellations, addFlag, addTorch, markShadows } fro
 export function rampartModel(level: number, worldSize: number, cx: number, cz: number): THREE.Group {
   const b = new GeoBuilder();
   const lvl = Math.max(1, Math.min(10, level));
-  if (lvl < 2) return new THREE.Group();
-
   const half = worldSize / 2;
   const radius = half * 0.72;
+  const woodBase = MAT.wood.clone();
+  woodBase.color.setHex(0x9a6238);
+  woodBase.roughness = 0.88;
+  const capWood = MAT.woodDark.clone();
+  capWood.color.setHex(0x603b24);
+  const thatchDark = MAT.thatchDark;
+  const earthMat = MAT.dirt.clone();
+  earthMat.color.setHex(0x5a4934);
+  // Even the first camp has a low wooden perimeter: it is the only way every
+  // road can end at a real gate while still leaving the inner fort its own
+  // second line of defence.
+
   const stone = lvl >= 4;
-  const wallH = stone ? 18 + Math.min(20, lvl * 3) : 12 + lvl * 2;
+  const wallH = stone ? 38 + Math.min(20, lvl * 2) : 42 + lvl * 2;
   const stoneBase = MAT.stone.clone();
   stoneBase.color.setHex(0xc6baa4);
   stoneBase.roughness = 0.92;
   const capBase = MAT.stoneLight.clone();
   capBase.color.setHex(0xd8ccb6);
-  const material = stone ? stoneBase : MAT.wood;
-  const cap = stone ? capBase : MAT.wood;
+  const material = stone ? stoneBase : woodBase;
+  const cap = stone ? capBase : capWood;
   const gates = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
   const gateHalf = lvl >= 6 ? 0.12 : 0.095;
   const segments = 34;
+  // The bailey breathes: a few percent of radial variation stops the outer
+  // wall reading as a perfect circus ring. Gates stay pinned to the roads.
+  const wallRadius = (a: number): number => {
+    const nearGate = gates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < gateHalf * 1.4);
+    if (nearGate) return radius;
+    return radius * (1 + Math.sin(a * 3 + 0.7) * 0.034 + Math.cos(a * 5 - 0.4) * 0.022);
+  };
 
   for (let i = 0; i < segments; i++) {
     const a = (i / segments) * Math.PI * 2;
     if (gates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < gateHalf)) continue;
-    const x = cx + Math.cos(a) * radius;
-    const z = cz + Math.sin(a) * radius;
-    const chord = 2 * radius * Math.sin(Math.PI / segments) * 1.06;
+    const segmentRadius = wallRadius(a);
+    const x = cx + Math.cos(a) * segmentRadius;
+    const z = cz + Math.sin(a) * segmentRadius;
+    const chord = 2 * segmentRadius * Math.sin(Math.PI / segments) * 1.08;
     // A little height variation keeps the ring from looking machined.
     const h = wallH + (i % 5 === 0 ? 3 : i % 3 === 0 ? -2 : 0);
+    b.box(chord + 5, 2, stone ? 18 : 15, earthMat, [x, 1, z], [0, -a - Math.PI / 2, 0]);
     if (stone) {
-      b.box(chord, h, 9, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
-      b.box(chord + 2, 2.4, 12, cap, [x, h + 1, z], [0, -a - Math.PI / 2, 0]);
+      b.box(chord, h, 13, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
+      b.box(chord + 2, 2.4, 16, cap, [x, h + 1, z], [0, -a - Math.PI / 2, 0]);
       if (i % 2 === 0) {
         const tx = Math.cos(a + Math.PI / 2);
         const tz = Math.sin(a + Math.PI / 2);
@@ -50,8 +69,8 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
       // A solid log wall behind the posts, not a picket fence with daylight
       // showing through it. The pointed posts read as a real palisade at the
       // camera distance.
-      b.box(chord, h * 0.72, 6.4, MAT.wood, [x, h * 0.36, z], [0, -a - Math.PI / 2, 0]);
-      b.box(chord, 1.8, 8, MAT.woodDark, [x, h * 0.55, z], [0, -a - Math.PI / 2, 0]);
+      b.box(chord, h * 0.78, 11, material, [x, h * 0.39, z], [0, -a - Math.PI / 2, 0]);
+      b.box(chord, 1.8, 13, cap, [x, h * 0.58, z], [0, -a - Math.PI / 2, 0]);
       for (let j = -2; j <= 2; j++) {
         const px = x + tx * (j * chord) / 5;
         const pz = z + tz * (j * chord) / 5;
@@ -59,12 +78,25 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
         b.cone(2.8, 5, material, [px, h + 4, pz], 6);
       }
     }
+    // Cloth banners on the inner face add colour and scale to the long wall.
+    if (i % 5 === 1) {
+      const bx = cx + Math.cos(a) * (segmentRadius - (stone ? 7 : 6.5));
+      const bz = cz + Math.sin(a) * (segmentRadius - (stone ? 7 : 6.5));
+      b.box(8, h * 0.3, 0.8, i % 2 ? MAT.clothRed : MAT.clothBlue, [bx, h * 0.63, bz], [0, -a - Math.PI / 2, 0]);
+      b.cylinder(0.5, 0.6, h * 0.45, MAT.woodDark, [bx, h * 0.55, bz], 5);
+    }
     if (i % 7 === 3) {
       const towerH = h + (stone ? 16 : 8);
       b.cylinder(7, 9, towerH, material, [x, towerH / 2, z], 10);
       b.cylinder(10, 8, 4, cap, [x, towerH + 2, z], 10);
-      addCrenellations(b, x, towerH + 5, z, 20, 5, cap, 4);
-      if (stone && lvl >= 5) b.cone(11, 10, lvl >= 8 ? MAT.tileGold : MAT.tile, [x, towerH + 12, z], 8);
+      if (stone) {
+        addCrenellations(b, x, towerH + 5, z, 20, 5, cap, 4);
+        if (lvl >= 5) b.cone(8.5, 18, lvl >= 8 ? MAT.tileGold : MAT.tile, [x, towerH + 13, z], 8);
+      } else {
+        b.cone(8, 18, thatchDark, [x, towerH + 13, z], 8);
+        b.cylinder(0.5, 0.8, 8, MAT.ironDark, [x, towerH + 19, z], 5);
+        addFlag(b, x, z, towerH + 23, lvl % 2 ? MAT.clothRed : MAT.clothBlue);
+      }
     }
   }
 
@@ -82,11 +114,17 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
       const z = gz + tz * side * gateWidth;
       b.cylinder(6, 8, gateH, material, [x, gateH / 2, z], 10);
       b.cylinder(9, 7, 3, cap, [x, gateH + 1, z], 10);
-      addCrenellations(b, x, gateH + 4, z, 17, 4, cap, 4);
-      if (stone && lvl >= 7) b.cone(9, 9, MAT.tile, [x, gateH + 10, z], 8);
+      if (stone) {
+        addCrenellations(b, x, gateH + 4, z, 17, 4, cap, 4);
+        if (lvl >= 7) b.cone(7.5, 15, MAT.tile, [x, gateH + 11, z], 8);
+      } else {
+        b.cone(7, 15, thatchDark, [x, gateH + 11, z], 8);
+        b.cylinder(0.5, 0.8, 7, MAT.ironDark, [x, gateH + 16, z], 5);
+      }
     }
     b.box(gateWidth * 2, 3, 8, cap, [gx, gateH - 5, gz], [0, -gate - Math.PI / 2, 0]);
-    b.box(gateWidth * 2 - 8, 7, 2, MAT.ironDark, [gx, 5, gz], [0, -gate - Math.PI / 2, 0]);
+    // Portcullis raised into the gatehouse so the invasion road is visibly open.
+    b.box(gateWidth * 2 - 8, 7, 2, MAT.ironDark, [gx, gateH - 11, gz], [0, -gate - Math.PI / 2, 0]);
     if (lvl >= 3) addFlag(b, gx + tx * gateWidth * 0.7, gz + tz * gateWidth * 0.7, gateH + 14, gate === Math.PI * 0.5 ? MAT.clothRed : MAT.clothBlue);
   }
 

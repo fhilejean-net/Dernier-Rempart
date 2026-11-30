@@ -75,6 +75,14 @@ export const MAT = {
     roughness: 0.95,
     metalness: 0,
   }),
+  thatchDark: new THREE.MeshStandardMaterial({
+    map: thatchMap,
+    normalMap: thatchNormal,
+    roughnessMap: thatchRough,
+    color: 0x8a7448,
+    roughness: 0.96,
+    metalness: 0,
+  }),
   tile: new THREE.MeshStandardMaterial({
     map: tileMap,
     normalMap: tileNormal,
@@ -107,8 +115,8 @@ export const MAT = {
   clothCream: new THREE.MeshStandardMaterial({ color: 0xd7c59a, roughness: 0.95 }),
   clothPurple: new THREE.MeshStandardMaterial({ color: 0x4d3767, roughness: 0.9 }),
   water: new THREE.MeshStandardMaterial({
-    color: 0x3b8d9e,
-    roughness: 0.18,
+    color: 0x2f6d78,
+    roughness: 0.14,
     metalness: 0.15,
     transparent: true,
     opacity: 0.86,

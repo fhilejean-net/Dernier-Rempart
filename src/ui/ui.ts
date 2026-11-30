@@ -1,7 +1,7 @@
 import type { BuildingType, SaveData, SlotRuntime } from '../types';
 import type { Game, GameHost, WaveResult } from '../game/game';
 import type { Renderer } from '../render/renderer';
-import { BALANCE, dungeonCost, dungeonHp, fmt } from '../data/balance';
+import { BALANCE, dungeonCost, dungeonForTier, dungeonHp, fmt, tierCap } from '../data/balance';
 import { BUILDINGS, unlockedBuildings } from '../data/buildings';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { ENEMIES } from '../data/enemies';
@@ -16,6 +16,7 @@ import {
   buySkin,
   buyStat,
   claimDaily,
+  costForUpgrade,
   claimQuest,
   doPrestige,
   equipRelic,
@@ -152,6 +153,15 @@ export class UI implements GameHost {
     this.buildTip.addEventListener('click', () => {
       if (!this.game) return;
       audio.init();
+      const slot = this.game.activeSlot;
+      if (slot?.building) {
+        const def = BUILDINGS[slot.building.type];
+        const cap = tierCap(this.save.dungeon, def.maxTier);
+        if (slot.building.tier < def.maxTier && slot.building.tier >= cap) {
+          this.openKingdom('base');
+          return;
+        }
+      }
       this.game.activateActiveSlot();
       this.syncHud(true);
     });
@@ -332,11 +342,19 @@ export class UI implements GameHost {
       const def = BUILDINGS[b.type];
       title = pick({ fr: def.names.fr[b.tier - 1], en: def.names.en[b.tier - 1] });
       desc = pick(def.desc);
+      const cap = tierCap(this.save.dungeon, def.maxTier);
       if (b.tier >= def.maxTier) {
         action = t('common.max');
         disabled = true;
+      } else if (b.tier >= cap) {
+        // The previous card kept advertising an upgrade that the game then
+        // refused at the tier cap. Show the real requirement, and let the tap
+        // open the Donjon panel instead of doing nothing.
+        const required = dungeonForTier(b.tier + 1);
+        action = required <= 10 ? t('build.needDungeon', { n: required }) : t('common.max');
+        disabled = false;
       } else {
-        const cost = Math.round(def.baseCost * Math.pow(1.5, b.tier) * Math.pow(1.7, this.save.dungeon - 1));
+        const cost = costForUpgrade(this.save, b.type, b.tier);
         action = `${t('build.actionUpgrade')} · ◉ ${fmt(cost)}`;
       }
     } else if (slot.building) {

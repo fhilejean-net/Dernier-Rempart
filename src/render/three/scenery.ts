@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
+import { approachLanes, distanceToLanes } from '../../data/lanes';
 
 type ModelName = 'tree_default' | 'tree_detailed' | 'tree_cone' | 'tree_oak' | 'rock_largeA' | 'rock_largeC' | 'rock_smallA' | 'plant_bushDetailed' | 'grass' | 'stump_round';
 type LoadedModel = { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] };
@@ -131,11 +132,50 @@ export class Scenery {
     this.buildProps(worldSize, dungeon, chapter);
   }
 
+  /** Flat ribbon following a polyline; used for every invasion road. */
+  private roadGeometry(points: { x: number; y: number }[], width: number, y: number): THREE.BufferGeometry {
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    let distance = 0;
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i];
+      const prev = points[Math.max(0, i - 1)];
+      const next = points[Math.min(points.length - 1, i + 1)];
+      let dx = next.x - prev.x;
+      let dz = next.y - prev.y;
+      const length = Math.hypot(dx, dz) || 1;
+      dx /= length;
+      dz /= length;
+      const nx = -dz;
+      const nz = dx;
+      // A little width variation stops the shoulders looking extruded.
+      const half = (width * (0.94 + ((i * 37) % 7) / 100)) / 2;
+      if (i > 0) distance += Math.hypot(point.x - prev.x, point.y - prev.y);
+      positions.push(point.x + nx * half, y, point.y + nz * half);
+      positions.push(point.x - nx * half, y, point.y - nz * half);
+      const v = distance / 44;
+      uvs.push(0, v, 1, v);
+      if (i < points.length - 1) {
+        const a = i * 2;
+        indices.push(a, a + 2, a + 1, a + 2, a + 3, a + 1);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+
   private buildGround(g: THREE.Group, size: number, dungeon: number, chapter: number): void {
     const grassMat = MAT.grass.clone();
-    grassMat.color.setHex(chapter === 2 ? 0xa8c47d : 0xb0c681);
-    if (chapter === 3) grassMat.color.setHex(0x879a68);
-    if (chapter === 4) grassMat.color.setHex(0xb4aa94);
+    // Desaturated, colder grass makes the warm torchlight and stone read as a
+    // place worth defending instead of a bright toy board.
+    grassMat.color.setHex(chapter === 2 ? 0x849b67 : 0x8a9f6d);
+    if (chapter === 3) grassMat.color.setHex(0x708263);
+    if (chapter === 4) grassMat.color.setHex(0x9b907b);
     if (chapter === 5) {
       grassMat.map = null;
       grassMat.color.setHex(0xdce5e7);
@@ -149,32 +189,59 @@ export class Scenery {
     terrain.receiveShadow = true;
     g.add(terrain);
 
+    // Mottled ground under the grass texture: darker patches under the woods,
+    // dry soil near the roads. It costs a handful of flat meshes and removes
+    // the plastic, uniformly green look of the old field.
+    const patchSpecs: [number, number, number, number, number][] = [
+      [0.12, 0.8, 150, 0x4e613e, 0.36],
+      [0.28, 0.58, 110, 0x5b6d46, 0.28],
+      [0.78, 0.16, 140, 0x6d6847, 0.24],
+      [0.86, 0.72, 170, 0x455839, 0.32],
+      [0.16, 0.18, 120, 0x6a5c43, 0.22],
+      [0.58, 0.88, 100, 0x5b6644, 0.26],
+      [0.74, 0.46, 90, 0x7a6e4f, 0.16],
+    ];
+    for (const [px, pz, radius, color, opacity] of patchSpecs) {
+      if (Math.hypot(size * px - this.keepX, size * pz - this.keepY) < size * 0.36 + 70) continue;
+      const patch = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 18),
+        new THREE.MeshStandardMaterial({ color, transparent: true, opacity: opacity * 0.7, roughness: 1, depthWrite: false }),
+      );
+      patch.rotation.x = -Math.PI / 2;
+      patch.scale.set(1.2 + (px % 0.3), 0.82, 1);
+      patch.position.set(size * px, 0.012, size * pz);
+      patch.receiveShadow = true;
+      g.add(patch);
+    }
+
+    const lanes = approachLanes(size, this.keepX, this.keepY);
     const pathMat = MAT.path.clone();
-    pathMat.map?.repeat.set(2, 8);
-    const addPath = (width: number, length: number, x: number, z: number, turn = 0) => {
-      const path = new THREE.Mesh(new THREE.PlaneGeometry(width, length), pathMat);
-      path.rotation.x = -Math.PI / 2;
-      path.rotation.z = turn;
-      path.position.set(x, 0.02 + (turn === 0 ? 0 : 0.006), z);
-      path.receiveShadow = true;
-      g.add(path);
-    };
-    // One dominant south avenue, one east trade road and a crooked farm track.
-    // No baked-in cross: the settlement is not a diagram anymore.
-    const southLen = size - this.keepY + 150;
-    addPath(76, southLen, this.keepX + 6, this.keepY + southLen / 2 - 74);
-    const eastLen = size - this.keepX + 90;
-    addPath(48, eastLen, this.keepX + eastLen / 2 - 50, this.keepY + 10);
-    addPath(36, 310, this.keepX - 135, this.keepY + 145, 0.54);
-    addPath(34, 240, this.keepX + 70, this.keepY - 135, -0.38);
+    const earthMat = MAT.dirt.clone();
+    earthMat.color.setHex(0x6b5238);
+    for (const lane of lanes) {
+      // Broad earth shoulder, then a narrower worn cobble track. Both follow
+      // exactly the same polyline as the enemies.
+      const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 28, 0.018), earthMat);
+      shoulder.receiveShadow = true;
+      g.add(shoulder);
+      const road = new THREE.Mesh(this.roadGeometry(lane.points, lane.width, 0.035), pathMat);
+      road.receiveShadow = true;
+      g.add(road);
+      const gate = lane.points[3];
+      const apron = new THREE.Mesh(new THREE.CircleGeometry(lane.width * 0.55, 16), pathMat);
+      apron.rotation.x = -Math.PI / 2;
+      apron.scale.set(1.12, 1, 1);
+      apron.position.set(gate.x, 0.028, gate.y);
+      apron.receiveShadow = true;
+      g.add(apron);
+    }
 
     // Plaza grows with the keep and gives the base a believable paved heart.
-    const plazaR = 126 + dungeon * 8;
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(plazaR, 48), MAT.ringSoft.clone());
-    plaza.material.color.setHex(0xd6c29d);
-    (plaza.material as THREE.MeshBasicMaterial).opacity = 0.22;
+    const plazaR = 104 + dungeon * 6;
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(plazaR, 48), pathMat);
     plaza.rotation.x = -Math.PI / 2;
-    plaza.position.set(this.keepX, 0.05, this.keepY);
+    plaza.scale.set(1.1, 0.78, 1);
+    plaza.position.set(this.keepX, 0.045, this.keepY);
     plaza.receiveShadow = true;
     g.add(plaza);
 
@@ -212,7 +279,7 @@ export class Scenery {
       const a = (i / 18) * Math.PI * 2;
       const r = size * 0.7 + (i % 3) * 40;
       const h = 100 + (i % 5) * 45;
-      b.cone(70 + (i % 4) * 25, h, chapter === 5 ? MAT.snow : MAT.leavesDark, [size / 2 + Math.cos(a) * r, h / 2 - 10, size / 2 + Math.sin(a) * r], 5);
+      b.cone(70 + (i % 4) * 25, h, chapter === 5 ? MAT.snow : MAT.stoneDark, [size / 2 + Math.cos(a) * r, h / 2 - 10, size / 2 + Math.sin(a) * r], 5);
     }
     const hills = b.build(false, true);
     g.add(hills);
@@ -222,21 +289,15 @@ export class Scenery {
     const rand = hash(size * 17 + dungeon * 31 + chapter * 101);
     const center = this.keepX;
     const centerZ = this.keepY;
-    const segmentDistance = (x: number, z: number, ax: number, az: number, bx: number, bz: number): number => {
-      const vx = bx - ax;
-      const vz = bz - az;
-      const len = vx * vx + vz * vz;
-      const t = len > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / len)) : 0;
-      return Math.hypot(x - (ax + vx * t), z - (az + vz * t));
-    };
+    const lanes = approachLanes(size, center, centerZ);
     const isNearPath = (x: number, z: number): boolean => {
-      if (segmentDistance(x, z, center + 6, centerZ - 80, center + 6, size + 40) < 62) return true;
-      if (segmentDistance(x, z, center - 30, centerZ + 10, size + 40, centerZ + 10) < 46) return true;
-      if (segmentDistance(x, z, center - 30, centerZ - 25, center - 280, centerZ + 230) < 38) return true;
-      if (segmentDistance(x, z, center + 20, centerZ - 40, center + 210, centerZ - 260) < 34) return true;
-      return false;
+      // Keep trees, rocks and bushes off every visible road, using the same
+      // lane export as the path meshes and enemy waypoints.
+      return distanceToLanes(x, z, lanes) < 62;
     };
-    const isNearBase = (x: number, z: number): boolean => Math.hypot(x - center, z - centerZ) < 170 + dungeon * 4;
+    // Nothing grows inside the bailey: the courtyard belongs to the garrison,
+    // its buildings and its drills.
+    const isNearBase = (x: number, z: number): boolean => Math.hypot(x - center, z - centerZ) < size * 0.36 + 38;
     const points = (count: number, margin: number, minBase: number): { x: number; z: number; rot: number; scale: number }[] => {
       const out: { x: number; z: number; rot: number; scale: number }[] = [];
       let guard = 0;
@@ -276,6 +337,11 @@ export class Scenery {
         const matrix = new THREE.Matrix4();
         const material = model.materials[i].clone() as THREE.MeshStandardMaterial;
         if (material.color) {
+          // The GLB foliage is a very saturated teal. Pull it toward olive and
+          // darken it so the forest frames the fortress instead of shouting.
+          const foliage = name.startsWith('tree') || name === 'plant_bushDetailed' || name === 'grass';
+          if (foliage) material.color.setHex(0x8ca56a);
+          else material.color.lerp(new THREE.Color(0x6d6658), 0.55).multiplyScalar(0.75);
           if (chapter === 5) material.color.lerp(new THREE.Color(0xdfe9ea), 0.3);
           if (chapter === 3) material.color.lerp(new THREE.Color(0x6c8050), 0.2);
           if (chapter === 4) material.color.lerp(new THREE.Color(0x968a74), 0.2);
@@ -294,20 +360,16 @@ export class Scenery {
       }
     };
 
-    const treeCount = chapter === 2 ? 54 : chapter === 4 ? 30 : chapter === 1 ? 26 : 40;
+    const treeCount = chapter === 2 ? 44 : chapter === 4 ? 26 : chapter === 1 ? 22 : 34;
     const trees = points(treeCount, 100, 155);
-    addInstances('tree_default', trees.slice(0, Math.ceil(trees.length * 0.45)), 72);
-    addInstances('tree_detailed', trees.slice(Math.ceil(trees.length * 0.45)), 88);
+    addInstances('tree_default', trees.slice(0, Math.ceil(trees.length * 0.45)), 48);
+    addInstances('tree_detailed', trees.slice(Math.ceil(trees.length * 0.45)), 54);
     const pines = points(Math.floor(treeCount * 0.3), 120, 155);
-    addInstances('tree_cone', pines, 92);
+    addInstances('tree_cone', pines, 60);
     const oaks = points(Math.floor(treeCount * 0.22), 100, 150);
-    addInstances('tree_oak', oaks, 76);
-    addInstances('rock_largeA', points(15, 90, 135), 20);
-    addInstances('rock_largeC', points(13, 90, 135), 17);
-    addInstances('rock_smallA', points(24, 80, 125), 8);
-    addInstances('plant_bushDetailed', points(Math.floor(treeCount * 0.8), 85, 125), 13);
-    addInstances('grass', points(Math.floor(treeCount * 3.4), 75, 120), 11);
-    addInstances('stump_round', points(8, 100, 135), 7);
+    addInstances('tree_oak', oaks, 50);
+
+
 
     // A small mill and bridge give the camp a lived-in silhouette.
     const b = new GeoBuilder();
@@ -321,6 +383,62 @@ export class Scenery {
     }
     b.box(78, 4, 26, MAT.woodDark, [center + 220, 2, centerZ - 130]);
     for (let i = -3; i <= 3; i++) b.cylinder(2, 2, 12, MAT.wood, [center + 220 + i * 12, 4, centerZ - 130], 6);
+
+    // Before the outer bailey fills with permanent buildings, the free ring
+    // between the fort and the palisade is a living war camp: tents, fires,
+    // crates and a wagon. It keeps the level-1 courtyard from reading as an
+    // empty circus ring and disappears once the stone fortress arrives.
+    if (dungeon <= 3) {
+      const camp = new GeoBuilder();
+      const tents = [0.5, 2.15, 3.9, 5.45];
+      for (let i = 0; i < tents.length; i++) {
+        const a = tents[i];
+        const r = 218;
+        const x = center + Math.cos(a) * r;
+        const z = centerZ + Math.sin(a) * r;
+        const canvas = i % 2 === 0 ? MAT.clothCream : MAT.clothRed;
+        const trim = i % 2 === 0 ? MAT.clothRed : MAT.clothCream;
+        // A tall conical pavilion with a pennant: the silhouette reads as a
+        // military camp even when the whole wall is on screen at once.
+        camp.cylinder(19, 21, 5, trim, [x, 2.5, z], 10);
+        camp.cone(19, 34, canvas, [x, 19, z], 12);
+        camp.cylinder(0.8, 1, 13, MAT.woodDark, [x, 38.5, z], 5);
+        camp.box(7, 9, 1.2, MAT.woodDark, [x - Math.cos(a) * 15.5, 5, z - Math.sin(a) * 15.5], [0, -a + Math.PI / 2, 0]);
+        camp.box(1, 8, 6, i % 2 ? MAT.clothBlue : MAT.clothRed, [x + Math.cos(a + Math.PI / 2) * 2.8, 35, z + Math.sin(a + Math.PI / 2) * 2.8], [0, -a, 0]);
+        for (let c = 0; c < 3; c++) {
+          const ca = a + 0.2 + c * 0.28;
+          camp.box(6, 6, 6, MAT.wood, [x + Math.cos(ca) * 23, 3, z + Math.sin(ca) * 23], [0, ca, 0]);
+        }
+      }
+      // Cook fires between the tents.
+      for (const a of [1.25, 2.9, 4.65, 5.95]) {
+        const x = center + Math.cos(a) * 205;
+        const z = centerZ + Math.sin(a) * 205;
+        for (let i = 0; i < 6; i++) {
+          const sa = (i / 6) * Math.PI * 2;
+          camp.box(5, 3, 3, MAT.stoneDark, [x + Math.cos(sa) * 9, 1.5, z + Math.sin(sa) * 9], [0, -sa, 0]);
+        }
+        camp.cone(4.5, 10, MAT.fire, [x, 5, z], 6);
+        camp.cylinder(1.2, 1.2, 16, MAT.woodDark, [x + 11, 1.3, z + 4], 5);
+      }
+      // Training dummies and a parked wagon near the main gate.
+      for (const [x, z] of [[center - 70, centerZ + 242], [center + 76, centerZ + 250]]) {
+        camp.cylinder(1.3, 1.8, 24, MAT.woodDark, [x, 12, z], 6);
+        camp.box(22, 2.4, 2.4, MAT.woodDark, [x, 20, z]);
+        camp.sphere(5, MAT.clothCream, [x, 26, z], [1, 1.2, 1]);
+      }
+      const wx = center + 166;
+      const wz = centerZ + 204;
+      camp.box(38, 5, 18, MAT.wood, [wx, 8, wz], [0, 0.3, 0]);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          camp.add(new THREE.CylinderGeometry(6, 6, 2.4, 12), MAT.woodDark, [wx + sx * 13, 6, wz + sz * 9], [Math.PI / 2, 0, 0.3]);
+        }
+      }
+      camp.cylinder(1, 1, 30, MAT.wood, [wx - 18, 12, wz], 5);
+      this.props.add(camp.build());
+    }
+
     const details = b.build();
     this.props.add(details);
   }

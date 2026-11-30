@@ -76,18 +76,18 @@ export class Renderer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias, alpha: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.camera = new THREE.PerspectiveCamera(38, 1, 1, 6000);
     this.camera.position.set(450, 700, 1000);
 
-    this.scene.background = new THREE.Color(0x8fb8cb);
-    this.scene.fog = new THREE.Fog(0x8fb8cb, 700, 2100);
+    this.scene.background = new THREE.Color(0x7897a8);
+    this.scene.fog = new THREE.Fog(0x7897a8, 700, 2100);
 
-    this.hemi = new THREE.HemisphereLight(0xcfe5ff, 0x5a4934, 1.1);
+    this.hemi = new THREE.HemisphereLight(0xc6d8e6, 0x51432f, 0.82);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0xffffff, 0.25);
+    this.ambient = new THREE.AmbientLight(0xe8e2d6, 0.18);
     this.scene.add(this.ambient);
     this.sun = new THREE.DirectionalLight(0xffe5b0, 2.2);
     this.sun.castShadow = true;
@@ -296,8 +296,8 @@ export class Renderer {
       g.hero.y = 524;
     }
     const aspect = this.cssW / this.cssH;
-    const targetWidth = this.cssW < 600 ? 340 : 560;
-    const targetHeight = 430 + g.save.dungeon * 18;
+    const targetWidth = this.cssW < 600 ? 340 : 520;
+    const targetHeight = 445 + g.save.dungeon * 18;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const distH = targetWidth / (2 * tan * aspect);
     const distV = targetHeight / (2 * tan);
@@ -308,7 +308,7 @@ export class Renderer {
     this.camY += (g.hero.y - this.camY) * follow;
     if (!Number.isFinite(this.camX)) this.camX = g.hero.x;
     if (!Number.isFinite(this.camY)) this.camY = g.hero.y;
-    const elevation = THREE.MathUtils.degToRad(56);
+    const elevation = THREE.MathUtils.degToRad(49);
     const offsetZ = Math.cos(elevation) * distance;
     const offsetY = Math.sin(elevation) * distance;
     const shakeX = g.shakeX * 0.6;
@@ -329,14 +329,14 @@ export class Renderer {
     const cycle = ((g.time / 190 + 0.28) % 1 + 1) % 1;
     const sunAmount = Math.max(0, Math.sin(cycle * Math.PI * 2));
     const dusk = Math.max(0, Math.cos(cycle * Math.PI * 2));
-    const day = new THREE.Color(0x92bdd4).lerp(new THREE.Color(0xd5b48a), dusk * 0.28);
+    const day = new THREE.Color(0x7897a8).lerp(new THREE.Color(0xbc9c78), dusk * 0.32);
     const night = new THREE.Color(0x0b1424);
     const sky = night.clone().lerp(day, 0.25 + sunAmount * 0.75);
     (this.scene.background as THREE.Color).copy(sky);
     (this.scene.fog as THREE.Fog).color.copy(sky);
-    this.sun.intensity = 0.35 + sunAmount * 2.15;
-    this.sun.color.setHSL(0.09 + sunAmount * 0.02, 0.48, 0.63 + sunAmount * 0.12);
-    this.hemi.intensity = 0.25 + sunAmount * 0.9;
+    this.sun.intensity = 0.35 + sunAmount * 2.35;
+    this.sun.color.setHSL(0.09 + sunAmount * 0.02, 0.46, 0.61 + sunAmount * 0.12);
+    this.hemi.intensity = 0.25 + sunAmount * 0.68;
     this.hemi.color.setHex(sunAmount > 0.2 ? 0xcfe5ff : 0x405d88);
     this.ambient.intensity = 0.12 + sunAmount * 0.18;
     this.fill.intensity = 0.28 + sunAmount * 0.3;
@@ -348,7 +348,7 @@ export class Renderer {
     this.torchLights.forEach((light) => {
       light.intensity = nightAmount * 65;
     });
-    if (this.vignette) this.vignette.style.opacity = `${0.42 + nightAmount * 0.18}`;
+    if (this.vignette) this.vignette.style.opacity = `${0.3 + nightAmount * 0.22}`;
   }
 
   private syncDonjon(g: Game): void {
@@ -373,7 +373,6 @@ export class Renderer {
       this.ramparts = null;
     }
     this.rampartKey = key;
-    if (g.save.dungeon < 2) return;
     const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY);
     this.scene.add(group);
     this.ramparts = group;

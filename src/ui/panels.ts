@@ -1,7 +1,7 @@
 import type { Game } from '../game/game';
 import type { BuildingType, SaveData, StatKey } from '../types';
 import { BUILDINGS, BUILDING_ORDER, buildingStats, canUpgrade } from '../data/buildings';
-import { BALANCE, dungeonCost, dungeonName, dungeonWaveReq, fmt, heroXpForLevel, relicSlotsForDungeon, tierCap } from '../data/balance';
+import { BALANCE, dungeonCost, dungeonForTier, dungeonName, dungeonWaveReq, fmt, heroXpForLevel, relicSlotsForDungeon, tierCap } from '../data/balance';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { EQUIP_DEFS, HEROES, SKILLS, STAT_DEFS, TALENTS, TALENT_BRANCHES, heroStatUpgradeCost } from '../data/heroes';
 import { EQUIP_SLOTS, buildCostForDisplay, canUpgradeDungeon } from './helpers';
@@ -141,7 +141,7 @@ function buildingDetail(g: Game, type: BuildingType): string {
           ${st.heal > 0 ? `<span>✚ ${(st.heal * 100).toFixed(1)} %/s</span>` : ''}
           ${st.soldiers > 0 ? `<span>⚔ ${st.soldiers}</span>` : ''}
         </div>
-        ${tier > cap ? `<span class="lock-hint">${t('base.lockedSlot')}</span>` : ''}
+        ${tier > cap ? `<span class="lock-hint">${esc(t('build.needDungeon', { n: dungeonForTier(tier) }))}</span>` : ''}
       </div>`;
     })
     .join('');

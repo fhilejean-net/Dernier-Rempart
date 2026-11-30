@@ -404,8 +404,8 @@ interface EnemyArchetype {
   id: string;
   meshes: THREE.InstancedMesh[];
   capacity: number;
-  last: Map<number, { x: number; z: number; scale: number; dir: number }>;
-  dying: { x: number; z: number; scale: number; t: number; dir: number }[];
+  last: Map<number, { x: number; z: number; scale: number; facing: number }>;
+  dying: { x: number; z: number; scale: number; t: number; facing: number }[];
 }
 
 const dummy = new THREE.Object3D();
@@ -413,39 +413,132 @@ const dummy = new THREE.Object3D();
 function enemyBuilder(art: string, color: number, accent: number, boss: boolean): GeoBuilder {
   const b = new GeoBuilder();
   const skin = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
-  const cloth = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.65), roughness: 0.95 });
+  const cloth = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(color).lerp(new THREE.Color(0x403029), 0.42).multiplyScalar(0.52),
+    roughness: 0.95,
+  });
   const metal = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.45, metalness: 0.55 });
   const bone = new THREE.MeshStandardMaterial({ color: 0xd8d2bc, roughness: 0.8 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a2724, roughness: 0.9 });
   const eyes = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 2.2 });
-  const humanoid = (h = 34, bulky = false): void => {
-    const s = bulky ? 1.25 : 1;
-    // Capsules instead of boxes: the old limb blocks read as oversized pixels
-    // at the game camera distance. Rounded silhouettes stay readable when many
-    // enemies are crowded together.
-    b.add(new THREE.CapsuleGeometry(7 * s, 15 * s, 5, 10), cloth, [0, 20 * s, 0]);
-    b.add(new THREE.SphereGeometry(6.2 * s, 16, 12), skin, [0, 31 * s, 0], undefined, [1, 1.12, 1]);
-    // Eyes sit on the surface of the head. The old boxes were slightly inside
-    // the sphere, which made every humanoid look like a faceless pill.
-    b.add(new THREE.SphereGeometry(1.35, 10, 7), eyes, [-2.3 * s, 32.2 * s, 5.85 * s]);
-    b.add(new THREE.SphereGeometry(1.35, 10, 7), eyes, [2.3 * s, 32.2 * s, 5.85 * s]);
-    b.box(7.4, 1.1, 1.2, dark, [0, 35.5 * s, 5.1 * s]);
-    for (const x of [-3.2, 3.2]) b.add(new THREE.ConeGeometry(1.2, 4.2, 6), bone, [x * s, 28.7 * s, 5.3 * s]);
-    for (const x of [-4.6, 4.6]) {
-      b.add(new THREE.CapsuleGeometry(2.2, 10, 4, 8), dark, [x * s, 7 * s, 0]);
-      b.add(new THREE.CapsuleGeometry(2.5, 8, 4, 8), cloth, [x * s, 21 * s, 0], [0, 0, x > 0 ? -0.22 : 0.22]);
-      b.add(new THREE.SphereGeometry(3.1 * s, 12, 8), skin, [x * s, 15 * s, 0]);
+  const skinShade = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.55), roughness: 0.92 });
+  const leather = new THREE.MeshStandardMaterial({ color: 0x2d2721, roughness: 0.96 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x4a3726, roughness: 0.9 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x33383d, roughness: 0.48, metalness: 0.62 });
+  /**
+   * A hunched, armoured raider. The old body was a smooth capsule with two dot
+   * eyes, which read as a toy at the game camera. This silhouette has a heavy
+   * jaw, narrow eyes, shoulder spikes, a shield and a real axe so a crowd of
+   * bandits still looks like a threat.
+   */
+  const humanoid = (h = 42, bulky = false, armored = true, hood = false): void => {
+    const s = (bulky ? 1.3 : 1) * (h > 44 ? 1.06 : 1);
+    const headY = 40 * s;
+    const shoulderX = 9.6 * s;
+    for (const side of [-1, 1]) {
+      // Feet planted wide, bent legs: a fighter, not a standing pill.
+      b.box(6.4 * s, 2.8 * s, 9 * s, dark, [side * 5.2 * s, 1.8 * s, 2.2 * s]);
+      b.add(new THREE.ConeGeometry(1.5 * s, 4 * s, 5), bone, [side * 5.2 * s, 1.5 * s, 7.6 * s], [Math.PI / 2, 0, 0]);
+      b.add(new THREE.CapsuleGeometry(2.3 * s, 7 * s, 4, 8), skinShade, [side * 5.2 * s, 13 * s, 0.8], [-0.22, 0, side * 0.08]);
+      b.box(5.6 * s, 7 * s, 5.8 * s, leather, [side * 5.2 * s, 7.5 * s, 0.8], [0.08, 0, 0]);
+      b.box(2.8 * s, 3.4 * s, 1.6 * s, iron, [side * 5.2 * s, 9.5 * s, 3.9 * s]);
+      b.box(5.9 * s, 1.4 * s, 6.1 * s, cloth, [side * 5.2 * s, 5.8 * s, 0.8], [0.08, 0, 0]);
     }
-    b.add(new THREE.CylinderGeometry(1.1, 1.3, 20, 8), metal, [8 * s, 18 * s, 2]);
-    b.add(new THREE.BoxGeometry(8, 2, 2), metal, [8 * s, 28 * s, 2]);
-    if (h > 34) b.add(new THREE.CylinderGeometry(1.1, 1.4, h - 20, 7), metal, [-8 * s, 18 * s, 0]);
+    // Ragged skirt and a broad belt.
+    b.cylinder(7 * s, 11 * s, 8 * s, cloth, [0, 17 * s, 0], 8);
+    for (const x of [-6, -2, 2, 6]) {
+      b.box(3.4 * s, (7 + Math.abs(x) * 0.3) * s, 1.8 * s, leather, [x * s, 13 * s, 7.2 * s], [0.12, 0, x > 0 ? 0.14 : -0.14]);
+    }
+    b.box(16 * s, 2.8 * s, 2.4 * s, leather, [0, 21 * s, 5.8 * s]);
+    b.box(4 * s, 3.4 * s, 3 * s, metal, [0, 21 * s, 7.2 * s]);
+
+    // Hunched torso with a visible leather chest harness.
+    b.add(new THREE.CapsuleGeometry(8.6 * s, 13 * s, 5, 10), armored ? cloth : skin, [0, 28 * s, 1], [-0.1, 0, 0], [1.15, 1, 0.82]);
+    if (armored) {
+      b.box(13 * s, 11 * s, 2.2 * s, metal, [0, 29 * s, 6.1 * s], [-0.08, 0, 0]);
+      b.box(3.2 * s, 12 * s, 1.6 * s, leather, [-4.8 * s, 29 * s, 7.6 * s], [0, 0, 0.38]);
+      b.box(8 * s, 2.2 * s, 1.5 * s, iron, [4 * s, 32 * s, 7.5 * s], [0, 0, -0.32]);
+      // Rear plate and spine spikes: the horde is often seen from behind as it
+      // marches up the road, and a flat red back read as a pawn.
+      b.box(11 * s, 9 * s, 1.8 * s, iron, [0, 29 * s, -6.4 * s], [0.06, 0, 0]);
+      for (let i = 0; i < 3; i++) {
+        b.add(new THREE.ConeGeometry(1.4 * s, 4.8 * s, 5), bone, [0, (25 + i * 4) * s, -8.2 * s], [-Math.PI / 2, 0, 0]);
+      }
+    } else {
+      b.sphere(7.4 * s, skin, [0, 24 * s, 4.6 * s], [1.08, 0.82, 0.72]);
+      b.box(12 * s, 2.2 * s, 1.8 * s, leather, [0, 31 * s, 6.8 * s], [0, 0, -0.15]);
+    }
+
+    // Broad shoulders with spikes, then long arms and clawed hands.
+    for (const side of [-1, 1]) {
+      b.add(new THREE.SphereGeometry(5.6 * s, 10, 8), armored ? iron : skinShade, [side * shoulderX, 34.5 * s, 1], undefined, [1.25, 0.82, 1]);
+      b.add(new THREE.ConeGeometry(2.1 * s, 7 * s, 5), iron, [side * (shoulderX + 2.2 * s), 39 * s, 1.5], [0, 0, -side * 0.55]);
+      b.add(new THREE.ConeGeometry(1.5 * s, 5 * s, 5), bone, [side * (shoulderX + 4.2 * s), 37 * s, 3], [0, 0, -side * 0.72]);
+      b.add(new THREE.CapsuleGeometry(2.7 * s, 10 * s, 4, 8), armored ? cloth : skinShade, [side * 11 * s, 29 * s, 2], [0.1, 0, side * 0.28]);
+      b.add(new THREE.CapsuleGeometry(2.2 * s, 8 * s, 4, 8), skin, [side * 12.2 * s, 22 * s, 5.2 * s], [-0.62, 0, side * 0.2]);
+      b.sphere(3.2 * s, skinShade, [side * 12.2 * s, 17.5 * s, 7.2 * s], [1.1, 0.85, 1]);
+      for (const claw of [-1, 0, 1]) {
+        b.add(new THREE.ConeGeometry(0.7 * s, 3.6 * s, 4), bone, [side * (12.2 + claw * 1.5) * s, 15 * s, 7.2 * s], [1.15, 0, 0]);
+      }
+    }
+
+    // Left arm carries a round shield; right hand a broad axe.
+    b.add(new THREE.CylinderGeometry(7.4 * s, 7.4 * s, 1.4 * s, 16), leather, [-13.4 * s, 25 * s, 7.2 * s], [Math.PI / 2, 0, 0.12]);
+    b.add(new THREE.TorusGeometry(7.2 * s, 0.7 * s, 4, 18), iron, [-13.4 * s, 25 * s, 8.1 * s], [0, 0, 0.12]);
+    b.sphere(2.8 * s, metal, [-13.4 * s, 25 * s, 8.6 * s]);
+    b.add(new THREE.CylinderGeometry(1.2 * s, 1.5 * s, 27 * s, 6), wood, [13.6 * s, 30 * s, 5], [0.1, 0, -0.18]);
+    b.box(2.3 * s, 13 * s, 1.6 * s, iron, [17 * s, 41 * s, 5], [0, 0, -0.48]);
+    b.box(9 * s, 2.8 * s, 1.8 * s, metal, [15.8 * s, 44 * s, 5], [0, 0, -0.18]);
+    b.add(new THREE.ConeGeometry(1.7 * s, 6 * s, 5), iron, [14.2 * s, 48 * s, 5], [0, 0, Math.PI]);
+
+    // Heavy jaw, narrow glowing eyes, tusks and a brow ridge.
+    b.add(new THREE.DodecahedronGeometry(6.2 * s, 0), skin, [0, headY, 2.2 * s], [0, 0, 0], [1.04, 0.95, 0.9]);
+    b.box(7.6 * s, 2.1 * s, 1.5 * s, skinShade, [0, headY + 2.2 * s, 7.2 * s], [0.16, 0, 0]);
+    b.box(5.8 * s, 2.5 * s, 1.4 * s, dark, [0, headY - 3.2 * s, 7.8 * s]);
+    for (const side of [-1, 1]) {
+      b.box(2.2 * s, 0.95 * s, 0.8 * s, eyes, [side * 2.4 * s, headY + 0.6 * s, 8.0 * s], [0, 0, side * 0.13]);
+      b.add(new THREE.ConeGeometry(1.1 * s, 4.4 * s, 5), bone, [side * 3.1 * s, headY - 1.2 * s, 8.4 * s], [-0.2, 0, side * 0.16]);
+      b.add(new THREE.ConeGeometry(1.6 * s, 5 * s, 5), skinShade, [side * 6.2 * s, headY + 1.5 * s, 3.2 * s], [0, 0, side * 1.1]);
+    }
+    if (hood) {
+      b.cone(9 * s, 13 * s, leather, [0, headY + 5.5 * s, 1.4 * s], 7);
+      b.box(11 * s, 2.2 * s, 5 * s, leather, [0, headY - 2.8 * s, 2.8 * s], [0.1, 0, 0]);
+      b.box(7 * s, 3 * s, 1 * s, dark, [0, headY - 3.1 * s, 7.4 * s], [0.12, 0, 0]);
+    } else {
+      b.add(new THREE.SphereGeometry(7 * s, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.64), iron, [0, headY + 2.2 * s, 1.6 * s], [0.06, 0, 0]);
+      b.box(10 * s, 1.3 * s, 5 * s, iron, [0, headY + 0.4 * s, 4.2 * s]);
+    }
     if (bulky) {
-      b.add(new THREE.SphereGeometry(9, 16, 10), skin, [0, 20 * s, 0], undefined, [1.1, 1, 0.8]);
-      b.add(new THREE.CapsuleGeometry(2.4, 6, 4, 8), bone, [-5, 37 * s, 2], [0, 0, 0.35]);
-      b.add(new THREE.CapsuleGeometry(2.4, 6, 4, 8), bone, [5, 37 * s, 2], [0, 0, -0.35]);
+      b.add(new THREE.CapsuleGeometry(2.2 * s, 7 * s, 4, 7), bone, [-4 * s, headY + 8 * s, 1.2 * s], [0, 0, 0.38]);
+      b.add(new THREE.CapsuleGeometry(2.2 * s, 7 * s, 4, 7), bone, [4 * s, headY + 8 * s, 1.2 * s], [0, 0, -0.38]);
+      b.box(26 * s, 20 * s, 1.2 * s, cloth, [0, 27 * s, -6.4 * s], [0.08, 0, 0]);
     }
   };
   switch (art) {
+    case 'bandit':
+      humanoid(40, false, true, true);
+      // A stolen soldier's belt and a loot sack break up the repeated horde.
+      b.box(3.2, 7, 4, cloth, [10.8, 18, -7], [0, 0, 0.2]);
+      b.add(new THREE.TorusGeometry(5.4, 0.5, 4, 12), metal, [0, 26, 8.3], [0, 0, 0.1]);
+      break;
+    case 'pillard':
+      humanoid(38, false, false, true);
+      b.box(4, 5, 3, leather, [-10, 18, 6], [0, 0, -0.2]);
+      b.box(3, 4, 2.5, leather, [9, 17, 6], [0, 0, 0.2]);
+      break;
+    case 'goblin':
+      humanoid(34, false, false, true);
+      for (const side of [-1, 1]) {
+        b.add(new THREE.ConeGeometry(2.6, 11, 5), skinShade, [side * 7.2, 40, 2], [0, 0, -side * 1.25]);
+      }
+      b.add(new THREE.TorusGeometry(8, 0.7, 4, 14, Math.PI), wood, [0, 32, -6], [0, Math.PI / 2, 0]);
+      b.add(new THREE.CylinderGeometry(0.18, 0.18, 15, 3), bone, [0, 32, -6.5]);
+      break;
+    case 'orc':
+      humanoid(44, true, true, false);
+      for (const x of [-2.8, 0, 2.8]) b.add(new THREE.ConeGeometry(0.8, 5, 4), iron, [x, 48, 1]);
+      b.box(4, 9, 3, leather, [0, 24, -8], [0.1, 0, 0]);
+      break;
     case 'wolf':
       b.add(new THREE.CapsuleGeometry(6.5, 14, 5, 10), cloth, [0, 12, 0], [Math.PI / 2, 0, 0]);
       b.add(new THREE.SphereGeometry(6.5, 16, 12), skin, [0, 14, 14], undefined, [1, 1, 1.2]);
@@ -515,49 +608,65 @@ function enemyBuilder(art: string, color: number, accent: number, boss: boolean)
       break;
     case 'chief':
     case 'warlord':
-      humanoid(44, true);
-      b.box(2.5, 7, 2.5, bone, [-5, 42, 2]);
-      b.box(2.5, 7, 2.5, bone, [5, 42, 2]);
+      humanoid(48, true, true, false);
+      b.box(3, 10, 3, bone, [-7, 50, 2], [0, 0, 0.42]);
+      b.box(3, 10, 3, bone, [7, 50, 2], [0, 0, -0.42]);
+      b.box(14, 2.5, 3, MAT.gold, [0, 48, 2]);
       b.box(22, 4, 2, metal, [0, 27, 8]);
       break;
     case 'ogre':
     case 'troll':
     case 'yeti':
-      humanoid(46, true);
-      b.box(3.5, 18, 3.5, new THREE.MeshStandardMaterial({ color: 0x6a5a43, roughness: 1 }), [12, 24, 2], [0, 0, 0.15]);
+      humanoid(46, true, false);
+      b.box(3.5, 18, 3.5, wood, [12, 24, 2], [0, 0, 0.15]);
       b.box(5, 5, 5, skin, [12, 34, 2]);
       if (art === 'yeti') b.sphere(13, new THREE.MeshStandardMaterial({ color: 0xd6d8cf, roughness: 1 }), [0, 22, 0], [1.1, 1.1, 0.85]);
       break;
     case 'lich':
     case 'necromancer':
-      humanoid(40, false);
-      b.cone(6, 13, cloth, [0, 42, -2], 8);
-      b.cylinder(1, 1.3, 40, dark, [-10, 20, 3], 5);
-      b.sphere(3.4, eyes, [-10, 42, 3]);
-      b.add(new THREE.TorusGeometry(7, 0.7, 4, 16), metal, [0, 34, 0], [Math.PI / 2, 0, 0]);
+      humanoid(40, false, false, true);
+      b.cone(6, 13, cloth, [0, 48, -1], 8);
+      b.cylinder(1, 1.3, 44, dark, [-10, 20, 3], 5);
+      b.sphere(3.4, eyes, [-10, 46, 3]);
+      b.add(new THREE.TorusGeometry(7, 0.7, 4, 16), metal, [0, 40, 0], [Math.PI / 2, 0, 0]);
       break;
-    case 'skeleton':
-      humanoid(33, false);
-      b.sphere(6, bone, [0, 31, 0]);
-      b.box(3, 8, 3, bone, [-4, 8, 0]);
-      b.box(3, 8, 3, bone, [4, 8, 0]);
-      b.box(9, 3, 3, bone, [0, 20, 0]);
-      b.sphere(3, bone, [8, 30, 2]);
-      b.box(1.5, 12, 1.5, bone, [10, 31, 2], [0, 0, -0.2]);
+    case 'skeleton': {
+      // No flesh under the bones: the old skeleton drew a complete humanoid
+      // first, which made its ribcage look like a torn costume.
+      for (const side of [-1, 1]) {
+        b.cylinder(1.5, 2.1, 12, bone, [side * 4.4, 7, 0], 5);
+        b.box(4.4, 2, 6.4, bone, [side * 4.4, 1.5, 1.2]);
+        b.cylinder(1.2, 1.4, 10, bone, [side * 5.4, 17, 1], 5);
+        b.add(new THREE.CapsuleGeometry(1.3, 9, 4, 6), bone, [side * 8.7, 25, 3], [-0.3, 0, side * 0.42]);
+        b.sphere(2.4, bone, [side * 10, 19, 6]);
+        b.box(1.1, 5, 1.1, bone, [side * 10.5, 16, 6.4], [0, 0, side * 0.2]);
+      }
+      b.box(4, 10, 4, bone, [0, 15, -1]);
+      b.box(12, 2.2, 4, bone, [0, 20, -1]);
+      for (let i = 0; i < 4; i++) b.box(11 - i * 1.6, 1.5, 7 + (i % 2) * 1.5, bone, [0, 26 - i * 3, 0]);
+      b.cylinder(3, 4.4, 5, bone, [0, 31, -0.5], 6);
+      b.sphere(6, bone, [0, 41, 1.5]);
+      b.box(8, 2.4, 3.2, bone, [0, 36.8, 4.8]);
+      b.box(6, 2.8, 3, dark, [0, 39, 6.6]);
+      for (const side of [-1, 1]) b.box(1.8, 1.1, 0.7, eyes, [side * 2.2, 41, 7.1]);
+      b.add(new THREE.CylinderGeometry(0.8, 1, 24, 5), wood, [10, 25, 5], [0.1, 0, -0.2]);
+      b.box(7, 1.4, 1.2, iron, [12, 36, 5], [0, 0, -0.2]);
       break;
+    }
     case 'blackknight':
-      humanoid(42, false);
-      b.sphere(7.3, metal, [0, 32, 0], [1, 1, 1]);
-      b.box(12, 2, 2, dark, [0, 32, 6]);
-      b.box(2, 2, 1.2, eyes, [-2, 33, 7]);
-      b.box(2, 2, 1.2, eyes, [2, 33, 7]);
-      b.box(15, 18, 9, metal, [0, 19, 0]);
+      humanoid(44, false, true, false);
+      b.sphere(7.4, iron, [0, 42, 1.6], [1, 1.04, 0.95]);
+      b.box(12, 2.2, 2, dark, [0, 43, 6.6]);
+      b.box(2.2, 1.2, 1, eyes, [-2.2, 43.3, 7.2]);
+      b.box(2.2, 1.2, 1, eyes, [2.2, 43.3, 7.2]);
+      b.box(15, 18, 9, iron, [0, 25, 0]);
+      b.box(20, 3, 3, metal, [0, 23, 6]);
       break;
     default:
-      humanoid(boss ? 46 : 34, !!boss);
+      humanoid(boss ? 48 : 42, !!boss);
       if (boss) {
-        b.box(3, 12, 3, bone, [-7, 43, 0], [0, 0, 0.4]);
-        b.box(3, 12, 3, bone, [7, 43, 0], [0, 0, -0.4]);
+        b.box(3, 12, 3, bone, [-7, 49, 1], [0, 0, 0.4]);
+        b.box(3, 12, 3, bone, [7, 49, 1], [0, 0, -0.4]);
         b.box(16, 3, 3, metal, [0, 30, 7]);
       }
   }
@@ -567,7 +676,7 @@ function enemyBuilder(art: string, color: number, accent: number, boss: boolean)
 export class EnemyViews {
   scene: THREE.Scene;
   archetypes = new Map<string, EnemyArchetype>();
-  private prev = new Map<number, { x: number; z: number; scale: number; dir: number }>();
+  private prev = new Map<number, { x: number; z: number; scale: number; facing: number }>();
   private time = 0;
 
   constructor(scene: THREE.Scene) {
@@ -628,13 +737,15 @@ export class EnemyViews {
         const fly = e.def.flying ? 16 + Math.sin(anim * 2.5 + e.id) * 2 : 0;
         const bob = e.def.flying ? Math.sin(anim * 2.5) * 1.5 : Math.abs(Math.sin(anim * 8 + e.id)) * 2.5;
         const hit = e.hitFlash > 0 ? 1 + e.hitFlash * 3 : 1;
-        dummy.position.set(e.x, fly + bob, e.y);
         const atk = Number.isFinite(e.attackFlash) ? Math.max(0, Math.min(1, e.attackFlash / 0.28)) : 0;
-        dummy.rotation.set(-atk * 0.3, (Number.isFinite(e.dir) ? e.dir : 0) > 0 ? -0.35 : Math.PI + 0.35, (Number.isFinite(e.slowPct) ? e.slowPct : 0) > 0 ? 0.08 : 0);
+        const facing = Number.isFinite(e.facing) ? e.facing : ((e.dir ?? 1) > 0 ? Math.PI / 2 : -Math.PI / 2);
+        const lunge = atk * 3;
+        dummy.position.set(e.x + Math.sin(facing) * lunge, fly + bob, e.y + Math.cos(facing) * lunge);
+        dummy.rotation.set(atk * 0.22, facing, (Number.isFinite(e.slowPct) ? e.slowPct : 0) > 0 ? 0.08 : 0);
         dummy.scale.set(scale * hit, scale * (1 - (e.hitFlash > 0 ? e.hitFlash * 0.5 : 0)), scale * hit);
         dummy.updateMatrix();
         for (const im of archetype.meshes) im.setMatrixAt(index, dummy.matrix);
-        archetype.last.set(e.id, { x: e.x, z: e.y, scale, dir: e.dir });
+        archetype.last.set(e.id, { x: e.x, z: e.y, scale, facing });
         index++;
       }
       // Keep short death reactions alive by animating the last known transform.
@@ -648,7 +759,7 @@ export class EnemyViews {
         if (index >= archetype.capacity) continue;
         const p = 1 - dying.t / 0.55;
         dummy.position.set(dying.x + p * 4, 2 + Math.sin(p * Math.PI) * 4, dying.z);
-        dummy.rotation.set(0, dying.dir > 0 ? -0.35 : Math.PI + 0.35, Math.PI / 2 * Math.min(1, p * 1.6));
+        dummy.rotation.set(0, dying.facing, Math.PI / 2 * Math.min(1, p * 1.6));
         const s = dying.scale * (1 - p * 0.35);
         dummy.scale.set(s, s, s);
         dummy.updateMatrix();
@@ -669,14 +780,14 @@ export class EnemyViews {
         const archetype = [...this.archetypes.values()].find((a) => a.last.has(id));
         if (archetype) {
           const last = archetype.last.get(id)!;
-          archetype.dying.push({ x: last.x, z: last.z, scale: last.scale, t: 0.55, dir: last.dir });
+          archetype.dying.push({ x: last.x, z: last.z, scale: last.scale, t: 0.55, facing: last.facing });
           archetype.last.delete(id);
         }
         void prev;
       }
     }
     this.prev.clear();
-    for (const e of enemies) if (e.alive) this.prev.set(e.id, { x: e.x, z: e.y, scale: 1, dir: e.dir });
+    for (const e of enemies) if (e.alive) this.prev.set(e.id, { x: e.x, z: e.y, scale: 1, facing: e.facing });
   }
 
   dispose(): void {

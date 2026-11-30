@@ -14,11 +14,12 @@ import type {
   Soldier,
   WavePlan,
 } from '../types';
-import { BALANCE, clamp, dungeonCost, dungeonHp, dungeonName, fmt, tierCap } from '../data/balance';
+import { BALANCE, clamp, dungeonCost, dungeonForTier, dungeonHp, dungeonName, fmt, tierCap } from '../data/balance';
 import { BUILDINGS, buildingStats, canUpgrade, nextTierCost, SLOTS } from '../data/buildings';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { HEROES } from '../data/heroes';
 import { ENEMIES, enemyScale } from '../data/enemies';
+import { approachLanes } from '../data/lanes';
 import { castSkill, updateSkillEffects } from './skills';
 import { pick, t } from '../data/i18n';
 import { audio } from '../core/audio';
@@ -218,11 +219,16 @@ export class Game {
     this.keepX = half + size * 0.07;
     this.keepY = half - size * 0.025;
     this.slots = [];
+    const maxSlotRadius = half * 0.72 - 54;
     for (const def of SLOTS) {
+      const rawX = def.nx * half * 0.78;
+      const rawY = def.ny * half * 0.78;
+      const rawRadius = Math.hypot(rawX, rawY);
+      const fit = rawRadius > maxSlotRadius ? maxSlotRadius / rawRadius : 1;
       this.slots.push({
         ...def,
-        x: this.keepX + def.nx * half * 0.78,
-        y: this.keepY + def.ny * half * 0.78,
+        x: this.keepX + rawX * fit,
+        y: this.keepY + rawY * fit,
         building: this.save.buildings[def.id] ?? null,
         task: null,
         pulse: Math.random() * Math.PI * 2,
@@ -710,7 +716,8 @@ export class Game {
     }
     if (b) {
       if (!canUpgrade(b.type, b.tier, this.save.dungeon)) {
-        this.host.toast(t('toast.maxTier', { n: this.save.dungeon }), 'info');
+        const required = dungeonForTier(b.tier + 1);
+        this.host.toast(t('toast.upgradeLocked', { n: required }), 'info');
         return;
       }
       const def = BUILDINGS[b.type];
@@ -919,22 +926,16 @@ export class Game {
     if (!def) return;
     const e = this.poolEnemies.pop() ?? ({} as Enemy);
     const size = this.worldSize;
-    const offset = 36;
-    let x = size / 2;
-    let y = size / 2;
-    if (direction === 0) {
-      x = size / 2 + (Math.random() - 0.5) * 90;
-      y = -offset;
-    } else if (direction === 1) {
-      x = size + offset;
-      y = size / 2 + (Math.random() - 0.5) * 90;
-    } else if (direction === 2) {
-      x = size / 2 + (Math.random() - 0.5) * 90;
-      y = size + offset;
-    } else {
-      x = -offset;
-      y = size / 2 + (Math.random() - 0.5) * 90;
-    }
+    const laneId = Math.max(0, Math.min(3, direction));
+    const lane = approachLanes(size, this.keepX, this.keepY)[laneId];
+    const start = lane.points[0];
+    const next = lane.points[1];
+    const lateral = (Math.random() - 0.5) * lane.width * 0.72;
+    const nx = -(next.y - start.y);
+    const ny = next.x - start.x;
+    const nl = Math.hypot(nx, ny) || 1;
+    const x = start.x + (nx / nl) * lateral;
+    const y = start.y + (ny / nl) * lateral;
     const scale = enemyScale(this.wave, this.plan.chapter);
     // Hordes are a wall of bodies, not a wall of HP: many weak attackers keep
     // the mode spectacular without making late horde waves a 10-minute slog.
@@ -966,8 +967,10 @@ export class Game {
       boss: !!def.boss,
       summonCd: 3,
       scale: def.boss ? 2.1 : elite ? 1.25 : 1,
-      lane: Math.random() * Math.PI * 2,
+      lane: laneId,
+      laneStep: 1,
       dir: 1,
+      facing: Math.atan2(lane.points[1].x - x, lane.points[1].y - y),
     } as Enemy);
     this.enemies.push(e);
     this.enemyById.set(e.id, e);

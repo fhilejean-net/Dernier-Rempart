@@ -65,8 +65,16 @@ export function dungeonWaveReq(level: number): number {
 
 /** Upgrade depth allowed by the current Donjon level (1..maxTier). */
 export function tierCap(dungeon: number, maxTier: number): number {
-  const cap = 2 + Math.floor((dungeon - 1) / 3);
-  return Math.max(1, Math.min(maxTier, cap));
+  // Buildings are deliberately not capped by the Donjon any more. A player
+  // who has the coins should always be able to improve the base; the Donjon
+  // still unlocks plots, relics and realm bonuses.
+  void dungeon;
+  return maxTier;
+}
+
+/** Donjon level needed before a building can reach this tier. */
+export function dungeonForTier(tier: number): number {
+  return tier <= 2 ? 1 : 1 + (tier - 2) * 3;
 }
 
 export function heroXpForLevel(level: number): number {

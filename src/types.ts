@@ -275,8 +275,13 @@ export interface Enemy {
   boss: boolean;
   summonCd: number;
   scale: number;
+  /** 0 north, 1 east, 2 south, 3 west; -1 for summoned units. */
   lane: number;
+  /** Next waypoint on the invasion road, or route.length once inside. */
+  laneStep: number;
   dir: number;
+  /** World yaw, so the model looks where it is actually walking. */
+  facing: number;
 }
 
 export interface Coin {

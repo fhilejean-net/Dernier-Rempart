@@ -628,6 +628,9 @@ export function ghostModel(type: BuildingType): THREE.Group {
 export function donjonModel(level: number): THREE.Group {
   const b = new GeoBuilder();
   const lvl = Math.max(1, Math.min(10, level));
+  const innerWood = new THREE.MeshStandardMaterial({ color: 0x6d472f, roughness: 0.92 });
+  const innerDark = new THREE.MeshStandardMaterial({ color: 0x452d1f, roughness: 0.94 });
+  const innerThatch = MAT.thatchDark;
   b.cylinder(132, 140, 8, MAT.dirt, [0, 3, 0], 32);
   b.cylinder(112, 116, 1.6, MAT.path, [0, 7, 0], 32);
 
@@ -644,49 +647,119 @@ export function donjonModel(level: number): THREE.Group {
   }
 
   if (lvl === 1) {
-    const tents: [number, number, number, THREE.Material][] = [
-      [-46, 24, 15, MAT.clothCream],
-      [44, 26, 14, MAT.clothRed],
-      [-42, -34, 13, MAT.clothBlue],
-      [40, -38, 14, MAT.clothGreen],
-    ];
-    for (const [x, z, r, cloth] of tents) {
-      b.cone(r, r * 1.8, cloth, [x, r * 0.9, z], 6);
-      b.cylinder(1, 1.5, r * 1.5, MAT.woodDark, [x, r * 0.75, z], 5);
-      b.box(r * 0.55, r * 0.9, 1.4, MAT.woodDark, [x, r * 0.45, z + r * 0.8]);
+    // The first camp is already a small wooden fort: a sharpened palisade, a
+    // gatehouse, a watchtower and a proper hall around the central keep.
+    const innerGates = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2;
+      const gateGap = innerGates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < 0.24);
+      if (gateGap) continue;
+      const x = Math.cos(a) * 76;
+      const z = Math.sin(a) * 76;
+      // Solid log body behind the spikes: a fence with gaps read as ruins.
+      const chord = 2 * 76 * Math.sin(Math.PI / 30) * 1.1;
+      b.box(chord, 18, 7.5, MAT.wood, [x, 9, z], [0, -a - Math.PI / 2, 0]);
+      b.box(chord + 1, 1.8, 9.5, MAT.woodDark, [x, 19, z], [0, -a - Math.PI / 2, 0]);
+      b.cylinder(2.1, 2.8, 25, MAT.wood, [x, 12.5, z], 6);
+      b.cone(2.8, 8, MAT.wood, [x, 29, z], 6);
     }
-    // A wooden command keep gives the first camp a readable silhouette.
-    b.cylinder(19, 23, 34, MAT.wood, [0, 17, 0], 10);
-    b.cylinder(21, 21, 3, MAT.woodDark, [0, 35, 0], 10);
-    b.cone(27, 22, MAT.thatch, [0, 47, 0], 10);
-    b.sphere(4.5, MAT.window, [0, 18, 20], [1.5, 1.1, 0.4]);
-    b.sphere(6, MAT.fire, [34, 5, -4], [1.4, 0.8, 1.4]);
+    // Horizontal rails and a gatehouse make the palisade read as a wall.
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      if (innerGates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < 0.3)) continue;
+      b.box(38.5, 2.2, 3.2, MAT.wood, [Math.cos(a) * 76, 12, Math.sin(a) * 76], [0, -a - Math.PI / 2, 0]);
+    }
+    for (const side of [-1, 1]) {
+      b.cylinder(3.2, 4.2, 30, MAT.woodDark, [side * 17, 15, 76], 7);
+      b.cone(4.8, 8, MAT.thatch, [side * 17, 34, 76], 7);
+    }
+    b.box(38, 3.4, 5, MAT.woodDark, [0, 27, 76]);
+    b.gable(42, 10, 7, MAT.thatch, [0, 29, 76]);
+    // Gate leaves are thrown open, so the road visibly leads into the fort.
+    b.box(14, 16, 1.7, MAT.wood, [-23, 8, 79], [0, 0.68, 0]);
+    b.box(14, 16, 1.7, MAT.wood, [23, 8, 79], [0, -0.68, 0]);
+    for (const gate of [0, Math.PI, Math.PI * 1.5]) {
+      const gx = Math.cos(gate) * 76;
+      const gz = Math.sin(gate) * 76;
+      const tx = Math.cos(gate + Math.PI / 2);
+      const tz = Math.sin(gate + Math.PI / 2);
+      for (const side of [-1, 1]) {
+        b.cylinder(2.8, 3.6, 25, MAT.woodDark, [gx + tx * side * 14, 12.5, gz + tz * side * 14], 6);
+        b.cone(4, 7, MAT.thatch, [gx + tx * side * 14, 27.5, gz + tz * side * 14], 6);
+      }
+      b.box(32, 3, 4.5, MAT.woodDark, [gx, 22, gz], [0, -gate - Math.PI / 2, 0]);
+      b.gable(35, 7, 5.5, MAT.thatch, [gx, 24, gz], -gate - Math.PI / 2);
+    }
+    addFlag(b, -18, 70, 43, MAT.clothRed);
+    addFlag(b, 18, 70, 43, MAT.clothBlue);
+    addTorch(b, -30, 78, 2);
+    addTorch(b, 30, 78, 2);
+
+    // A hall attached to the keep, with a real roof, windows and chimney.
+    b.box(44, 4, 30, MAT.stoneDark, [0, 3, -30]);
+    b.box(40, 16, 26, MAT.wood, [0, 11, -30]);
+    b.gable(45, 14, 30, MAT.thatch, [0, 19, -30]);
+    b.box(12, 14, 2, MAT.woodDark, [0, 9, -16.6]);
+    addWindow(b, -13, 11, -16.4, 4, 5);
+    addWindow(b, 13, 11, -16.4, 4, 5);
+    b.cylinder(4.2, 5.2, 17, MAT.stoneDark, [-15, 26, -38], 6);
+    b.cylinder(2.8, 4.4, 3, MAT.stone, [-15, 35, -38], 6);
+    for (const x of [-18, -6, 6, 18]) b.box(2.4, 18, 2, MAT.woodDark, [x, 12, -16.2]);
+
+    // Central timber keep and its stone footing.
+    b.cylinder(25, 28, 6, MAT.stoneDark, [0, 3, 0], 12);
+    b.cylinder(18, 22, 37, MAT.wood, [0, 24, 0], 10);
+    b.cylinder(21, 21, 3, MAT.woodDark, [0, 43, 0], 10);
+    b.cone(27, 23, MAT.thatch, [0, 55, 0], 10);
+    b.sphere(4.5, MAT.window, [0, 22, 20], [1.5, 1.1, 0.4]);
+    b.box(7, 9, 2, MAT.woodDark, [0, 10, 22]);
+    for (const x of [-11, 11]) b.box(2.2, 20, 2, MAT.woodDark, [x, 24, 20.8]);
+
+    // Watchtower, weapon rack, barrels and a working camp fire.
+    b.cylinder(9, 12, 44, MAT.wood, [55, 22, -26], 8);
+    b.box(27, 3, 25, MAT.woodDark, [55, 40, -26]);
+    for (const x of [-10, 10]) for (const z of [-9, 9]) b.cylinder(2, 3, 20, MAT.wood, [55 + x, 30, -26 + z], 5);
+    b.cone(20, 13, MAT.thatch, [55, 49, -26], 8);
+    addFlag(b, 55, -26, 59, MAT.clothGreen);
+    for (const x of [-38, -34, -30]) b.box(2, 13, 2, MAT.woodDark, [x, 7, -8], [0, 0, x * 0.02]);
+    for (const x of [-38, -34, -30]) b.add(new THREE.ConeGeometry(1.2, 4, 4), MAT.ironDark, [x, 15, -8]);
+    addCrate(b, 31, 27, 1, 9);
+    addCrate(b, 39, 22, 1, 7);
+    addBarrel(b, -31, 27, 1, 7);
+    addBarrel(b, -39, 23, 1, 6);
     b.cylinder(2.4, 3.4, 7, MAT.woodDark, [34, 3.5, -4], 6);
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      b.box(7, 14, 1.4, MAT.woodDark, [Math.cos(a) * 52, 7, Math.sin(a) * 52], [0, -a, 0]);
+    b.sphere(6, MAT.fire, [34, 7, -4], [1.4, 0.8, 1.4]);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      b.add(new THREE.DodecahedronGeometry(2.8, 0), MAT.stone, [34 + Math.cos(a) * 8, 2, -4 + Math.sin(a) * 8], [0.2, a, 0], [1.3, 0.7, 1]);
     }
-    addFlag(b, 0, 0, 58, MAT.clothRed);
+    addFlag(b, 0, 0, 68, MAT.clothRed);
   } else {
     const stone = lvl >= 4;
     const wallR = 74;
     const wallH = stone ? 24 + lvl * 2 : 15;
     const material = stone ? MAT.stone : MAT.wood;
+    const innerGates = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2;
-      // Leave a southern gate opening.
-      if (a > Math.PI * 0.38 && a < Math.PI * 0.62) continue;
+      // Four gate openings line up with the four invasion roads.
+      if (innerGates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < 0.3)) continue;
       // Boxes must run tangentially, otherwise every wall panel points at the
       // keep like a spoke and the ring springs huge gaps.
       b.box(26, wallH, 6, material, [Math.cos(a) * wallR, wallH / 2, Math.sin(a) * wallR], [0, -a - Math.PI / 2, 0]);
       if (i % 3 === 0) b.box(11, wallH + 8, 12, stone ? MAT.stone : MAT.wood, [Math.cos(a) * wallR, (wallH + 8) / 2, Math.sin(a) * wallR], [0, -a - Math.PI / 2, 0]);
     }
-    for (const x of [-11, 11]) {
-      b.cylinder(5, 6, wallH + 14, material, [x, (wallH + 14) / 2, 70], 8);
-      b.cone(7, 9, stone ? MAT.tile : MAT.thatch, [x, wallH + 18, 70], 8);
+    for (const gate of innerGates) {
+      const gx = Math.cos(gate) * wallR;
+      const gz = Math.sin(gate) * wallR;
+      const tx = Math.cos(gate + Math.PI / 2);
+      const tz = Math.sin(gate + Math.PI / 2);
+      for (const side of [-1, 1]) {
+        b.cylinder(4.4, 5.4, wallH + 14, material, [gx + tx * side * 13, (wallH + 14) / 2, gz + tz * side * 13], 8);
+        b.cone(6.4, 8, stone ? MAT.tile : MAT.thatch, [gx + tx * side * 13, wallH + 18, gz + tz * side * 13], 8);
+      }
+      b.box(27, 3.4, 7, material, [gx, wallH + 3, gz], [0, -gate - Math.PI / 2, 0]);
     }
-    b.box(25, 8, 5, MAT.woodDark, [0, 12, 69]);
-    b.box(28, 3, 8, material, [0, wallH + 3, 69]);
   }
 
   if (lvl >= 2) {
@@ -746,7 +819,21 @@ export function donjonModel(level: number): THREE.Group {
       addFlag(b, x, z, 86, MAT.clothBlue);
     }
   }
-  return markGroup(b.build());
+  const group = markGroup(b.build());
+  if (lvl === 1) {
+    // Warm the first fort's timber independently of the shared base materials.
+    const swaps = new Map<THREE.Material, THREE.Material>([
+      [MAT.wood, innerWood],
+      [MAT.woodDark, innerDark],
+      [MAT.thatch, innerThatch],
+    ]);
+    group.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const replacement = swaps.get(child.material as THREE.Material);
+      if (replacement) child.material = replacement;
+    });
+  }
+  return group;
 }
 
 function markGroup(group: THREE.Group): THREE.Group {

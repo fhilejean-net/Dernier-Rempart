@@ -2,6 +2,7 @@ import type { Coin, Enemy, FloatText, Particle, Projectile, Shockwave, SlotRunti
 import type { Game } from './game';
 import { BUILDINGS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
+import { approachLanes } from '../data/lanes';
 import { audio } from '../core/audio';
 import { clamp, BALANCE } from '../data/balance';
 
@@ -499,6 +500,7 @@ function updateEnemies(g: Game, dt: number): void {
   const hero = g.hero;
   const donjonX = g.keepX;
   const donjonY = g.keepY;
+  const lanes = approachLanes(g.worldSize, g.keepX, g.keepY);
   for (const e of g.enemies) {
     if (!e.alive) continue;
     e.anim += dt;
@@ -525,6 +527,11 @@ function updateEnemies(g: Game, dt: number): void {
           if (last?.def.id === e.def.summon) {
             last.x = e.x + (Math.random() - 0.5) * 60;
             last.y = e.y + (Math.random() - 0.5) * 60;
+            // Summons appear beside their master, not on the far edge of the
+            // map. Clearing the lane stops them from walking back to a road
+            // entrance they never used.
+            last.lane = -1;
+            last.laneStep = 0;
             last.hp *= 0.6;
             last.maxHp *= 0.6;
           }
@@ -532,17 +539,39 @@ function updateEnemies(g: Game, dt: number): void {
         }
       }
     }
-    // Hero proximity overrides most targets.
-    const distHero = Math.hypot(hero.x - e.x, hero.y - e.y);
+    // Follow the invasion road until the gate. Before that point the horde
+    // marches instead of taking a straight line through fields and walls.
+    let followingLane = false;
     let tx = donjonX;
     let ty = donjonY;
     let targetSlot: SlotRuntime | null = null;
     let targetDonjon = true;
-    if (hero.hp > 0 && distHero < 78 && !e.def.flying) {
+    if (e.lane >= 0 && e.lane < lanes.length) {
+      const lane = lanes[e.lane];
+      const lastStep = lane.points.length - 2;
+      if (e.laneStep <= lastStep) {
+        let waypoint = lane.points[e.laneStep];
+        if (Math.hypot(waypoint.x - e.x, waypoint.y - e.y) < 42) {
+          e.laneStep += 1;
+          if (e.laneStep <= lastStep) waypoint = lane.points[e.laneStep];
+        }
+        if (e.laneStep <= lastStep) {
+          tx = waypoint.x;
+          ty = waypoint.y;
+          targetDonjon = false;
+          followingLane = true;
+        }
+      }
+    }
+
+    // Hero proximity overrides most targets once the lane has delivered the
+    // attacker to the gate, or for summoned units that have no lane.
+    const distHero = Math.hypot(hero.x - e.x, hero.y - e.y);
+    if (!followingLane && hero.hp > 0 && distHero < 78 && !e.def.flying) {
       tx = hero.x;
       ty = hero.y;
       targetDonjon = false;
-    } else {
+    } else if (!followingLane) {
       let bestDist = e.def.siege ? 620 : 260;
       let wallDist = 150;
       for (let i = 0; i < g.slots.length; i++) {
@@ -577,8 +606,9 @@ function updateEnemies(g: Game, dt: number): void {
     let attackRange = e.def.attackRange;
     if (targetDonjon) attackRange = e.def.flying ? 96 : 104;
     if (targetSlot) attackRange = e.def.siege ? e.def.attackRange : Math.max(34, e.def.attackRange);
-    const canAttack = dist <= attackRange + (targetSlot?.building?.type === 'wall' ? 40 : 0);
+    const canAttack = !followingLane && dist <= attackRange + (targetSlot?.building?.type === 'wall' ? 40 : 0);
     if (canAttack) {
+      e.facing = Math.atan2(dx, dy);
       // Ranged units keep some distance, melee units press in.
       if (e.def.behavior === 'ranged' || e.def.behavior === 'siege') {
         if (dist < attackRange * 0.62) {
@@ -598,6 +628,7 @@ function updateEnemies(g: Game, dt: number): void {
       e.x += (dx / dist) * speed * dt;
       e.y += (dy / dist) * speed * dt;
       e.dir = dx >= 0 ? 1 : -1;
+      e.facing = Math.atan2(dx, dy);
       e.kbx *= 1 - dt * 6;
       e.kby *= 1 - dt * 6;
       e.x += e.kbx * dt;

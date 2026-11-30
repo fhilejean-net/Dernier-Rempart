@@ -84,8 +84,8 @@ describe('économie', () => {
     expect(dungeonCost(2)).toBeGreaterThan(dungeonCost(1));
     expect(dungeonHp(2)).toBeGreaterThan(dungeonHp(1));
     expect(dungeonWaveReq(2)).toBeGreaterThan(dungeonWaveReq(1));
-    expect(tierCap(1, 5)).toBe(2);
-    expect(tierCap(4, 5)).toBe(3);
+    expect(tierCap(1, 5)).toBe(5);
+    expect(tierCap(4, 5)).toBe(5);
     expect(tierCap(10, 5)).toBe(5);
   });
 
