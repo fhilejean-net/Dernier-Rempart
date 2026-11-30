@@ -18,6 +18,7 @@ export class SpatialHash {
   }
 
   insert(e: Enemy): void {
+    if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) return;
     const cx = Math.floor(e.x / this.cell);
     const cy = Math.floor(e.y / this.cell);
     const k = this.key(cx, cy);
@@ -28,6 +29,7 @@ export class SpatialHash {
 
   query(x: number, y: number, radius: number, out: Enemy[] = []): Enemy[] {
     out.length = 0;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius)) return out;
     const minX = Math.floor((x - radius) / this.cell);
     const maxX = Math.floor((x + radius) / this.cell);
     const minY = Math.floor((y - radius) / this.cell);

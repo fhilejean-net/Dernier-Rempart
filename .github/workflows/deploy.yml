@@ -43,3 +43,29 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  e2e-live:
+    name: Entrées réelles sur la version publiée
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Attendre GitHub Pages
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "https://fhilejean-net.github.io/Dernier-Rempart/?e2e=deploy" -o /dev/null; then exit 0; fi
+            sleep 10
+          done
+          echo "Page publique indisponible" >&2
+          exit 1
+      - name: Tests Chromium et WebKit, mobile et desktop
+        env:
+          LIVE_URL: https://fhilejean-net.github.io/Dernier-Rempart/
+        run: npx playwright test -c playwright.live.config.ts

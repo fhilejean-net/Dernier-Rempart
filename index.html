@@ -20,7 +20,10 @@
   <body>
     <div id="app">
       <canvas id="game" aria-label="Champ de bataille de Dernier Rempart"></canvas>
+      <div id="vignette" aria-hidden="true"></div>
       <div id="ui">
+        <div id="world-labels" class="world-labels" aria-hidden="true"></div>
+        <div id="wave-arrows" class="wave-arrows" aria-hidden="true"></div>
         <header id="topbar" class="hud">
           <div class="crest">
             <span class="crest-mark">♜</span>
@@ -50,6 +53,12 @@
 
         <div id="compass"></div>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        <div id="update-banner" class="update-banner" role="status" aria-live="polite" hidden>
+          <span class="update-spark" aria-hidden="true">✦</span>
+          <span id="update-text">Nouvelle version disponible</span>
+          <button id="btn-update" type="button">Recharger</button>
+          <button id="btn-update-later" type="button" aria-label="Plus tard">×</button>
+        </div>
         <div id="tutorial" class="tutorial"></div>
 
         <div id="hud-bottom" class="hud">

@@ -62,7 +62,6 @@ export interface GameHost {
 
 export class Game {
   canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
   host: GameHost;
   save: SaveData;
   derived: DerivedHero;
@@ -143,7 +142,6 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement, save: SaveData, host: GameHost) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.save = save;
     this.host = host;
     if (!Array.isArray(this.save.pendingBuilds)) this.save.pendingBuilds = [];
@@ -252,7 +250,18 @@ export class Game {
   applySettings(): void {
     audio.setMuted(!this.save.settings.sound);
     this.reducedFx = this.save.settings.reducedFx;
-    this.quality = this.save.settings.quality === 'high' ? 1 : this.save.settings.quality === 'low' ? 0.55 : this.fps < 45 ? 0.6 : 1;
+    this.quality =
+      this.save.settings.quality === 'high'
+        ? 1
+        : this.save.settings.quality === 'medium'
+          ? 0.75
+          : this.save.settings.quality === 'low'
+            ? 0.55
+            : this.fps < 42
+              ? 0.55
+              : this.fps < 56
+                ? 0.75
+                : 1;
   }
 
   vibrate(ms: number | number[]): void {
@@ -806,6 +815,7 @@ export class Game {
 
   update(dtRaw: number): void {
     if (this.paused) return;
+    if (!Number.isFinite(dtRaw) || dtRaw <= 0) return;
     const dt0 = Math.min(0.05, Math.max(0, dtRaw));
     this.totalPlaytime += dt0;
     if (this.hitstop > 0) {
@@ -866,6 +876,13 @@ export class Game {
       this.initSlots();
       this.rebuildGround(true);
     }
+    // A single corrupted frame must not poison the camera or spatial hash forever.
+    if (!Number.isFinite(this.hero.x) || !Number.isFinite(this.hero.y)) {
+      this.hero.x = this.worldSize / 2;
+      this.hero.y = this.worldSize / 2 + 74;
+    }
+    if (!Number.isFinite(this.hero.hp)) this.hero.hp = this.hero.maxHp;
+    if (!Number.isFinite(this.donjonHp)) this.donjonHp = this.donjonMax;
   }
 
   updateSpawner(dt: number): void {

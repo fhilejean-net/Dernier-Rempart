@@ -852,7 +852,7 @@ export class UI implements GameHost {
         this.rebuildI18n();
         return;
       case 'quality':
-        this.save.settings.quality = arg === 'high' ? 'high' : arg === 'low' ? 'low' : 'auto';
+        this.save.settings.quality = arg === 'high' ? 'high' : arg === 'medium' ? 'medium' : arg === 'low' ? 'low' : 'auto';
         g.applySettings();
         this.saveNowSafe();
         this.renderModal();

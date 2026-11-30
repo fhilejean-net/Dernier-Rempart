@@ -484,6 +484,7 @@ export function optionsPanel(g: Game, save: SaveData, today: string): string {
         <div class="seg">
           <button class="${s.quality === 'auto' ? 'on' : ''}" data-action="quality" data-arg="auto">${t('opt.qualityAuto')}</button>
           <button class="${s.quality === 'high' ? 'on' : ''}" data-action="quality" data-arg="high">${t('opt.qualityHigh')}</button>
+          <button class="${s.quality === 'medium' ? 'on' : ''}" data-action="quality" data-arg="medium">${t('opt.qualityMedium')}</button>
           <button class="${s.quality === 'low' ? 'on' : ''}" data-action="quality" data-arg="low">${t('opt.qualityLow')}</button>
         </div>
       </div>

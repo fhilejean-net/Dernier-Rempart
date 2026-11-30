@@ -1,5 +1,5 @@
 /* Dernier Rempart service worker: versioned offline cache, clean updates. */
-const VERSION = 'dr-v1.0.0';
+const VERSION = '__SW_VERSION__';
 const CORE = [
   './',
   './index.html',

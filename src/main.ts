@@ -5,8 +5,12 @@ import { UI } from './ui/ui';
 import { loadSave, persistSave } from './core/save';
 import { offlineEarnings, touchDailyQuests } from './game/progress';
 import { dailySeed } from './data/balance';
-import { setLang } from './data/i18n';
+import { setLang, t } from './data/i18n';
 import { audio } from './core/audio';
+import { installGlobalErrorHandlers, reportRuntimeError } from './core/fatal';
+
+// Install before anything else so startup and loop failures are readable.
+installGlobalErrorHandlers();
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const app = document.getElementById('app') as HTMLElement;
@@ -16,8 +20,11 @@ touchDailyQuests(save, dailySeed());
 
 const ui = new UI(app, save);
 const game = new Game(canvas, save, ui);
-const renderer = new Renderer(canvas);
+const renderer = new Renderer(canvas, save.settings.quality !== 'low');
 ui.attach(game, renderer);
+// Exposed for the deployed-browser regression test and support diagnostics.
+(window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drGame = game;
+(window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drRenderer = renderer;
 audio.setMuted(!save.settings.sound);
 
 // Offline production, capped at 8 h. Credited once on load.
@@ -69,6 +76,60 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// Service worker updates are surfaced instead of silently keeping an old build.
+function setupServiceWorkerUpdates(): void {
+  if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
+  const banner = document.getElementById('update-banner');
+  const text = document.getElementById('update-text');
+  const reload = document.getElementById('btn-update');
+  const later = document.getElementById('btn-update-later');
+  if (text) text.textContent = t('update.available');
+  if (reload) reload.textContent = t('update.reload');
+  if (later) later.setAttribute('aria-label', t('update.later'));
+  let dismissed = false;
+  const show = () => {
+    if (!banner || dismissed) return;
+    banner.hidden = false;
+  };
+  later?.addEventListener('click', () => {
+    dismissed = true;
+    if (banner) banner.hidden = true;
+  });
+  reload?.addEventListener('click', () => {
+    void navigator.serviceWorker.getRegistration().then((registration) => {
+      registration?.waiting?.postMessage('SKIP_WAITING');
+      window.setTimeout(() => location.reload(), 200);
+    });
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', () => show());
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((registration) => {
+        if (registration.waiting) show();
+        const watch = (worker: ServiceWorker | null) => {
+          if (!worker) return;
+          const observer = () => {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) show();
+          };
+          worker.addEventListener('statechange', observer);
+          observer();
+        };
+        watch(registration.installing);
+        registration.addEventListener('updatefound', () => watch(registration.installing));
+        const check = () => registration.update().catch(() => undefined);
+        window.addEventListener('online', check);
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) check();
+        });
+        window.setInterval(check, 5 * 60 * 1000);
+      })
+      .catch((error) => reportRuntimeError('service worker', error));
+  });
+}
+
+setupServiceWorkerUpdates();
+
 let last = performance.now();
 let fpsFrames = 0;
 let fpsElapsed = 0;
@@ -77,44 +138,72 @@ const STEP = 1 / 60;
 let accumulator = 0;
 
 function frame(now: number): void {
-  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-  last = now;
-  // Fixed simulation step (60 Hz), capped catch-up, while rendering stays smooth.
-  if (!game.paused) {
-    accumulator += dt;
-    let steps = 0;
-    while (accumulator >= STEP && steps < 5) {
-      game.update(STEP);
-      accumulator -= STEP;
-      steps += 1;
+  // Schedule first: one bad frame must never stop the animation loop.
+  requestAnimationFrame(frame);
+  let dt = 0;
+  try {
+    dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    // Fixed simulation step (60 Hz), capped catch-up, while rendering stays smooth.
+    if (!game.paused) {
+      accumulator += dt;
+      let steps = 0;
+      while (accumulator >= STEP && steps < 5) {
+        try {
+          game.update(STEP);
+        } catch (error) {
+          reportRuntimeError('simulation', error);
+          accumulator = 0;
+          break;
+        }
+        accumulator -= STEP;
+        steps += 1;
+      }
+      if (steps >= 5) accumulator = 0;
+    } else {
+      accumulator = 0;
     }
-    if (steps === 5) accumulator = 0;
-  } else {
-    accumulator = 0;
-  }
-  renderer.draw(game, dt);
-  ui.tick(dt);
-  audio.update(dt);
-  fpsFrames += 1;
-  fpsElapsed += dt;
-  if (fpsElapsed >= 0.5) {
-    const fps = fpsFrames / fpsElapsed;
-    game.fps = fps;
-    fpsFrames = 0;
-    fpsElapsed = 0;
-    if (game.debug) {
-      const el = document.getElementById('debug-fps');
-      if (el) {
-        el.textContent = `${fps.toFixed(0)} FPS · ${game.enemies.length} ennemis · ${game.coins.length} pièces · ${game.particles.length} particules · zoom ${renderer.zoom.toFixed(2)} · vague ${game.wave} · ${game.phase}`;
+    try {
+      renderer.draw(game, dt);
+    } catch (error) {
+      reportRuntimeError('rendu', error);
+    }
+    try {
+      ui.tick(dt);
+    } catch (error) {
+      reportRuntimeError('interface', error);
+    }
+    try {
+      audio.update(dt);
+    } catch (error) {
+      reportRuntimeError('audio', error);
+    }
+    fpsFrames += 1;
+    fpsElapsed += dt;
+    if (fpsElapsed >= 0.5) {
+      const fps = fpsFrames / fpsElapsed;
+      game.fps = fps;
+      fpsFrames = 0;
+      fpsElapsed = 0;
+      if (game.debug) {
+        const el = document.getElementById('debug-fps');
+        if (el) {
+          el.textContent = `${fps.toFixed(0)} FPS · ${game.enemies.length} ennemis · ${game.coins.length} pièces · ${game.particles.length} particules · zoom ${renderer.zoom.toFixed(2)} · vague ${game.wave} · ${game.phase}`;
+        }
+      }
+      if (game.save.settings.quality === 'auto') game.applySettings();
+    }
+    if (now - lastSave > 8000) {
+      lastSave = now;
+      try {
+        persistSave(save);
+      } catch (error) {
+        reportRuntimeError('sauvegarde', error);
       }
     }
-    if (game.save.settings.quality === 'auto') game.applySettings();
+  } catch (error) {
+    reportRuntimeError('boucle', error);
   }
-  if (now - lastSave > 8000) {
-    lastSave = now;
-    persistSave(save);
-  }
-  requestAnimationFrame(frame);
 }
 
 requestAnimationFrame((t) => {
@@ -122,11 +211,9 @@ requestAnimationFrame((t) => {
   frame(t);
 });
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => undefined);
-  });
-}
-
-// Exposed for debugging and the smoke tests.
-(window as unknown as { dernierRempart: { game: Game; renderer: Renderer; ui: UI } }).dernierRempart = { game, renderer, ui };
+// Exposed for debugging and the live smoke tests.
+(window as unknown as { dernierRempart: { game: Game; renderer: Renderer; ui: UI } }).dernierRempart = {
+  game,
+  renderer,
+  ui,
+};

@@ -139,7 +139,7 @@ export interface Settings {
   reducedFx: boolean;
   vibration: boolean;
   lang: Lang;
-  quality: 'auto' | 'high' | 'low';
+  quality: 'auto' | 'high' | 'medium' | 'low';
 }
 
 export interface HeroStatsSave {

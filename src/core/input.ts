@@ -76,6 +76,7 @@ export class InputManager {
   private bindPointer(): void {
     const down = (e: PointerEvent) => {
       if (e.button !== undefined && e.button > 0) return;
+      if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
       this.onGesture();
       if (this.joyPointer !== -1) return;
       this.joyPointer = e.pointerId;
@@ -98,7 +99,10 @@ export class InputManager {
       let dx = e.clientX - this.joy.ox;
       let dy = e.clientY - this.joy.oy;
       const dist = Math.hypot(dx, dy);
-      if (dist > max) {
+      if (!Number.isFinite(dist)) {
+        dx = 0;
+        dy = 0;
+      } else if (dist > max) {
         dx = (dx / dist) * max;
         dy = (dy / dist) * max;
       }
@@ -133,15 +137,18 @@ export class InputManager {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.keys.has('d')) x += 1;
     if (this.joy.active) {
       const max = 62;
-      x += this.joy.dx / max;
-      y += this.joy.dy / max;
+      if (Number.isFinite(this.joy.dx) && Number.isFinite(this.joy.dy)) {
+        x += this.joy.dx / max;
+        y += this.joy.dy / max;
+      }
     }
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return { x: 0, y: 0 };
     const len = Math.hypot(x, y);
     if (len > 1) {
       x /= len;
       y /= len;
     }
-    return { x, y };
+    return { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 };
   }
 
   get isMoving(): boolean {

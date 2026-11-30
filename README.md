@@ -2,9 +2,9 @@
 
 **Dernier Rempart** est un jeu web médiéval original de **tycoon + défense de vagues**, jouable au clavier et au tactile. On déplace un héros, on ramasse les pièces tombées au sol, on bâtit un royaume en restant debout sur les emplacements, puis on repousse des vagues toujours plus nombreuses — dix vagues par chapitre, un boss à la dixième.
 
-Tout est généré par le code : graphismes procéduraux dessinés sur Canvas, effets sonores et musique synthétisés en WebAudio. Aucun asset, aucune publicité, aucun achat, aucun traceur et aucune requête vers un service externe.
+Le rendu est une scène **Three.js** semi-réaliste et stylisée : caméra inclinée, ombres, cycle jour/nuit, matériaux PBR, modèles glTF CC0 et ennemis instanciés. La simulation et l'interface restent celles du jeu d'origine. Les effets sonores et la musique sont synthétisés avec WebAudio.
 
-![Aperçu de Dernier Rempart](docs/screenshot.png)
+[![Aperçu 3D de Dernier Rempart](docs/screenshots/apres-donjon5.webp)](docs/screenshots/apres-donjon5.webp)
 
 ## Lancer le jeu
 
@@ -25,6 +25,7 @@ npm run preview     # sert dist/ localement
 npm test            # tests Vitest (économie, donjon, vagues, sauvegarde, i18n)
 npm run check:i18n  # vérifie que chaque clé t('...') existe en FR et EN
 npm run test:e2e    # smoke Playwright (nécessite npx playwright install chromium)
+npm run test:live   # entrées réelles contre l'URL publiée (Chromium + WebKit, mobile + desktop)
 npm run check       # i18n + tests + build
 npm run icons       # régénère les icônes PWA
 ```
@@ -66,15 +67,18 @@ La **Renaissance** (prestige) est disponible à partir de la vague 30 : elle ré
 
 Le jeu est pensé portrait d'abord, mais le paysage est supporté. `touch-action: none`, `100dvh`, zones sûres iOS, boutons ≥ 44 px, plein écran et pause automatique à la perte de visibilité.
 
-## Choix technique : Canvas 2D maison plutôt que Phaser 3
+## Choix technique : Three.js
 
-Phaser 3 est recommandé par le brief, mais ce jeu repose sur trois contraintes qui favorisent un moteur 2D minimal :
+La simulation, les données, la sauvegarde et l'interface sont inchangées ; seule la couche de rendu a été remplacée par **Three.js 0.180**.
 
-- **300+ ennemis à 60 fps sur mobile** : le rendu est un Canvas 2D unique, avec sprites pré-rendus hors écran, culling, tri par profondeur, spatial hash et pooling d'objets. On contrôle précisément chaque allocation.
-- **Art procédural** : les bâtiments, héros, ennemis et décors sont dessinés par des fonctions paramétriques puis mis en cache dans des canvases. Aucun chargeur d'assets ni atlas n'est nécessaire.
-- **Poids et transparence** : le bundle de production complet fait ~80 Ko gzip, sans dépendance moteur. Le code reste lisible et testable.
+- **Caméra de dessus inclinée à 56°** qui suit le héros ; le zoom s'adapte à la taille de la base.
+- **Éclairage directionnel avec ombres**, ciel, brouillard, cycle jour/nuit, torches allumées la nuit et bloom/vignette en qualité élevée.
+- **Terrain texturé**, chemins pavés, arbres, rochers et végétation par chapitre ; les arbres et rochers sont des `InstancedMesh`.
+- **Bâtiments et Donjon** assemblés à partir de primitives et de textures PBR ; chaque palier change la silhouette, pas seulement la couleur.
+- **Ennemis en `InstancedMesh` par type**, animations légères de marche/attaque/mort, pooling et LOD de fait.
+- **Qualité Bas / Moyen / Élevé / Auto** : le DPR est plafonné à 2, les ombres et le post-traitement sont désactivés en basse qualité, et le mode Auto réduit la qualité si les FPS baissent. Les textures normales sont retirées en basse qualité.
 
-Le pas de simulation est **fixe à 60 Hz** avec un accumulateur et un rattrapage plafonné ; le rendu utilise le temps réel. Le DPR est plafonné à 2 et la qualité (particules) s'adapte si les FPS baissent. Phaser aurait accéléré le prototypage mais ajouté un moteur lourd et moins de contrôle sur le pooling.
+Le pas de simulation reste **fixe à 60 Hz** avec un accumulateur et un rattrapage plafonné. Chaque tick (simulation, rendu, interface, audio, sauvegarde) est isolé par un `try/catch` et les erreurs sont affichées dans un panneau copiable.
 
 ## Sauvegarde
 
@@ -97,6 +101,10 @@ Si les Pages d'un dépôt ne sont pas disponibles, le même `dist/` peut être p
 
 Le fichier `sites.manifest.json` et le Worker `deploy/sites-worker.js` permettent de publier le même build statique sur Freebuff Sites (`sites_deploy`), sans backend ni variable d'environnement.
 
+### Tests sur la version publiée
+
+Le job `e2e-live` de GitHub Actions installe Chromium et WebKit avec `npx playwright install --with-deps`, attend GitHub Pages, puis exécute sur l'URL publique : touches ZQSD/WASD/flèches, souris, glissement tactile de 15 s, vérification « aucune erreur console », déplacement du héros et FPS. Les quatre configurations sont Chromium desktop 1280×720, Chromium mobile 390×844, WebKit desktop et WebKit mobile.
+
 ## Structure
 
 ```text
@@ -107,12 +115,14 @@ src/
   data/              équilibrage, bâtiments, héros, ennemis, chapitres, reliques, méta, i18n
   core/              sauvegarde, audio WebAudio, entrées clavier/tactile
   game/              Game, monde/combat, vagues, compétences, progression
-  render/            renderer, sprites procéduraux, décors
-  ui/                panneaux HTML, HUD, modales
-test/                tests Vitest
-tests/e2e/           smoke Playwright
-scripts/             icônes PNG, vérification i18n
-public/              manifest, service worker, icônes générées
+    render/renderer.ts  scène Three.js, caméra, lumières, qualité, HUD monde
+  render/three/       matériaux, bâtiments, personnages, décor, assets glTF
+  ui/                 panneaux HTML, HUD, modales
+test/                 tests Vitest
+tests/e2e/            smoke + tests live Playwright (4 configurations)
+scripts/              icônes PNG, vérification i18n
+docs/screenshots/     captures avant/après, paliers, combat et équipement
+public/               manifest, service worker, icônes, textures WebP, modèles glTF
 .github/workflows/   CI et GitHub Pages
 ```
 

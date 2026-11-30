@@ -85,15 +85,19 @@ export class AudioEngine {
     opts: { type?: OscillatorType; vol?: number; attack?: number; slide?: number; dest?: AudioNode } = {},
   ): void {
     if (!this.ctx || !this.master) return;
+    if (!Number.isFinite(freq) || !Number.isFinite(duration) || duration <= 0) return;
+    const safeVol = opts.vol !== undefined && Number.isFinite(opts.vol) ? opts.vol : 0.12;
+    const safeAttack = opts.attack !== undefined && Number.isFinite(opts.attack) ? opts.attack : 0.005;
+    const safeSlide = opts.slide !== undefined && Number.isFinite(opts.slide) && opts.slide > 0 ? opts.slide : 0;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = opts.type ?? 'sine';
     osc.frequency.setValueAtTime(Math.max(20, freq), t);
-    if (opts.slide) osc.frequency.exponentialRampToValueAtTime(Math.max(20, freq * opts.slide), t + duration);
-    const vol = Math.max(0.0001, opts.vol ?? 0.12);
+    if (safeSlide) osc.frequency.exponentialRampToValueAtTime(Math.max(20, freq * safeSlide), t + duration);
+    const vol = Math.max(0.0001, safeVol);
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(vol, t + (opts.attack ?? 0.005));
+    gain.gain.linearRampToValueAtTime(vol, t + Math.max(0.001, safeAttack));
     gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
     osc.connect(gain).connect(opts.dest ?? this.master);
     osc.start(t);
@@ -102,8 +106,10 @@ export class AudioEngine {
 
   private noise(duration: number, vol = 0.1, filter = 1200, type: BiquadFilterType = 'lowpass'): void {
     if (!this.ctx || !this.master) return;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const safeDuration = Math.min(2, Math.max(0.01, duration));
     const t = this.ctx.currentTime;
-    const len = Math.floor(this.ctx.sampleRate * duration);
+    const len = Math.floor(this.ctx.sampleRate * safeDuration);
     const buffer = this.ctx.createBuffer(1, Math.max(1, len), this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
@@ -111,9 +117,9 @@ export class AudioEngine {
     src.buffer = buffer;
     const bp = this.ctx.createBiquadFilter();
     bp.type = type;
-    bp.frequency.value = filter;
+    bp.frequency.value = Number.isFinite(filter) ? Math.max(40, Math.min(12000, filter)) : 1200;
     const g = this.ctx.createGain();
-    g.gain.value = vol;
+    g.gain.value = Number.isFinite(vol) ? Math.max(0, Math.min(0.5, vol)) : 0.1;
     src.connect(bp).connect(g).connect(this.master);
     src.start(t);
   }
@@ -121,8 +127,8 @@ export class AudioEngine {
   play(name: SoundName, opts: { pitch?: number; volume?: number } = {}): void {
     if (!this.started || this.muted || !this.ctx) return;
     if (this.ctx.state === 'suspended') return;
-    const pitch = opts.pitch ?? 1;
-    const v = opts.volume ?? 1;
+    const pitch = opts.pitch !== undefined && Number.isFinite(opts.pitch) ? Math.max(0.25, Math.min(4, opts.pitch)) : 1;
+    const v = opts.volume !== undefined && Number.isFinite(opts.volume) ? Math.max(0, Math.min(2, opts.volume)) : 1;
     switch (name) {
       case 'coin': {
         const now = performance.now();
@@ -255,23 +261,24 @@ export class AudioEngine {
     if (step % 4 === 2) this.musicHit(time);
     // sparse melody every other bar
     if (step % 8 === 6) {
-      const mel = chord[(step / 8) % chord.length];
-      this.musicNote(base * Math.pow(2, (mel + 12) / 12), 0.22, 'triangle', 0.025, time);
+      const mel = chord[Math.floor(step / 8) % chord.length];
+      this.musicNote(base * Math.pow(2, ((mel ?? 0) + 12) / 12), 0.22, 'triangle', 0.025, time);
     }
   }
 
   private musicNote(freq: number, dur: number, type: OscillatorType, vol: number, time: number): void {
     if (!this.ctx || !this.musicGain) return;
+    if (!Number.isFinite(freq) || !Number.isFinite(dur) || !Number.isFinite(vol) || !Number.isFinite(time)) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = type;
-    osc.frequency.value = freq;
+    osc.frequency.value = Math.max(20, Math.min(8000, freq));
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.linearRampToValueAtTime(vol, time + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+    gain.gain.linearRampToValueAtTime(Math.max(0.0001, vol), time + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + Math.max(0.05, dur));
     osc.connect(gain).connect(this.musicGain);
-    osc.start(time);
-    osc.stop(time + dur + 0.02);
+    osc.start(Math.max(0, time));
+    osc.stop(Math.max(0, time) + Math.max(0.05, dur) + 0.02);
   }
 
   private musicHit(time: number): void {
