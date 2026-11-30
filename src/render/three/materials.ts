@@ -170,7 +170,9 @@ export class GeoBuilder {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
   add(geometry: THREE.BufferGeometry, material: THREE.Material, position?: [number, number, number], rotation?: [number, number, number], scale?: [number, number, number]): this {
-    const g = geometry.clone();
+    // ExtrudeGeometry (gables) is non-indexed while boxes/cylinders are indexed.
+    // mergeGeometries refuses mixed groups, so normalise every primitive first.
+    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     const matrix = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     if (rotation) q.setFromEuler(new THREE.Euler(rotation[0], rotation[1], rotation[2]));
