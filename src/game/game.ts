@@ -108,6 +108,9 @@ export class Game {
   bossKilled = false;
   activeSlot: SlotRuntime | null = null;
   radialSlot: SlotRuntime | null = null;
+  lastRadialSlot: SlotRuntime | null = null;
+  radialWasOpen = false;
+  freeDismissed: SlotRuntime | null = null;
   ground: HTMLCanvasElement | null = null;
   groundKey = '';
   paused = false;
@@ -659,6 +662,17 @@ export class Game {
       }
     }
     this.activeSlot = target;
+    // A closed build sheet must stay closed while the hero is still standing on
+    // the same free slot. Otherwise the next tick re-opens it (paused game,
+    // blocked launch button, apparent input freeze).
+    if (this.radialSlot) {
+      this.lastRadialSlot = this.radialSlot;
+      this.radialWasOpen = true;
+    } else if (this.radialWasOpen) {
+      this.freeDismissed = this.lastRadialSlot;
+      this.radialWasOpen = false;
+    }
+    if (this.freeDismissed && this.freeDismissed !== target) this.freeDismissed = null;
     // Moving away (or simply walking) must dismiss the radial sheet. Otherwise
     // it can sit over the launch button and make the game feel frozen.
     if (this.radialSlot && (this.radialSlot !== target || this.hero.moving)) {
@@ -695,8 +709,10 @@ export class Game {
         // Never let the build sheet cover the battlefield during an assault,
         // and only offer it once the hero actually stops on the slot.
         if (this.phase !== 'prep' || this.hero.moving) return;
+        if (this.freeDismissed === target) return;
         if (this.radialSlot !== target) {
           this.radialSlot = target;
+          this.lastRadialSlot = target;
           this.host.showBuildMenu(target);
           audio.play('click');
         }
