@@ -713,6 +713,9 @@ export class Game {
         if (this.radialSlot !== target) {
           this.radialSlot = target;
           this.lastRadialSlot = target;
+          // Mark it dismissed before opening: closing the sheet pauses the game,
+          // so no further frame runs to notice the open -> closed transition.
+          this.freeDismissed = target;
           this.host.showBuildMenu(target);
           audio.play('click');
         }
