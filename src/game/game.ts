@@ -754,72 +754,70 @@ export class Game {
       if (d > radius * 1.2) {
         slot.armed = true;
         slot.dwell = 0;
-        if (slot === this.circling) this.circleConfirmed = false;
-        // An unfinished site is abandoned (nothing was paid yet) instead of
-        // silently blocking that circle for the rest of the run.
-        if (slot.task && slot.buildProgress < 1) {
-          slot.task = null;
-          slot.buildProgress = 0;
-        }
+        // Leaving pauses the site: progress and coins are kept, nothing is
+        // lost, and coming back resumes exactly where it stopped.
       }
       if (d <= radius && d < best) {
         best = d;
         target = slot;
       }
     }
+    if (target !== this.circling) this.circleConfirmed = false;
     this.activeSlot = target;
     this.circling = target;
     if (!target) return;
     target.touched += dt;
-    const action = this.circleAction(target);
-    if (!action || !target.armed) return;
+    if (!target.armed) return;
     if (this.downTimer > 0) return;
     const axis = this.input.axis();
     const still = Math.abs(axis.x) < 0.08 && Math.abs(axis.y) < 0.08;
-    if (!still) {
-      target.dwell = 0;
-      return;
-    }
-    target.dwell += dt;
-    if (target.dwell < BALANCE.buildDwell) return;
-    if (this.save.settings.confirmBuy && !this.circleConfirmed) return;
-    if (this.save.coins < action.cost) {
-      // Not enough coins: wait here, the ring stays empty and red.
-      target.dwell = BALANCE.buildDwell;
-      return;
-    }
     if (!target.task) {
+      if (!still) {
+        target.dwell = 0;
+        return;
+      }
+      target.dwell += dt;
+      if (target.dwell < BALANCE.buildDwell) return;
+      if (this.save.settings.confirmBuy && !this.circleConfirmed) return;
+      const action = this.circleAction(target);
+      if (!action) return;
+      if (this.save.coins < action.cost) {
+        // Not enough coins: wait here, the ring stays empty and red.
+        target.dwell = BALANCE.buildDwell;
+        return;
+      }
       target.task = {
         type: action.type,
         branch: target.building?.branch ?? 0,
         upgrade: action.upgrade,
         progress: 0,
-        duration: action.repair ? 1.3 : action.upgrade ? 2.1 : 1.7,
+        duration: action.cost >= 250 ? BALANCE.buildSecondsBig : action.repair ? 1.3 : action.upgrade ? 2.1 : 1.7,
         cost: action.cost,
       };
       target.buildProgress = 0;
       target.dwell = BALANCE.buildDwell;
       audio.play('build');
       this.vibrate(6);
+    } else {
+      // An existing site only advances while the king stands in it.
+      if (!still) return;
+      if (this.save.settings.confirmBuy && !this.circleConfirmed) return;
     }
-    const duration = action.cost >= 250 ? BALANCE.buildSecondsBig : BALANCE.buildSeconds;
-    target.buildProgress = Math.min(1, target.buildProgress + dt / duration);
-    target.task.progress = target.buildProgress;
+    const task = target.task;
+    if (!task) return;
+    if (this.save.coins < task.cost) return;
+    target.buildProgress = Math.min(1, target.buildProgress + dt / Math.max(0.3, task.duration));
+    task.progress = target.buildProgress;
     if (Math.random() < dt * 16) this.coinFly(this.hero.x, this.hero.y - 26, target.x, target.y - 12);
     if (target.buildProgress < 1) return;
-    if (this.save.coins < action.cost) {
-      target.task = null;
-      target.buildProgress = 0;
-      return;
-    }
-    this.save.coins -= action.cost;
+    this.save.coins -= task.cost;
     this.completeBuildTask(target);
     target.armed = false;
     target.dwell = 0;
     target.buildProgress = 0;
     target.touched = 0;
     this.circleConfirmed = false;
-    this.vibrate(action.cost >= 250 ? [12, 20, 24] : 12);
+    this.vibrate(task.cost >= 250 ? [12, 20, 24] : 12);
   }
 
   /** Tapping a building or a circle only opens its card. Never buys. */

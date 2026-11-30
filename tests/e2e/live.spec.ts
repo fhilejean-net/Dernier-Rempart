@@ -202,7 +202,7 @@ test.describe('construction par cercle', () => {
       }).__drGame;
       const slot = g.slots.find((s) => s.id === 's1')!;
       g.save.coins = 400;
-      g.hero.x = slot.x;
+      g.hero.x = slot.x + 150;
       g.hero.y = slot.y;
       return { x: slot.x, y: slot.y };
     });
@@ -210,9 +210,9 @@ test.describe('construction par cercle', () => {
 
     // Real movement: hold a direction so the hero runs straight through the
     // circle. A moving hero must never trigger the purchase.
-    await page.keyboard.down('d');
+    await page.keyboard.down('q');
     await page.waitForTimeout(1_200);
-    await page.keyboard.up('d');
+    await page.keyboard.up('q');
     await page.waitForTimeout(300);
     const afterRun = await plots(page);
     expect(afterRun.buildings, 'achat pendant une course').toBe(0);
