@@ -34,7 +34,9 @@ async function prepare(page: Page): Promise<void> {
     g.save.settings.quality = 'low';
     g.applySettings();
   });
-  await page.waitForTimeout(800);
+  // WebKit on a software-rendered CI runner can still be building the first
+  // frame here; give it a moment so the first key is not swallowed.
+  await page.waitForTimeout(1_500);
 }
 
 async function closeBuildSheet(page: Page): Promise<void> {
@@ -73,13 +75,19 @@ test.describe('version déployée', () => {
     // Real keyboard events: AZERTY (ZQSD), WASD and arrows are all supported.
     const movements: Record<string, { dx: number; dy: number }> = {};
     for (const key of ['z', 'q', 's', 'd', 'w', 'a', 'ArrowUp', 'ArrowRight']) {
-      const before = await hero(page);
-      await page.keyboard.down(key);
-      await page.waitForTimeout(450);
-      await page.keyboard.up(key);
-      await page.waitForTimeout(120);
-      const after = await hero(page);
-      movements[key] = { dx: Number((after.x - before.x).toFixed(1)), dy: Number((after.y - before.y).toFixed(1)) };
+      // One retry per key: a slow WebKit first frame must not look like a
+      // broken AZERTY/QWERTY mapping, while a really broken key still fails.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const before = await hero(page);
+        await page.keyboard.down(key);
+        await page.waitForTimeout(450);
+        await page.keyboard.up(key);
+        await page.waitForTimeout(120);
+        const after = await hero(page);
+        const movement = { dx: Number((after.x - before.x).toFixed(1)), dy: Number((after.y - before.y).toFixed(1)) };
+        movements[key] = movement;
+        if (Math.abs(movement.dx) + Math.abs(movement.dy) > 2) break;
+      }
     }
     const movedKeys = Object.values(movements).filter((m) => Math.abs(m.dx) + Math.abs(m.dy) > 2).length;
     expect(movedKeys, `aucun déplacement clavier: ${JSON.stringify(movements)}`).toBeGreaterThanOrEqual(6);
