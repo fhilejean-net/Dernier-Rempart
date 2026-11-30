@@ -132,6 +132,9 @@ export class Game {
   dashY = 0;
   skillFx: { id: string; x: number; y: number; time: number; max: number }[] = [];
   worldSize = 900;
+  /** The keep is deliberately off-centre: a lived-in fortress, not a grid. */
+  keepX = 495;
+  keepY = 442;
   fps = 60;
   quality = 1;
   reducedFx = false;
@@ -161,6 +164,7 @@ export class Game {
     this.plan = generateWave(this.wave);
     this.tutorialStep = save.tutorial;
     this.initSlots();
+    this.placeHeroAtGate();
     this.refundPendingBuilds();
     this.donjonMax = dungeonHp(save.dungeon) * (1 + (save.prestige.bonuses.vigor ?? 0) * 0.1);
     this.donjonHp = this.donjonMax;
@@ -171,12 +175,18 @@ export class Game {
     this.refreshHud();
   }
 
+  /** Hero starts (and respawns) just outside the south gate. */
+  placeHeroAtGate(): void {
+    this.hero.x = this.keepX;
+    this.hero.y = this.keepY + 96;
+  }
+
   makeHero(): RuntimeHero {
     const d = this.derived;
     return {
       id: d.id,
-      x: this.worldSize / 2,
-      y: this.worldSize / 2 + 74,
+      x: this.keepX,
+      y: this.keepY + 96,
       vx: 0,
       vy: 0,
       dir: 1,
@@ -205,12 +215,14 @@ export class Game {
     const size = 900 + 58 * (this.save.dungeon - 1);
     this.worldSize = size;
     const half = size / 2;
+    this.keepX = half + size * 0.07;
+    this.keepY = half - size * 0.025;
     this.slots = [];
     for (const def of SLOTS) {
       this.slots.push({
         ...def,
-        x: half + def.nx * half,
-        y: half + def.ny * half,
+        x: this.keepX + def.nx * half * 0.78,
+        y: this.keepY + def.ny * half * 0.78,
         building: this.save.buildings[def.id] ?? null,
         task: null,
         pulse: Math.random() * Math.PI * 2,
@@ -448,8 +460,8 @@ export class Game {
     }
     this.donjonHp = this.donjonMax;
     this.hero.hp = this.hero.maxHp;
-    this.hero.x = this.worldSize / 2;
-    this.hero.y = this.worldSize / 2 + 74;
+    this.hero.x = this.keepX;
+    this.hero.y = this.keepY + 96;
     this.enemies.length = 0;
     this.spawnQueue = [];
     this.projectiles.length = 0;
@@ -480,8 +492,8 @@ export class Game {
     }
     this.hero.hp = Math.max(this.hero.hp, this.hero.maxHp * 0.6);
     if (first) this.hero.hp = this.hero.maxHp;
-    this.hero.x = this.worldSize / 2;
-    this.hero.y = this.worldSize / 2 + 74;
+    this.hero.x = this.keepX;
+    this.hero.y = this.keepY + 96;
     this.downTimer = 0;
     this.activeSlot = null;
     this.spawnQueue = [];
@@ -662,85 +674,59 @@ export class Game {
       }
     }
     this.activeSlot = target;
-    // A closed build sheet must stay closed while the hero is still standing on
-    // the same free slot. Otherwise the next tick re-opens it (paused game,
-    // blocked launch button, apparent input freeze).
-    if (this.radialSlot) {
-      this.lastRadialSlot = this.radialSlot;
-      this.radialWasOpen = true;
-    } else if (this.radialWasOpen) {
-      this.freeDismissed = this.lastRadialSlot;
-      this.radialWasOpen = false;
-    }
-    if (this.freeDismissed && this.freeDismissed !== target) this.freeDismissed = null;
-    // Moving away (or simply walking) must dismiss the radial sheet. Otherwise
-    // it can sit over the launch button and make the game feel frozen.
-    if (this.radialSlot && (this.radialSlot !== target || this.hero.moving)) {
-      this.radialSlot = null;
-      this.host.showBuildMenu(null);
-    }
     for (const slot of this.slots) {
-      if (slot !== target) {
-        slot.touched = 0;
-      }
+      if (slot !== target) slot.touched = 0;
     }
     if (!target) return;
     target.touched += dt;
-    if (target.task) {
-      if (target.touched > 0.05) {
-        const speed = this.hero.moving ? 0.4 : 1;
-        target.task.progress = Math.min(1, target.task.progress + (dt / target.task.duration) * speed);
-        if (Math.random() < dt * 8) {
-          this.coinFly(this.hero.x, this.hero.y - 24, target.x, target.y - 12);
-        }
-        if (target.task.progress >= 1) this.completeBuildTask(target);
+    if (!target.task) return;
+    // Construction only starts when the player explicitly taps the context
+    // action. Staying near the site then advances the paid work.
+    if (target.touched > 0.05) {
+      const speed = this.hero.moving ? 0.4 : 1;
+      target.task.progress = Math.min(1, target.task.progress + (dt / target.task.duration) * speed);
+      if (Math.random() < dt * 8) {
+        this.coinFly(this.hero.x, this.hero.y - 24, target.x, target.y - 12);
       }
+      if (target.task.progress >= 1) this.completeBuildTask(target);
+    }
+  }
+
+  /**
+   * Context action requested by the player from the world prompt. Walking over
+   * a building no longer spends coins by itself: build, repair and upgrade are
+   * deliberate taps. That prevents accidental upgrades during movement.
+   */
+  activateActiveSlot(): void {
+    const slot = this.activeSlot;
+    if (!slot || this.paused) return;
+    const dist = Math.hypot(this.hero.x - slot.x, this.hero.y - slot.y);
+    if (dist > 90) return;
+    if (slot.task) return;
+    const b = slot.building;
+    if (b && b.hp <= 0) {
+      this.startBuildTask(slot, b.type, b.branch, false);
       return;
     }
-    const b = target.building;
-    const hp = b?.hp ?? 0;
-    if (b && hp <= 0) {
-      if (target.touched > 0.4) this.startBuildTask(target, b.type, b.branch, false);
-      return;
-    }
-    if (!b) {
-      if (target.touched < 0.45) return;
-      if (target.kind === 'free') {
-        // Never let the build sheet cover the battlefield during an assault,
-        // and only offer it once the hero actually stops on the slot.
-        if (this.phase !== 'prep' || this.hero.moving) return;
-        if (this.freeDismissed === target) return;
-        if (this.radialSlot !== target) {
-          this.radialSlot = target;
-          this.lastRadialSlot = target;
-          // Mark it dismissed before opening: closing the sheet pauses the game,
-          // so no further frame runs to notice the open -> closed transition.
-          this.freeDismissed = target;
-          this.host.showBuildMenu(target);
-          audio.play('click');
-        }
+    if (b) {
+      if (!canUpgrade(b.type, b.tier, this.save.dungeon)) {
+        this.host.toast(t('toast.maxTier', { n: this.save.dungeon }), 'info');
         return;
       }
-      this.startBuildTask(target, target.kind as BuildingType, 0, false);
-      target.touched = 0;
-      return;
-    }
-    if (target.touched < 0.45) return;
-    if (!canUpgrade(b.type, b.tier, this.save.dungeon)) {
-      if (target.touched > 0.5 && target.touched < 0.6) {
-    this.host.toast(t('toast.maxTier', { n: this.save.dungeon }), 'info');
+      const def = BUILDINGS[b.type];
+      if (def.branches && b.tier + 1 === 3) {
+        this.host.showBranchMenu(slot);
+        return;
       }
+      this.startBuildTask(slot, b.type, b.branch, true);
       return;
     }
-    const def = BUILDINGS[b.type];
-    const nextTier = b.tier + 1;
-    if (def.branches && nextTier === 3) {
-      this.host.showBranchMenu(target);
-      target.touched = -999;
+    if (slot.kind === 'free') {
+      this.radialSlot = slot;
+      this.host.showBuildMenu(slot);
       return;
     }
-    this.startBuildTask(target, b.type, b.branch, true);
-    target.touched = 0;
+    this.startBuildTask(slot, slot.kind as BuildingType, 0, false);
   }
 
   coinFly(x: number, y: number, tx: number, ty: number): void {
@@ -835,8 +821,7 @@ export class Game {
 
   reviveHero(): void {
     this.hero.hp = this.hero.maxHp * 0.6;
-    this.hero.x = this.worldSize / 2 + 40;
-    this.hero.y = this.worldSize / 2 + 70;
+    this.placeHeroAtGate();
     this.downTimer = 0;
     spawnText(this, this.hero.x, this.hero.y - 40, 'Relevé !', '#9fe3ff', 18);
     this.burst(this.hero.x, this.hero.y, '#9fe3ff', 20);
@@ -907,8 +892,8 @@ export class Game {
     }
     // A single corrupted frame must not poison the camera or spatial hash forever.
     if (!Number.isFinite(this.hero.x) || !Number.isFinite(this.hero.y)) {
-      this.hero.x = this.worldSize / 2;
-      this.hero.y = this.worldSize / 2 + 74;
+      this.hero.x = this.keepX;
+      this.hero.y = this.keepY + 96;
     }
     if (!Number.isFinite(this.hero.hp)) this.hero.hp = this.hero.maxHp;
     if (!Number.isFinite(this.donjonHp)) this.donjonHp = this.donjonMax;
@@ -968,6 +953,7 @@ export class Game {
       radius: def.radius * (def.boss ? 1.7 : 1),
       elite,
       attackCd: 0,
+      attackFlash: 0,
       hitFlash: 0,
       slowT: 0,
       slowPct: 0,

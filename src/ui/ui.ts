@@ -58,7 +58,7 @@ export class UI implements GameHost {
   private autoBtn!: HTMLButtonElement;
   private tutorialEl!: HTMLElement;
   private toastEl!: HTMLElement;
-  private buildTip!: HTMLElement;
+  private buildTip!: HTMLButtonElement;
   private portrait!: HTMLElement;
 
   activeTab = 'base';
@@ -119,7 +119,7 @@ export class UI implements GameHost {
     this.autoBtn = get('btn-auto') as HTMLButtonElement;
     this.tutorialEl = get('tutorial');
     this.toastEl = get('toast');
-    this.buildTip = get('build-tip');
+    this.buildTip = get('build-tip') as HTMLButtonElement;
     this.portrait = get('hero-portrait');
   }
 
@@ -149,6 +149,12 @@ export class UI implements GameHost {
     (document.getElementById('btn-menu') as HTMLButtonElement).addEventListener('click', () => this.showPause());
     (document.getElementById('btn-resources') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('base'));
     (document.getElementById('btn-crowns') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('crowns'));
+    this.buildTip.addEventListener('click', () => {
+      if (!this.game) return;
+      audio.init();
+      this.game.activateActiveSlot();
+      this.syncHud(true);
+    });
   }
 
   attach(game: Game, renderer: Renderer): void {
@@ -300,29 +306,57 @@ export class UI implements GameHost {
     const slot = g.activeSlot;
     if (!slot || g.phase === 'reward' || g.phase === 'defeat' || this.modalKind !== 'none') {
       this.buildTip.classList.remove('show');
+      this.buildTip.disabled = true;
       return;
     }
-    let text = '';
-    if (slot.building && slot.building.hp > 0) {
+    const role = (cat: string): string =>
+      cat === 'defense'
+        ? t('build.role.defense')
+        : cat === 'economy'
+          ? t('build.role.economy')
+          : cat === 'support'
+            ? t('build.role.support')
+            : t('build.role.deco');
+    let title = '';
+    let desc = '';
+    let action = '';
+    let disabled = false;
+    if (slot.task) {
+      const def = BUILDINGS[slot.task.type];
+      title = pick({ fr: def.names.fr[0], en: def.names.en[0] });
+      desc = t('build.inProgress');
+      action = `${Math.round(slot.task.progress * 100)} %`;
+      disabled = true;
+    } else if (slot.building && slot.building.hp > 0) {
       const b = slot.building;
       const def = BUILDINGS[b.type];
-      const name = pick({ fr: def.names.fr[b.tier - 1], en: def.names.en[b.tier - 1] });
-      if (b.tier < def.maxTier) {
-        const cost = Math.round(def.baseCost * Math.pow(1.5, b.tier) * Math.pow(1.7, this.save.dungeon - 1));
-        text = `${name} → ${t('common.tier', { n: b.tier + 1 })} · ◉ ${fmt(cost)}`;
+      title = pick({ fr: def.names.fr[b.tier - 1], en: def.names.en[b.tier - 1] });
+      desc = pick(def.desc);
+      if (b.tier >= def.maxTier) {
+        action = t('common.max');
+        disabled = true;
       } else {
-        text = `${name} · ${t('common.max')}`;
+        const cost = Math.round(def.baseCost * Math.pow(1.5, b.tier) * Math.pow(1.7, this.save.dungeon - 1));
+        action = `${t('build.actionUpgrade')} · ◉ ${fmt(cost)}`;
       }
     } else if (slot.building) {
-      text = `Détruit — ${t('build.tip')}`;
+      const def = BUILDINGS[slot.building.type];
+      title = pick({ fr: def.names.fr[0], en: def.names.en[0] });
+      desc = pick(def.desc);
+      action = t('build.actionRepair');
     } else if (slot.kind === 'free') {
-      text = t('radial.title');
+      title = t('build.free');
+      desc = t('build.freeDesc');
+      action = t('radial.title');
     } else {
       const def = BUILDINGS[slot.kind];
       const cost = Math.round(def.baseCost * Math.pow(1.7, this.save.dungeon - 1));
-      text = `${pick({ fr: def.names.fr[0], en: def.names.en[0] })} · ◉ ${fmt(cost)}`;
+      title = pick({ fr: def.names.fr[0], en: def.names.en[0] });
+      desc = `${role(def.cat)} · ${pick(def.desc)}`;
+      action = `${t('build.actionBuild')} · ◉ ${fmt(cost)}`;
     }
-    this.buildTip.textContent = text;
+    this.buildTip.innerHTML = `<span class="build-tip-copy"><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="build-tip-action">${esc(action)}</span>`;
+    this.buildTip.disabled = disabled;
     this.buildTip.classList.add('show');
   }
 
@@ -565,6 +599,8 @@ export class UI implements GameHost {
         return `<button class="build-option ${can ? '' : 'poor'}" data-action="build" data-arg="${type}">
           <span class="build-icon">${def.icon}</span>
           <span class="build-name">${esc(pick({ fr: def.names.fr[0], en: def.names.en[0] }))}</span>
+          <span class="build-role">${esc(def.cat === 'defense' ? t('build.role.defense') : def.cat === 'economy' ? t('build.role.economy') : def.cat === 'support' ? t('build.role.support') : t('build.role.deco'))}</span>
+          <span class="build-desc">${esc(pick(def.desc))}</span>
           <span class="build-cost">◉ ${fmt(cost)}</span>
         </button>`;
       })

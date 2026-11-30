@@ -21,6 +21,7 @@ export class HeroView {
   private legR = new THREE.Group();
   private head = new THREE.Group();
   private weaponPivot = new THREE.Group();
+  private slash: THREE.Mesh;
   private cape: THREE.Mesh | null = null;
   private mount: THREE.Group | null = null;
   private key = '';
@@ -36,7 +37,23 @@ export class HeroView {
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.5;
     this.group.add(ring);
+    const slashMat = new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    // A narrow blade trail, not a giant flat banana in front of the hero.
+    this.slash = new THREE.Mesh(new THREE.RingGeometry(17, 25, 28, 1, Math.PI * 0.16, Math.PI * 0.76), slashMat);
+    this.slash.rotation.x = -Math.PI / 2;
+    this.slash.position.y = 24;
+    this.slash.visible = false;
+    this.group.add(this.slash);
     markShadows(this.group);
+    this.slash.castShadow = false;
+    this.slash.receiveShadow = false;
   }
 
   private disposeVisual(): void {
@@ -365,10 +382,21 @@ export class HeroView {
   private animAttack(hero: RuntimeHero, walk: number): void {
     const attack = Math.max(0, Math.min(0.22, hero.anim)) / 0.22;
     const swing = attack > 0 ? Math.sin((1 - attack) * Math.PI) : 0;
-    this.armR.rotation.x = -swing * 1.75;
-    this.armR.rotation.z = 0.12 + swing * 0.35;
-    this.weaponPivot.rotation.z = 0.2 + swing * 0.8;
-    this.armL.rotation.x = -Math.sin(walk) * 0.12 - swing * 0.12;
+    this.armR.rotation.x = -swing * 1.95;
+    this.armR.rotation.z = 0.12 + swing * 0.5;
+    this.weaponPivot.rotation.z = 0.2 + swing * 0.95;
+    this.weaponPivot.rotation.x = swing * 0.18;
+    this.armL.rotation.x = -Math.sin(walk) * 0.12 - swing * 0.2;
+    // A bright arc follows the blade, and the whole torso leans into melee.
+    const slashMat = this.slash.material as THREE.MeshBasicMaterial;
+    slashMat.color.setHex(hero.id === 'archer' ? 0xffe0a0 : hero.id === 'mage' ? 0x9fe3ff : 0xffd166);
+    slashMat.opacity = swing * 0.4;
+    this.slash.visible = swing > 0.02;
+    this.slash.scale.setScalar(0.85 + swing * 0.35);
+    this.slash.rotation.z = (hero.dir > 0 ? -1 : 1) * (0.5 - swing * 1.6);
+    this.body.rotation.x = swing * 0.14;
+    this.visual.position.z = hero.dir > 0 ? swing * 2.5 : -swing * 2.5;
+    if (!this.slash.visible) this.visual.position.z *= 0.8;
   }
 }
 
@@ -392,43 +420,50 @@ function enemyBuilder(art: string, color: number, accent: number, boss: boolean)
   const eyes = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 2.2 });
   const humanoid = (h = 34, bulky = false): void => {
     const s = bulky ? 1.25 : 1;
-    b.box(14 * s, 17 * s, 9 * s, cloth, [0, 18 * s, 0]);
-    b.sphere(6.4 * s, skin, [0, 31 * s, 0], [1, 1.15, 1]);
-    b.box(2.4, 2.4, 1.2, eyes, [-2.2 * s, 32 * s, 5 * s]);
-    b.box(2.4, 2.4, 1.2, eyes, [2.2 * s, 32 * s, 5 * s]);
-    for (const x of [-4.5, 4.5]) {
-      b.box(4, 15, 4, dark, [x * s, 6 * s, 0]);
-      b.box(7, 11, 6.5, cloth, [x * s, 20 * s, 0], [0, 0, x > 0 ? -0.1 : 0.1]);
+    // Capsules instead of boxes: the old limb blocks read as oversized pixels
+    // at the game camera distance. Rounded silhouettes stay readable when many
+    // enemies are crowded together.
+    b.add(new THREE.CapsuleGeometry(7 * s, 15 * s, 5, 10), cloth, [0, 20 * s, 0]);
+    b.add(new THREE.SphereGeometry(6.2 * s, 16, 12), skin, [0, 31 * s, 0], undefined, [1, 1.12, 1]);
+    // Eyes sit on the surface of the head. The old boxes were slightly inside
+    // the sphere, which made every humanoid look like a faceless pill.
+    b.add(new THREE.SphereGeometry(1.35, 10, 7), eyes, [-2.3 * s, 32.2 * s, 5.85 * s]);
+    b.add(new THREE.SphereGeometry(1.35, 10, 7), eyes, [2.3 * s, 32.2 * s, 5.85 * s]);
+    b.box(7.4, 1.1, 1.2, dark, [0, 35.5 * s, 5.1 * s]);
+    for (const x of [-3.2, 3.2]) b.add(new THREE.ConeGeometry(1.2, 4.2, 6), bone, [x * s, 28.7 * s, 5.3 * s]);
+    for (const x of [-4.6, 4.6]) {
+      b.add(new THREE.CapsuleGeometry(2.2, 10, 4, 8), dark, [x * s, 7 * s, 0]);
+      b.add(new THREE.CapsuleGeometry(2.5, 8, 4, 8), cloth, [x * s, 21 * s, 0], [0, 0, x > 0 ? -0.22 : 0.22]);
+      b.add(new THREE.SphereGeometry(3.1 * s, 12, 8), skin, [x * s, 15 * s, 0]);
     }
-    b.box(2.2, 20, 2.2, metal, [8 * s, 18 * s, 2]);
-    b.box(8, 2, 2, metal, [8 * s, 28 * s, 2]);
-    if (h > 34) b.cylinder(1.2, 1.4, h - 20, metal, [-8 * s, 18 * s, 0], 5);
+    b.add(new THREE.CylinderGeometry(1.1, 1.3, 20, 8), metal, [8 * s, 18 * s, 2]);
+    b.add(new THREE.BoxGeometry(8, 2, 2), metal, [8 * s, 28 * s, 2]);
+    if (h > 34) b.add(new THREE.CylinderGeometry(1.1, 1.4, h - 20, 7), metal, [-8 * s, 18 * s, 0]);
     if (bulky) {
-      b.sphere(10, skin, [0, 20 * s, 0], [1.1, 1, 0.8]);
-      b.box(4, 5, 4, bone, [-5, 37 * s, 2]);
-      b.box(4, 5, 4, bone, [5, 37 * s, 2]);
+      b.add(new THREE.SphereGeometry(9, 16, 10), skin, [0, 20 * s, 0], undefined, [1.1, 1, 0.8]);
+      b.add(new THREE.CapsuleGeometry(2.4, 6, 4, 8), bone, [-5, 37 * s, 2], [0, 0, 0.35]);
+      b.add(new THREE.CapsuleGeometry(2.4, 6, 4, 8), bone, [5, 37 * s, 2], [0, 0, -0.35]);
     }
   };
   switch (art) {
     case 'wolf':
-      b.box(16, 8, 23, cloth, [0, 12, 0]);
-      b.sphere(6.5, skin, [0, 14, 14], [1, 1, 1.2]);
-      b.box(7, 5, 8, skin, [0, 13, 21]);
-      b.box(2, 2, 1.2, eyes, [-2.2, 15, 25.5]);
-      b.box(2, 2, 1.2, eyes, [2.2, 15, 25.5]);
-      b.box(6, 1.5, 2, bone, [0, 10, 25]);
-      for (const x of [-6, 6]) for (const z of [-7, 7]) b.box(3, 12, 3, dark, [x, 5, z]);
-      b.box(2, 2, 13, skin, [0, 16, -18], [0.4, 0, 0]);
+      b.add(new THREE.CapsuleGeometry(6.5, 14, 5, 10), cloth, [0, 12, 0], [Math.PI / 2, 0, 0]);
+      b.add(new THREE.SphereGeometry(6.5, 16, 12), skin, [0, 14, 14], undefined, [1, 1, 1.2]);
+      b.add(new THREE.CapsuleGeometry(3.4, 5, 4, 8), skin, [0, 13, 21], [Math.PI / 2, 0, 0]);
+      b.add(new THREE.BoxGeometry(2, 2, 1.2), eyes, [-2.2, 15, 25.5]);
+      b.add(new THREE.BoxGeometry(2, 2, 1.2), eyes, [2.2, 15, 25.5]);
+      b.add(new THREE.BoxGeometry(6, 1.5, 2), bone, [0, 10, 25]);
+      for (const x of [-6, 6]) for (const z of [-7, 7]) b.add(new THREE.CapsuleGeometry(1.7, 9, 4, 6), dark, [x, 6, z]);
+      b.add(new THREE.CapsuleGeometry(1.8, 12, 4, 6), skin, [0, 17, -18], [0.75, 0, 0]);
       break;
     case 'spider':
-      b.sphere(8, dark, [0, 11, 0], [1.1, 0.8, 1.3]);
-      b.sphere(4, skin, [0, 11, 10]);
-      for (const x of [-3, 3]) b.box(1.8, 1.8, 1.2, eyes, [x, 13, 13.5]);
+      b.add(new THREE.SphereGeometry(8, 16, 10), dark, [0, 11, 0], undefined, [1.1, 0.8, 1.3]);
+      b.add(new THREE.SphereGeometry(4.4, 14, 10), skin, [0, 11, 10]);
+      for (const x of [-3, 3]) b.add(new THREE.BoxGeometry(1.8, 1.8, 1.2), eyes, [x, 13, 13.5]);
       for (let i = 0; i < 4; i++) for (const side of [-1, 1]) {
-        const leg = b.box(2, 2, 20, dark, [side * (8 + i * 1.5), 8, -5 + i * 5], [0, side * (0.5 + i * 0.12), 0]);
-        void leg;
+        b.add(new THREE.CylinderGeometry(1.1, 1.3, 20, 6), dark, [side * (9 + i * 1.5), 8, -5 + i * 5], [0.7, side * 0.55, side * (0.45 + i * 0.1)]);
       }
-      b.sphere(4, cloth, [0, 14, -9], [0.8, 0.8, 1]);
+      b.add(new THREE.SphereGeometry(4, 12, 8), cloth, [0, 14, -9], undefined, [0.8, 0.8, 1]);
       break;
     case 'toad':
       b.sphere(12, skin, [0, 10, 0], [1.1, 0.85, 1]);
@@ -594,7 +629,8 @@ export class EnemyViews {
         const bob = e.def.flying ? Math.sin(anim * 2.5) * 1.5 : Math.abs(Math.sin(anim * 8 + e.id)) * 2.5;
         const hit = e.hitFlash > 0 ? 1 + e.hitFlash * 3 : 1;
         dummy.position.set(e.x, fly + bob, e.y);
-        dummy.rotation.set(0, (Number.isFinite(e.dir) ? e.dir : 0) > 0 ? -0.35 : Math.PI + 0.35, (Number.isFinite(e.slowPct) ? e.slowPct : 0) > 0 ? 0.08 : 0);
+        const atk = Number.isFinite(e.attackFlash) ? Math.max(0, Math.min(1, e.attackFlash / 0.28)) : 0;
+        dummy.rotation.set(-atk * 0.3, (Number.isFinite(e.dir) ? e.dir : 0) > 0 ? -0.35 : Math.PI + 0.35, (Number.isFinite(e.slowPct) ? e.slowPct : 0) > 0 ? 0.08 : 0);
         dummy.scale.set(scale * hit, scale * (1 - (e.hitFlash > 0 ? e.hitFlash * 0.5 : 0)), scale * hit);
         dummy.updateMatrix();
         for (const im of archetype.meshes) im.setMatrixAt(index, dummy.matrix);

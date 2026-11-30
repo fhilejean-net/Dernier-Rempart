@@ -67,6 +67,8 @@ export class Scenery {
   private worldSize = 900;
   private dungeon = 1;
   private chapter = 1;
+  private keepX = 450;
+  private keepY = 450;
   private loadPromise: Promise<void>;
 
   constructor(scene: THREE.Scene) {
@@ -104,11 +106,18 @@ export class Scenery {
     group.clear();
   }
 
-  rebuild(worldSize: number, dungeon: number, chapter: number): void {
-    const changed = worldSize !== this.worldSize || dungeon !== this.dungeon || chapter !== this.chapter;
+  rebuild(worldSize: number, dungeon: number, chapter: number, keepX = worldSize / 2, keepY = worldSize / 2): void {
+    const changed =
+      worldSize !== this.worldSize ||
+      dungeon !== this.dungeon ||
+      chapter !== this.chapter ||
+      Math.abs(keepX - this.keepX) > 0.5 ||
+      Math.abs(keepY - this.keepY) > 0.5;
     this.worldSize = worldSize;
     this.dungeon = dungeon;
     this.chapter = chapter;
+    this.keepX = keepX;
+    this.keepY = keepY;
     if (!changed && this.ground) return;
     if (this.ground) {
       this.group.remove(this.ground);
@@ -142,17 +151,22 @@ export class Scenery {
 
     const pathMat = MAT.path.clone();
     pathMat.map?.repeat.set(2, 8);
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(70, size + 180), pathMat);
-    path.rotation.x = -Math.PI / 2;
-    path.position.set(size / 2, 0.02, size / 2);
-    path.receiveShadow = true;
-    g.add(path);
-    const cross = new THREE.Mesh(new THREE.PlaneGeometry(62, size + 160), pathMat);
-    cross.rotation.x = -Math.PI / 2;
-    cross.rotation.z = Math.PI / 2;
-    cross.position.set(size / 2, 0.025, size / 2);
-    cross.receiveShadow = true;
-    g.add(cross);
+    const addPath = (width: number, length: number, x: number, z: number, turn = 0) => {
+      const path = new THREE.Mesh(new THREE.PlaneGeometry(width, length), pathMat);
+      path.rotation.x = -Math.PI / 2;
+      path.rotation.z = turn;
+      path.position.set(x, 0.02 + (turn === 0 ? 0 : 0.006), z);
+      path.receiveShadow = true;
+      g.add(path);
+    };
+    // One dominant south avenue, one east trade road and a crooked farm track.
+    // No baked-in cross: the settlement is not a diagram anymore.
+    const southLen = size - this.keepY + 150;
+    addPath(76, southLen, this.keepX + 6, this.keepY + southLen / 2 - 74);
+    const eastLen = size - this.keepX + 90;
+    addPath(48, eastLen, this.keepX + eastLen / 2 - 50, this.keepY + 10);
+    addPath(36, 310, this.keepX - 135, this.keepY + 145, 0.54);
+    addPath(34, 240, this.keepX + 70, this.keepY - 135, -0.38);
 
     // Plaza grows with the keep and gives the base a believable paved heart.
     const plazaR = 126 + dungeon * 8;
@@ -160,9 +174,25 @@ export class Scenery {
     plaza.material.color.setHex(0xd6c29d);
     (plaza.material as THREE.MeshBasicMaterial).opacity = 0.22;
     plaza.rotation.x = -Math.PI / 2;
-    plaza.position.set(size / 2, 0.05, size / 2);
+    plaza.position.set(this.keepX, 0.05, this.keepY);
     plaza.receiveShadow = true;
     g.add(plaza);
+
+    // A small irregular pond and rocky shelf on the west bank: nature, not a
+    // rectangular blue strip running beside the map edge.
+    if (chapter !== 5) {
+      const bank = new THREE.Mesh(new THREE.CircleGeometry(78, 22), MAT.dirt);
+      bank.rotation.x = -Math.PI / 2;
+      bank.scale.set(1.35, 0.72, 1);
+      bank.position.set(size * 0.13, 0.04, size * 0.72);
+      bank.receiveShadow = true;
+      g.add(bank);
+      const pond = new THREE.Mesh(new THREE.CircleGeometry(54, 20), MAT.water);
+      pond.rotation.x = -Math.PI / 2;
+      pond.scale.set(1.4, 0.78, 1);
+      pond.position.set(size * 0.13, 0.09, size * 0.72);
+      g.add(pond);
+    }
 
     if (chapter === 3) {
       const water = new THREE.Mesh(new THREE.CircleGeometry(68, 32), MAT.water);
@@ -173,7 +203,7 @@ export class Scenery {
     if (chapter === 5) {
       const snow = new THREE.Mesh(new THREE.CircleGeometry(plazaR + 30, 48), MAT.snow);
       snow.rotation.x = -Math.PI / 2;
-      snow.position.set(size / 2, 0.04, size / 2);
+      snow.position.set(this.keepX, 0.04, this.keepY);
       g.add(snow);
     }
     // Distant hills/mountains hide the hard map edge under the fog.
@@ -190,10 +220,23 @@ export class Scenery {
 
   private buildProps(size: number, dungeon: number, chapter: number): void {
     const rand = hash(size * 17 + dungeon * 31 + chapter * 101);
-    const center = size / 2;
-    const isNearPath = (x: number, z: number): boolean =>
-      Math.abs(x - center) < 65 || Math.abs(z - center) < 60;
-    const isNearBase = (x: number, z: number): boolean => Math.hypot(x - center, z - center) < 170 + dungeon * 4;
+    const center = this.keepX;
+    const centerZ = this.keepY;
+    const segmentDistance = (x: number, z: number, ax: number, az: number, bx: number, bz: number): number => {
+      const vx = bx - ax;
+      const vz = bz - az;
+      const len = vx * vx + vz * vz;
+      const t = len > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / len)) : 0;
+      return Math.hypot(x - (ax + vx * t), z - (az + vz * t));
+    };
+    const isNearPath = (x: number, z: number): boolean => {
+      if (segmentDistance(x, z, center + 6, centerZ - 80, center + 6, size + 40) < 62) return true;
+      if (segmentDistance(x, z, center - 30, centerZ + 10, size + 40, centerZ + 10) < 46) return true;
+      if (segmentDistance(x, z, center - 30, centerZ - 25, center - 280, centerZ + 230) < 38) return true;
+      if (segmentDistance(x, z, center + 20, centerZ - 40, center + 210, centerZ - 260) < 34) return true;
+      return false;
+    };
+    const isNearBase = (x: number, z: number): boolean => Math.hypot(x - center, z - centerZ) < 170 + dungeon * 4;
     const points = (count: number, margin: number, minBase: number): { x: number; z: number; rot: number; scale: number }[] => {
       const out: { x: number; z: number; rot: number; scale: number }[] = [];
       let guard = 0;
@@ -269,15 +312,15 @@ export class Scenery {
     // A small mill and bridge give the camp a lived-in silhouette.
     const b = new GeoBuilder();
     if (dungeon >= 3) {
-      b.cylinder(10, 14, 38, MAT.plaster, [center - 210, 19, center + 170], 10);
-      b.cone(21, 18, MAT.thatch, [center - 210, 47, center + 170], 10);
+      b.cylinder(10, 14, 38, MAT.plaster, [center - 210, 19, centerZ + 170], 10);
+      b.cone(21, 18, MAT.thatch, [center - 210, 47, centerZ + 170], 10);
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2;
-        b.box(2, 36, 3, MAT.woodDark, [center - 210 + Math.sin(a) * 12, 38, center + 170], [0, 0, a]);
+        b.box(2, 36, 3, MAT.woodDark, [center - 210 + Math.sin(a) * 12, 38, centerZ + 170], [0, 0, a]);
       }
     }
-    b.box(78, 4, 26, MAT.woodDark, [center + 220, 2, center - 130]);
-    for (let i = -3; i <= 3; i++) b.cylinder(2, 2, 12, MAT.wood, [center + 220 + i * 12, 4, center - 130], 6);
+    b.box(78, 4, 26, MAT.woodDark, [center + 220, 2, centerZ - 130]);
+    for (let i = -3; i <= 3; i++) b.cylinder(2, 2, 12, MAT.wood, [center + 220 + i * 12, 4, centerZ - 130], 6);
     const details = b.build();
     this.props.add(details);
   }

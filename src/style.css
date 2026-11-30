@@ -513,21 +513,30 @@ small { font-size: 0.78rem; }
   left: 50%;
   bottom: calc(186px + var(--safe-bottom));
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 7px 14px;
-  border-radius: 999px;
-  background: rgba(24, 19, 14, 0.82);
+  border-radius: 14px;
+  background: rgba(24, 19, 14, 0.9);
   border: 1px solid rgba(255, 229, 138, 0.35);
   color: var(--gold-2);
+  font: inherit;
   font-size: 0.76rem;
-  font-weight: bold;
   opacity: 0;
-  transition: opacity 0.2s;
+  transition: opacity 0.2s, border-color 0.2s;
   pointer-events: none;
-  max-width: 90vw;
-  text-align: center;
+  max-width: min(92vw, 520px);
+  text-align: left;
   z-index: 3;
 }
-.build-tip.show { opacity: 1; }
+.build-tip.show { opacity: 1; pointer-events: auto; }
+.build-tip.show:not(:disabled) { cursor: pointer; border-color: rgba(255, 229, 138, 0.7); }
+.build-tip:disabled { cursor: default; }
+.build-tip-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.build-tip-copy strong { color: var(--gold-2); font-size: 0.78rem; }
+.build-tip-copy small { color: var(--ink); font-size: 0.66rem; line-height: 1.2; opacity: 0.86; }
+.build-tip-action { flex: none; padding: 5px 9px; border-radius: 8px; background: rgba(255, 229, 138, 0.16); color: var(--gold-2); font-size: 0.66rem; font-weight: bold; white-space: nowrap; }
 #combo, #compass { display: none; }
 
 .debug-fps {
@@ -1044,17 +1053,19 @@ small { font-size: 0.78rem; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  padding: 8px 4px;
-  min-height: 78px;
+  gap: 2px;
+  padding: 8px 5px;
+  min-height: 118px;
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.22);
   border: 1px solid var(--line);
 }
 .build-option.poor { opacity: 0.45; }
 .build-icon { font-size: 1.4rem; }
-.build-name { font-size: 0.62rem; text-align: center; line-height: 1.1; }
-.build-cost { font-size: 0.6rem; color: var(--gold-2); }
+.build-name { font-size: 0.66rem; text-align: center; line-height: 1.1; }
+.build-role { font-size: 0.5rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.build-desc { font-size: 0.52rem; line-height: 1.15; text-align: center; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.build-cost { font-size: 0.6rem; color: var(--gold-2); margin-top: auto; }
 .branch-options { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 16px; }
 .branch-option {
   display: flex;

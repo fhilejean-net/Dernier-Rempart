@@ -106,6 +106,12 @@ export function spawnProjectile(
 function spawnCoin(g: Game, x: number, y: number, value: number, vx: number, vy: number, big = false): void {
   if (g.coins.length > 420) return;
   const c = g.poolCoins.pop() ?? ({} as Coin);
+  // Enemies can die just outside the walkable area. Never leave a coin
+  // stranded beyond the hero's reach: the old behaviour made edge drops
+  // impossible to collect.
+  const margin = 38;
+  x = clamp(x, margin, g.worldSize - margin);
+  y = clamp(y, margin, g.worldSize - margin);
   Object.assign(c, {
     alive: true,
     x,
@@ -271,6 +277,12 @@ export function damageEnemy(g: Game, e: Enemy, dmg: number, crit: boolean, sourc
   e.hitFlash = 0.16;
   g.doDamage(final, e.x, e.y - e.radius - 6, crit, source === 'hero' ? '#fff3c4' : source === 'tower' ? '#ffd8a8' : '#cdefff');
   if (crit) audio.play('crit', { volume: 0.55 });
+  if (source === 'hero' && !g.reducedFx) {
+    const sparks = crit ? 7 : 3;
+    for (let i = 0; i < sparks; i++) {
+      spawnParticle(g, e.x, e.y - 16, (Math.random() - 0.5) * 170, -40 - Math.random() * 110, crit ? '#ffe08a' : '#f2d6a2', 'spark', 0.28, 2.6, 120);
+    }
+  }
   if (e.hp <= 0) {
     g.killEnemy(e);
     if (g.tutorialStep === 3) g.tutorialKill();
@@ -485,12 +497,13 @@ function updateSoldiers(g: Game, dt: number): void {
 
 function updateEnemies(g: Game, dt: number): void {
   const hero = g.hero;
-  const donjonX = g.worldSize / 2;
-  const donjonY = g.worldSize / 2;
+  const donjonX = g.keepX;
+  const donjonY = g.keepY;
   for (const e of g.enemies) {
     if (!e.alive) continue;
     e.anim += dt;
     e.hitFlash = Math.max(0, e.hitFlash - dt);
+    e.attackFlash = Math.max(0, e.attackFlash - dt);
     if (e.burnT > 0) {
       e.burnT -= dt;
       e.hp -= e.burnDps * dt;
@@ -576,6 +589,7 @@ function updateEnemies(g: Game, dt: number): void {
       e.attackCd -= dt;
       if (e.attackCd <= 0) {
         e.attackCd = 1 / Math.max(0.1, e.def.attackRate);
+        e.attackFlash = 0.28;
         attackTarget(g, e, tx, ty, targetSlot, targetDonjon);
       }
     } else {
@@ -760,10 +774,27 @@ function impact(g: Game, p: Projectile): void {
   }
 }
 
+function collectCoin(g: Game, c: Coin): void {
+  c.alive = false;
+  g.poolCoins.push(c);
+  g.addCoins(c.value, c.x, c.y, g.phase === 'wave');
+  audio.play('coin', { pitch: 1 + Math.min(1, g.combo * 0.015), volume: 0.45 });
+  if (!g.reducedFx) {
+    spawnParticle(g, c.x, c.y, (Math.random() - 0.5) * 60, -60, '#ffe58a', 'star', 0.3, 4, 0);
+  }
+  if (g.tutorialStep === 2 && g.combo > 0) g.tutorialCoin();
+  if (Math.random() < 0.35 && g.save.settings.vibration) g.vibrate(4);
+}
+
 function updateCoins(g: Game, dt: number): void {
   const h = g.hero;
   for (const c of g.coins) {
     if (!c.alive) continue;
+    if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.value)) {
+      c.alive = false;
+      g.poolCoins.push(c);
+      continue;
+    }
     c.life += dt;
     c.spin += dt * 8;
     if (!c.grounded) {
@@ -780,6 +811,11 @@ function updateCoins(g: Game, dt: number): void {
     } else {
       c.y -= dt * 4;
     }
+    // Coins are physical 2D objects: keep them inside the hero's walkable
+    // area after every bounce, including drops from enemies killed at the rim.
+    c.x = clamp(c.x, 34, g.worldSize - 34);
+    c.y = clamp(c.y, 34, g.worldSize - 34);
+    if (c.x <= 35 || c.x >= g.worldSize - 35 || c.y <= 35 || c.y >= g.worldSize - 35) c.grounded = true;
     if (g.hero.hp > 0) {
       const dx = h.x - c.x;
       const dy = h.y - c.y;
@@ -789,23 +825,20 @@ function updateCoins(g: Game, dt: number): void {
         const pull = 520 + (magnet - d) * 5;
         c.x += (dx / (d || 1)) * pull * dt;
         c.y += (dy / (d || 1)) * pull * dt;
+      } else if (c.life > 2.5) {
+        // A coin that landed behind a building or was pushed out of a burst
+        // slowly drifts home instead of staying uncollectable forever.
+        const pull = 95 + Math.min(240, c.life * 22);
+        c.x += (dx / (d || 1)) * pull * dt;
+        c.y += (dy / (d || 1)) * pull * dt;
       }
       if (d < 26 || (d < 40 && c.grounded && magnet > 200)) {
-        c.alive = false;
-        g.poolCoins.push(c);
-        g.addCoins(c.value, c.x, c.y, g.phase === 'wave');
-        audio.play('coin', { pitch: 1 + Math.min(1, g.combo * 0.015), volume: 0.45 });
-        if (!g.reducedFx) {
-          spawnParticle(g, c.x, c.y, (Math.random() - 0.5) * 60, -60, '#ffe58a', 'star', 0.3, 4, 0);
-        }
-        if (g.tutorialStep === 2 && g.combo > 0) g.tutorialCoin();
-        if (Math.random() < 0.35 && g.save.settings.vibration) g.vibrate(4);
+        collectCoin(g, c);
+        continue;
       }
     }
-    if (c.life > 120) {
-      c.alive = false;
-      g.poolCoins.push(c);
-    }
+    // Last-resort safety net: a coin must never be lost to a stuck spot.
+    if (c.life > 18) collectCoin(g, c);
   }
   let w = 0;
   for (let i = 0; i < g.coins.length; i++) {

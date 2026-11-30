@@ -1,0 +1,146 @@
+import * as THREE from 'three';
+import { GeoBuilder, MAT, addCrenellations, addFlag, addTorch, markShadows } from './materials';
+
+/**
+ * Outer bailey around the keep. It starts as a wooden palisade at Dungeon 2
+ * and becomes a stone fortress with a moat, gatehouses and bastions later.
+ * The tower/camp itself is untouched: this is the visible settlement wall.
+ */
+export function rampartModel(level: number, worldSize: number, cx: number, cz: number): THREE.Group {
+  const b = new GeoBuilder();
+  const lvl = Math.max(1, Math.min(10, level));
+  if (lvl < 2) return new THREE.Group();
+
+  const half = worldSize / 2;
+  const radius = half * 0.72;
+  const stone = lvl >= 4;
+  const wallH = stone ? 18 + Math.min(20, lvl * 3) : 12 + lvl * 2;
+  const stoneBase = MAT.stone.clone();
+  stoneBase.color.setHex(0xc6baa4);
+  stoneBase.roughness = 0.92;
+  const capBase = MAT.stoneLight.clone();
+  capBase.color.setHex(0xd8ccb6);
+  const material = stone ? stoneBase : MAT.wood;
+  const cap = stone ? capBase : MAT.wood;
+  const gates = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+  const gateHalf = lvl >= 6 ? 0.12 : 0.095;
+  const segments = 34;
+
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    if (gates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < gateHalf)) continue;
+    const x = cx + Math.cos(a) * radius;
+    const z = cz + Math.sin(a) * radius;
+    const chord = 2 * radius * Math.sin(Math.PI / segments) * 1.06;
+    // A little height variation keeps the ring from looking machined.
+    const h = wallH + (i % 5 === 0 ? 3 : i % 3 === 0 ? -2 : 0);
+    if (stone) {
+      b.box(chord, h, 9, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
+      b.box(chord + 2, 2.4, 12, cap, [x, h + 1, z], [0, -a - Math.PI / 2, 0]);
+      if (i % 2 === 0) {
+        const tx = Math.cos(a + Math.PI / 2);
+        const tz = Math.sin(a + Math.PI / 2);
+        for (const o of [-0.27, 0, 0.27]) {
+          b.box(4.6, 4, 6, cap, [x + tx * chord * o, h + 3.4, z + tz * chord * o], [0, -a - Math.PI / 2, 0]);
+        }
+      }
+    } else {
+      const tx = Math.cos(a + Math.PI / 2);
+      const tz = Math.sin(a + Math.PI / 2);
+      // A solid log wall behind the posts, not a picket fence with daylight
+      // showing through it. The pointed posts read as a real palisade at the
+      // camera distance.
+      b.box(chord, h * 0.72, 6.4, MAT.wood, [x, h * 0.36, z], [0, -a - Math.PI / 2, 0]);
+      b.box(chord, 1.8, 8, MAT.woodDark, [x, h * 0.55, z], [0, -a - Math.PI / 2, 0]);
+      for (let j = -2; j <= 2; j++) {
+        const px = x + tx * (j * chord) / 5;
+        const pz = z + tz * (j * chord) / 5;
+        b.cylinder(2.2, 2.8, h + 2, material, [px, (h + 2) / 2, pz], 6);
+        b.cone(2.8, 5, material, [px, h + 4, pz], 6);
+      }
+    }
+    if (i % 7 === 3) {
+      const towerH = h + (stone ? 16 : 8);
+      b.cylinder(7, 9, towerH, material, [x, towerH / 2, z], 10);
+      b.cylinder(10, 8, 4, cap, [x, towerH + 2, z], 10);
+      addCrenellations(b, x, towerH + 5, z, 20, 5, cap, 4);
+      if (stone && lvl >= 5) b.cone(11, 10, lvl >= 8 ? MAT.tileGold : MAT.tile, [x, towerH + 12, z], 8);
+    }
+  }
+
+  // Four gates line up with the four attack roads. The southern one is the
+  // main gate; the others are smaller posterns with their own flanking towers.
+  for (const gate of gates) {
+    const gx = cx + Math.cos(gate) * radius;
+    const gz = cz + Math.sin(gate) * radius;
+    const tx = Math.cos(gate + Math.PI / 2);
+    const tz = Math.sin(gate + Math.PI / 2);
+    const gateWidth = gate === Math.PI * 0.5 ? 48 : 36;
+    const gateH = wallH + 12;
+    for (const side of [-1, 1]) {
+      const x = gx + tx * side * gateWidth;
+      const z = gz + tz * side * gateWidth;
+      b.cylinder(6, 8, gateH, material, [x, gateH / 2, z], 10);
+      b.cylinder(9, 7, 3, cap, [x, gateH + 1, z], 10);
+      addCrenellations(b, x, gateH + 4, z, 17, 4, cap, 4);
+      if (stone && lvl >= 7) b.cone(9, 9, MAT.tile, [x, gateH + 10, z], 8);
+    }
+    b.box(gateWidth * 2, 3, 8, cap, [gx, gateH - 5, gz], [0, -gate - Math.PI / 2, 0]);
+    b.box(gateWidth * 2 - 8, 7, 2, MAT.ironDark, [gx, 5, gz], [0, -gate - Math.PI / 2, 0]);
+    if (lvl >= 3) addFlag(b, gx + tx * gateWidth * 0.7, gz + tz * gateWidth * 0.7, gateH + 14, gate === Math.PI * 0.5 ? MAT.clothRed : MAT.clothBlue);
+  }
+
+  // A deliberately oversized bastion on the north-west makes the silhouette
+  // asymmetrical instead of a perfect circle.
+  const ba = Math.PI * 1.18;
+  const bx = cx + Math.cos(ba) * radius;
+  const bz = cz + Math.sin(ba) * radius;
+  const bastionH = wallH + 26;
+  b.cylinder(13, 16, bastionH, material, [bx, bastionH / 2, bz], 12);
+  b.cylinder(17, 13, 4, cap, [bx, bastionH + 2, bz], 12);
+  addCrenellations(b, bx, bastionH + 6, bz, 31, 7, cap, 5);
+  if (lvl >= 5) {
+    b.cone(18, 14, MAT.tile, [bx, bastionH + 15, bz], 10);
+    addFlag(b, bx, bz, bastionH + 22, MAT.clothRed);
+  }
+
+  if (lvl >= 5) {
+    const bank = new THREE.Mesh(new THREE.RingGeometry(radius + 4, radius + 50, 48), MAT.dirt);
+    bank.rotation.x = -Math.PI / 2;
+    bank.position.set(cx, 0.035, cz);
+    bank.receiveShadow = true;
+    const moatMat = MAT.water.clone();
+    moatMat.color.setHex(0x2e667c);
+    moatMat.opacity = 0.72;
+    const moat = new THREE.Mesh(new THREE.RingGeometry(radius + 13, radius + 41, 48), moatMat);
+    moat.rotation.x = -Math.PI / 2;
+    moat.position.set(cx, 0.085, cz);
+    moat.receiveShadow = true;
+    // Wooden bridges keep the gates readable over the water.
+    for (const gate of gates) {
+      const bx = cx + Math.cos(gate) * (radius + 27);
+      const bz = cz + Math.sin(gate) * (radius + 27);
+      b.box(34, 2.4, 56, MAT.wood, [bx, 2.6, bz], [0, -gate - Math.PI / 2, 0]);
+      for (let i = -2; i <= 2; i++) {
+        b.box(2, 3, 56, MAT.woodDark, [bx + Math.cos(gate + Math.PI / 2) * i * 7, 4.3, bz + Math.sin(gate + Math.PI / 2) * i * 7], [0, -gate - Math.PI / 2, 0]);
+      }
+    }
+    // The moat is separate from the merged geometry so it can stay transparent.
+    const group = b.build();
+    markShadows(group);
+    group.add(bank);
+    group.add(moat);
+    return group;
+  }
+
+  if (lvl >= 3) {
+    for (const gate of gates) {
+      const gx = cx + Math.cos(gate) * (radius + 4);
+      const gz = cz + Math.sin(gate) * (radius + 4);
+      addTorch(b, gx + Math.cos(gate + Math.PI / 2) * 30, gz + Math.sin(gate + Math.PI / 2) * 30, 2);
+    }
+  }
+  const group = b.build();
+  markShadows(group);
+  return group;
+}

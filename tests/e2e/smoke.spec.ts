@@ -16,7 +16,7 @@ type Runtime = {
     hero: { x: number; y: number };
     plan: { total: number };
   };
-  ui: { modalKind: string };
+  ui: { modalKind: string; syncHud: (force?: boolean) => void };
   renderer: { zoom: number };
 };
 
@@ -46,18 +46,29 @@ for (const viewport of viewports) {
     await expect(page.locator('#btn-launch')).toBeVisible();
     await expect(page.locator('#btn-kingdom')).toBeVisible();
 
-    // Build by presence: teleporting the hero is the deterministic part of the gesture.
-    const build = await page.evaluate(() => {
+    // Build deliberately: walking near the plot must not spend coins, then the
+    // player taps the world context button to start construction.
+    const slotId = await page.evaluate(() => {
       const g = window.dernierRempart.game;
       const slot = g.slots.find((s) => !s.building && s.kind !== 'free' && s.unlock <= 1);
       if (!slot) return null;
       g.hero.x = slot.x;
       g.hero.y = slot.y;
-      for (let i = 0; i < 220; i++) g.update(0.05);
-      return { id: slot.id, built: !!g.save.buildings[slot.id], tier: g.save.buildings[slot.id]?.tier ?? 0 };
+      g.update(0.05);
+      window.dernierRempart.ui.syncHud(true);
+      return slot.id;
     });
-    expect(build).not.toBeNull();
-    expect(build?.built).toBe(true);
+    expect(slotId).not.toBeNull();
+    const untouched = await page.evaluate((id) => !window.dernierRempart.game.save.buildings[id], slotId);
+    expect(untouched, 'approcher un bâtiment ne doit pas l’acheter').toBe(true);
+    await expect(page.locator('#build-tip')).toContainText(/Construire|Build/);
+    await page.locator('#build-tip').click();
+    const build = await page.evaluate((id) => {
+      const g = window.dernierRempart.game;
+      for (let i = 0; i < 220; i++) g.update(0.05);
+      return { id, built: !!g.save.buildings[id], tier: g.save.buildings[id]?.tier ?? 0 };
+    }, slotId);
+    expect(build.built).toBe(true);
 
     // Launch the wave through the real button, then advance the simulation faster than real time.
     await page.locator('#btn-launch').click();

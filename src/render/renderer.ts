@@ -13,6 +13,7 @@ import { MAT } from './three/materials';
 import { buildingModel, donjonModel, ghostModel } from './three/buildings3d';
 import { EnemyViews, HeroView } from './three/characters3d';
 import { Scenery } from './three/scenery';
+import { rampartModel } from './three/ramparts';
 
 export class Renderer {
   canvas: HTMLCanvasElement;
@@ -40,6 +41,8 @@ export class Renderer {
   private enemies: EnemyViews;
   private donjonGroup: THREE.Group | null = null;
   private donjonLevel = 0;
+  private ramparts: THREE.Group | null = null;
+  private rampartKey = '';
   private slotViews = new Map<string, { group: THREE.Group | null; ring: THREE.Mesh | null; glow: THREE.Mesh | null; ghost: THREE.Group | null; key: string }>();
   private coinMesh: THREE.InstancedMesh;
   private soldierMesh: THREE.InstancedMesh;
@@ -178,7 +181,7 @@ export class Renderer {
     this.vignette = document.getElementById('vignette');
     this.resize();
     this.scenery.whenReady(() => {
-      this.scenery.rebuild(this.worldSize || 900, 1, this.chapter || 1);
+      this.scenery.rebuild(this.worldSize || 900, 1, this.chapter || 1, (this.worldSize || 900) / 2, (this.worldSize || 900) / 2);
     });
   }
 
@@ -355,11 +358,25 @@ export class Renderer {
       this.donjonGroup = null;
     }
     const group = donjonModel(g.save.dungeon);
-    group.position.set(g.worldSize / 2, 0, g.worldSize / 2);
+    group.position.set(g.keepX, 0, g.keepY);
     group.rotation.y = -0.1;
     this.scene.add(group);
     this.donjonGroup = group;
     this.donjonLevel = g.save.dungeon;
+  }
+
+  private syncRamparts(g: Game): void {
+    const key = `${g.save.dungeon}|${g.worldSize}|${g.keepX.toFixed(1)}|${g.keepY.toFixed(1)}`;
+    if (key === this.rampartKey && this.ramparts) return;
+    if (this.ramparts) {
+      this.scene.remove(this.ramparts);
+      this.ramparts = null;
+    }
+    this.rampartKey = key;
+    if (g.save.dungeon < 2) return;
+    const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY);
+    this.scene.add(group);
+    this.ramparts = group;
   }
 
   private slotKey(slot: SlotRuntime): string {
@@ -579,8 +596,6 @@ export class Renderer {
     const seen = new Set<string>();
     for (const slot of g.slots) {
       if (slot.unlock > g.save.dungeon) continue;
-      const isBuildable = !slot.building || slot.task;
-      if (!isBuildable) continue;
       seen.add(slot.id);
       let label = this.slotLabels.get(slot.id);
       if (!label) {
@@ -592,10 +607,18 @@ export class Renderer {
       if (slot.task) {
         const percent = Math.round(slot.task.progress * 100);
         label.innerHTML = `<strong>${percent}%</strong><span>${esc(t('world.build'))}</span>`;
+      } else if (slot.building) {
+        const b = slot.building;
+        const def = BUILDINGS[b.type];
+        const name = pick({ fr: def.names.fr[Math.min(def.names.fr.length - 1, b.tier - 1)], en: def.names.en[Math.min(def.names.en.length - 1, b.tier - 1)] });
+        const state = b.hp <= 0 ? t('build.actionRepair') : `${t('common.tier', { n: b.tier })}`;
+        label.innerHTML = `<strong>${esc(name)}</strong><span>${esc(state)}</span>`;
+        label.title = `${name} — ${pick(def.desc)}`;
       } else {
         const name = slot.kind === 'free' ? t('slot.choose') : pick({ fr: BUILDINGS[slot.kind].names.fr[0], en: BUILDINGS[slot.kind].names.en[0] });
         const cost = slot.kind === 'free' ? '' : ` · ◉ ${fmt(costForBuild(slot.kind, g.save.dungeon))}`;
         label.innerHTML = `<strong>${esc(name)}</strong><span>${esc(cost)}</span>`;
+        label.title = slot.kind === 'free' ? t('build.freeDesc') : pick(BUILDINGS[slot.kind].desc);
       }
       const p = this.project(slot.x, slot.y, 32);
       const near = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y) < 230;
@@ -661,10 +684,11 @@ export class Renderer {
   draw(g: Game, dt: number): void {
     this.time += dt;
     this.setQuality(g);
-    this.scenery.rebuild(g.worldSize, g.save.dungeon, chapterOf(g.wave));
+    this.scenery.rebuild(g.worldSize, g.save.dungeon, chapterOf(g.wave), g.keepX, g.keepY);
     this.chapter = chapterOf(g.wave);
     this.worldSize = g.worldSize;
     this.syncDonjon(g);
+    this.syncRamparts(g);
     this.syncSlots(g);
     this.heroView.update(g.hero, g.save, dt);
     this.enemies.update(g.enemies, dt);
@@ -677,14 +701,15 @@ export class Renderer {
     this.updateDayNight(g);
     // Torches are placed around the base; they only emit light at night.
     const torches = g.slots.filter((s) => s.building?.type === 'torch' || s.building?.type === 'forge').slice(0, this.torchLights.length);
-    const center = g.worldSize / 2;
+    const center = g.keepX;
+    const centerZ = g.keepY;
     this.torchLights.forEach((light, i) => {
       const slot = torches[i];
       const fallback = [
-        [center - 74, center + 50],
-        [center + 74, center + 50],
-        [center - 62, center - 48],
-        [center + 62, center - 48],
+        [center - 74, centerZ + 50],
+        [center + 74, centerZ + 50],
+        [center - 62, centerZ - 48],
+        [center + 62, centerZ - 48],
       ][i];
       light.position.set(slot?.x ?? fallback[0], 42, slot?.y ?? fallback[1]);
     });

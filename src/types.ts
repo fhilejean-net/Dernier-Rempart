@@ -261,6 +261,8 @@ export interface Enemy {
   radius: number;
   elite: boolean;
   attackCd: number;
+  /** Short visible wind-up after a strike. */
+  attackFlash: number;
   hitFlash: number;
   slowT: number;
   slowPct: number;

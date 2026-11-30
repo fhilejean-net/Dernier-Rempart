@@ -671,13 +671,15 @@ export function donjonModel(level: number): THREE.Group {
     const stone = lvl >= 4;
     const wallR = 74;
     const wallH = stone ? 24 + lvl * 2 : 15;
-    const material = stone ? MAT.stone : MAT.woodDark;
+    const material = stone ? MAT.stone : MAT.wood;
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2;
       // Leave a southern gate opening.
       if (a > Math.PI * 0.38 && a < Math.PI * 0.62) continue;
-      b.box(14, wallH, 5, material, [Math.cos(a) * wallR, wallH / 2, Math.sin(a) * wallR], [0, -a, 0]);
-      if (i % 3 === 0) b.box(9, wallH + 8, 10, material, [Math.cos(a) * wallR, (wallH + 8) / 2, Math.sin(a) * wallR], [0, -a, 0]);
+      // Boxes must run tangentially, otherwise every wall panel points at the
+      // keep like a spoke and the ring springs huge gaps.
+      b.box(26, wallH, 6, material, [Math.cos(a) * wallR, wallH / 2, Math.sin(a) * wallR], [0, -a - Math.PI / 2, 0]);
+      if (i % 3 === 0) b.box(11, wallH + 8, 12, stone ? MAT.stone : MAT.wood, [Math.cos(a) * wallR, (wallH + 8) / 2, Math.sin(a) * wallR], [0, -a - Math.PI / 2, 0]);
     }
     for (const x of [-11, 11]) {
       b.cylinder(5, 6, wallH + 14, material, [x, (wallH + 14) / 2, 70], 8);
@@ -690,9 +692,17 @@ export function donjonModel(level: number): THREE.Group {
   if (lvl >= 2) {
     const keepH = 48 + lvl * 9;
     const keepW = 44 + lvl * 3;
-    b.box(keepW, keepH, keepW, lvl >= 4 ? MAT.stone : MAT.woodDark, [0, keepH / 2 + 5, 0]);
-    b.box(keepW + 8, 5, keepW + 8, MAT.stoneLight, [0, keepH + 6, 0]);
-    addCrenellations(b, 0, keepH + 10, 0, keepW + 8, 7, lvl >= 4 ? MAT.stoneLight : MAT.woodDark, 5);
+    b.box(keepW, keepH, keepW, lvl >= 4 ? MAT.stone : MAT.plaster, [0, keepH / 2 + 5, 0]);
+    b.box(keepW + 8, 5, keepW + 8, lvl >= 4 ? MAT.stoneLight : MAT.wood, [0, keepH + 6, 0]);
+    addCrenellations(b, 0, keepH + 10, 0, keepW + 8, 7, lvl >= 4 ? MAT.stoneLight : MAT.wood, 5);
+    if (lvl < 4) {
+      // Timber-framed lower floor keeps the early keep from reading as a dark
+      // wooden box at the game camera angle.
+      for (const x of [-keepW * 0.35, keepW * 0.35]) {
+        b.box(3, keepH * 0.7, 2, MAT.woodDark, [x, keepH * 0.4, keepW / 2 + 1]);
+      }
+      b.box(keepW + 2, 3, 2.4, MAT.woodDark, [0, keepH * 0.3, keepW / 2 + 1]);
+    }
     for (let i = 0; i < Math.min(3, lvl - 1); i++) {
       b.box(keepW - 10, keepH * 0.14, 1.4, MAT.window, [0, 18 + i * keepH * 0.22, keepW / 2 + 0.5]);
     }
