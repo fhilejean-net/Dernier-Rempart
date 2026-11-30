@@ -90,9 +90,12 @@ test.describe('version déployée', () => {
     const mouseAfter = await hero(page);
     expect(Math.abs(mouseAfter.x - mouseBefore.x) + Math.abs(mouseAfter.y - mouseBefore.y)).toBeGreaterThan(2);
 
-    // Stopping on a free slot opens the radial build sheet; close it with the
-    // real UI before launching so a legit gameplay modal cannot mask a bug.
+    // Stopping on a free slot opens the radial build sheet after a short
+    // dwell. Wait for that gameplay transition, then close it with the real
+    // UI before launching so a legit modal cannot mask an input bug.
+    await page.waitForTimeout(750);
     await closeBuildSheet(page);
+    await page.waitForTimeout(150);
 
     // Launch through the real UI. On a touch project use a real touch tap.
     const launch = page.getByRole('button', { name: /Lancer la vague/ });
