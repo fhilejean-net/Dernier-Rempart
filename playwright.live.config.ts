@@ -16,7 +16,8 @@ export default defineConfig({
   use: {
     baseURL: LIVE_URL ?? 'https://fhilejean-net.github.io/Dernier-Rempart/',
     trace: 'retain-on-failure',
-    launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
+    // WebKit rejects Chromium-only flags such as --autoplay-policy: keep launch
+    // options per-project so Safari can actually start in CI.
   },
   projects: [
     {

@@ -299,6 +299,7 @@ export class Game {
     this.prepLeft = 0;
     this.bossKilled = false;
     this.bossEnemy = null;
+    this.radialSlot = null;
     this.host.closeModal();
     this.host.syncHud();
     // Tavern buffs at the start of each wave.
@@ -685,6 +686,8 @@ export class Game {
     if (!b) {
       if (target.touched < 0.45) return;
       if (target.kind === 'free') {
+        // Never let the build sheet cover the battlefield during an assault.
+        if (this.phase !== 'prep') return;
         if (this.radialSlot !== target) {
           this.radialSlot = target;
           this.host.showBuildMenu(target);
