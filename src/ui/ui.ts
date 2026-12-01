@@ -429,11 +429,14 @@ export class UI implements GameHost {
     const combo = g.combo;
     if (combo >= 3 && g.phase === 'wave') {
       const bonus = combo >= 10 ? ` <i class="combo-bonus">+${Math.round(Math.min(0.5, (combo - 4) * 0.01) * 100)} % ◉</i>` : '';
-      this.comboEl.innerHTML = `×${combo}${bonus}`;
+      const frenzy = g.frenzy > 0 ? ` <i class="combo-frenzy">${pick({ fr: 'FRÉNÉSIE', en: 'FRENZY' })} ${Math.ceil(g.frenzy)}s</i>` : '';
+      this.comboEl.innerHTML = `×${combo}${bonus}${frenzy}`;
       this.comboEl.classList.add('show');
+      this.comboEl.classList.toggle('frenzied', g.frenzy > 0);
       this.comboEl.style.setProperty('--combo-scale', String(Math.min(1.35, 1 + combo * 0.012)));
     } else {
       this.comboEl.classList.remove('show');
+      this.comboEl.classList.remove('frenzied');
     }
   }
 

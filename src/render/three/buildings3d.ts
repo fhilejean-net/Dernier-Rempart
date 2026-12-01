@@ -647,12 +647,17 @@ export function ghostModel(type: BuildingType): THREE.Group {
 export function donjonModel(level: number): THREE.Group {
   const b = new GeoBuilder();
   const lvl = Math.max(1, Math.min(10, level));
-  const innerWood = new THREE.MeshStandardMaterial({ color: 0x6d472f, roughness: 0.92 });
-  const innerDark = new THREE.MeshStandardMaterial({ color: 0x452d1f, roughness: 0.94 });
+  const innerWood = new THREE.MeshStandardMaterial({ color: 0xa9744a, roughness: 0.9 });
+  const innerDark = new THREE.MeshStandardMaterial({ color: 0x72482b, roughness: 0.92 });
+  // Slate without the clay-tile map: multiplying the dark tile texture by a
+  // blue tint turned both keep roofs into black silhouettes at 55°.
+  const slate = new THREE.MeshStandardMaterial({ color: 0x6f9bc9, roughness: 0.68, metalness: 0.04, flatShading: true });
   const innerThatch = MAT.thatchDark;
   // A low kerb, not an 8-unit mound: the old platform buried the hero's legs
   // and its stretched cylinder-cap UVs turned the apron into a flat beige ring.
-  b.cylinder(124, 132, 1.0, MAT.dirt, [0, 0.5, 0], 32);
+  // It now stops inside the palisade (r=76): the previous r=132 disk painted a
+  // chocolate-coloured ring over a third of the screen and buried the grass.
+  b.cylinder(66, 72, 1.0, MAT.dirt, [0, 0.5, 0], 32);
 
   // Three rings of settlement grow around the keep with the dungeon level.
   const houseCount = Math.min(12, Math.max(0, lvl - 2) * 2);
@@ -718,7 +723,7 @@ export function donjonModel(level: number): THREE.Group {
     // A hall attached to the keep, with a real roof, windows and chimney.
     b.box(44, 4, 30, MAT.stoneDark, [0, 3, -30]);
     b.box(40, 16, 26, MAT.wood, [0, 11, -30]);
-    b.gable(45, 14, 30, MAT.tile, [0, 19, -30]);
+    b.gable(45, 14, 30, slate, [0, 19, -30]);
     b.box(12, 14, 2, MAT.woodDark, [0, 9, -16.6]);
     addWindow(b, -13, 11, -16.4, 4, 5);
     addWindow(b, 13, 11, -16.4, 4, 5);
@@ -726,14 +731,50 @@ export function donjonModel(level: number): THREE.Group {
     b.cylinder(2.8, 4.4, 3, MAT.stone, [-15, 35, -38], 6);
     for (const x of [-18, -6, 6, 18]) b.box(2.4, 18, 2, MAT.woodDark, [x, 12, -16.2]);
 
-    // Central timber keep and its stone footing.
-    b.cylinder(25, 28, 6, MAT.stoneDark, [0, 3, 0], 12);
-    b.cylinder(18, 22, 37, MAT.wood, [0, 24, 0], 10);
-    b.cylinder(21, 21, 3, MAT.woodDark, [0, 43, 0], 10);
-    b.cone(27, 23, MAT.tile, [0, 55, 0], 10);
-    b.sphere(4.5, MAT.window, [0, 22, 20], [1.5, 1.1, 0.4]);
-    b.box(7, 9, 2, MAT.woodDark, [0, 10, 22]);
-    for (const x of [-11, 11]) b.box(2.2, 20, 2, MAT.woodDark, [x, 24, 20.8]);
+    // Central keep. The old round timber drum with a cone hat read as a
+    // mushroom under the 55° camera; a square half-timbered tower with a steep
+    // cross-gabled roof, a balcony and a banner reads as the seat of power.
+    b.box(34, 10, 34, MAT.stoneDark, [0, 5, 0]);
+    b.box(30, 56, 30, MAT.plaster, [0, 38, 0]);
+    addTimberFrame(b, 30, 56, 30, 10);
+    b.box(37, 3, 37, MAT.woodDark, [0, 67, 0]);
+    addCrenellations(b, 0, 70, 0, 36, 3.2, MAT.woodDark, 6);
+    b.gable(38, 24, 36, slate, [0, 69, 0]);
+    b.gable(33, 20, 38, slate, [0, 69, 0], Math.PI / 2);
+    // A gold ridge line catches the light and separates the two slate slopes.
+    b.box(42, 1.4, 2.4, MAT.gold, [0, 93, 0]);
+    b.box(2.4, 1.4, 42, MAT.gold, [0, 89, 0]);
+    b.box(11, 19, 2.4, MAT.woodDark, [0, 19, 15.6]);
+    b.box(13, 2, 3, MAT.woodDark, [0, 29, 16.2]);
+    addWindow(b, -9.5, 45, 15.4, 5, 8);
+    addWindow(b, 9.5, 45, 15.4, 5, 8);
+    addWindow(b, 0, 45, 15.4, 5, 8);
+    for (const side of [-1, 1]) {
+      b.box(0.8, 8, 5, MAT.window, [side * 15.2, 45, 0]);
+      b.box(2.4, 1.2, 6.2, MAT.woodDark, [side * 15.4, 49.4, 0]);
+      b.box(2.4, 1.2, 6.2, MAT.stoneLight, [side * 15.4, 40.4, 0]);
+    }
+    b.cylinder(4.2, 4.8, 26, MAT.stoneDark, [-10, 82, -9], 6);
+    b.box(6.4, 2.4, 6.4, MAT.stone, [-10, 96, -9]);
+    b.cylinder(0.7, 1, 28, MAT.woodDark, [0, 96, 0], 6);
+    b.box(11, 7, 0.8, MAT.clothRed, [5.6, 108, 0]);
+    b.box(2.4, 2.4, 1.2, MAT.gold, [0, 111, 0]);
+    b.box(3.4, 3.4, 3.4, MAT.gold, [0, 70, 16]);
+
+    // Courtyard life: a well with its little roof, a handcart and barrels.
+    // The fort is a home, not an empty parade ground.
+    b.cylinder(9, 10, 5, MAT.stoneLight, [-36, 2.5, 16], 12);
+    b.cylinder(7.2, 7.2, 1, MAT.water, [-36, 4.7, 16], 12);
+    for (const sx of [-1, 1]) b.box(2.2, 15, 2.2, MAT.woodDark, [-36 + sx * 8, 11.5, 16]);
+    b.gable(22, 7, 10, MAT.thatchDark, [-36, 19, 16]);
+    b.box(16, 3, 10, MAT.wood, [28, 7, 46], [0, 0.4, 0]);
+    for (const sx of [-1, 1]) {
+      b.add(new THREE.CylinderGeometry(4.4, 4.4, 1.8, 10), MAT.woodDark, [28 + sx * 6.4, 5, 46], [0, 0.4, Math.PI / 2]);
+    }
+    b.cylinder(0.7, 0.7, 16, MAT.woodDark, [34, 12, 40], 5);
+    addBarrel(b, -22, 40, 0, 7);
+    addBarrel(b, -30, 34, 0, 6);
+    addCrate(b, 20, 38, 0, 8);
 
     // Watchtower, weapon rack, barrels and a working camp fire.
     b.cylinder(9, 12, 44, MAT.wood, [55, 22, -26], 8);
@@ -753,7 +794,7 @@ export function donjonModel(level: number): THREE.Group {
       const a = (i / 8) * Math.PI * 2;
       b.add(new THREE.DodecahedronGeometry(2.8, 0), MAT.stone, [34 + Math.cos(a) * 8, 2, -4 + Math.sin(a) * 8], [0.2, a, 0], [1.3, 0.7, 1]);
     }
-    addFlag(b, 0, 0, 68, MAT.clothRed);
+    addFlag(b, 0, 0, 92, MAT.clothRed);
   } else {
     const stone = lvl >= 4;
     const wallR = 74;
@@ -824,7 +865,7 @@ export function donjonModel(level: number): THREE.Group {
     for (const [x, z] of [[-92, -60], [92, -60], [-92, 60], [92, 60]]) addTorch(b, x, z, 4);
   }
   if (lvl >= 7) {
-    b.add(new THREE.TorusGeometry(94, 1.8, 5, 32), MAT.stoneLight, [0, 9, 0], [Math.PI / 2, 0, 0]);
+    b.add(new THREE.TorusGeometry(58, 1.8, 5, 32), MAT.stoneLight, [0, 9, 0], [Math.PI / 2, 0, 0]);
   }
   if (lvl >= 9) {
     b.cylinder(7, 9, 24, MAT.stone, [-40, 17, 40], 8);
@@ -859,7 +900,7 @@ export function donjonModel(level: number): THREE.Group {
   pavingMat.polygonOffset = true;
   pavingMat.polygonOffsetFactor = -1;
   pavingMat.polygonOffsetUnits = -2;
-  const paving = new THREE.Mesh(scaleUv(new THREE.CircleGeometry(113, 44), 226 / 44), pavingMat);
+      const paving = new THREE.Mesh(scaleUv(new THREE.CircleGeometry(66, 44), 132 / 44), pavingMat);
   paving.rotation.x = -Math.PI / 2;
   paving.position.y = 1.16;
   paving.receiveShadow = true;
@@ -869,7 +910,7 @@ export function donjonModel(level: number): THREE.Group {
   apronMat.polygonOffset = true;
   apronMat.polygonOffsetFactor = -1;
   apronMat.polygonOffsetUnits = -3;
-  const apron = new THREE.Mesh(scaleUv(new THREE.RingGeometry(114, 131, 44), 262 / 44), apronMat);
+  const apron = new THREE.Mesh(scaleUv(new THREE.RingGeometry(67, 80, 44), 160 / 44), apronMat);
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = 1.08;
   apron.receiveShadow = true;

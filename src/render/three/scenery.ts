@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
 import { approachLanes, distanceToLanes } from '../../data/lanes';
+import { SLOTS } from '../../data/buildings';
 import { makeGrassDetailTexture, makeMeadowTexture } from './groundTexture';
 
 type ModelName = 'tree_default' | 'tree_detailed' | 'tree_cone' | 'tree_oak' | 'rock_largeA' | 'rock_largeC' | 'rock_smallA' | 'plant_bushDetailed' | 'grass' | 'stump_round';
@@ -214,7 +215,16 @@ export class Scenery {
           float grainB = dot(texture2D(grassDetail, vMapUv * 67.0 + vec2(0.37, 0.71)).rgb, vec3(0.3333));
           float grain = (grainA + grainB) * 0.5;
           float grainFade = 1.0 - smoothstep(500.0, 1200.0, vGroundDist);
-          diffuseColor.rgb *= 1.0 + (grain * 1.3 - 1.0) * 0.22 * grainFade;`,
+          diffuseColor.rgb *= 1.0 + (grain * 1.3 - 1.0) * 0.22 * grainFade;
+          // Broad tonal drift. The painted 2048 texture carries every shape,
+          // but under the sun it still read as one flat green sheet; this
+          // interference pattern gives sun-bleached and shaded patches with
+          // no extra texture sample and no draw call.
+          float mottleA = sin(vMapUv.x * 23.0 + 1.7) * cos(vMapUv.y * 17.0 - 0.4);
+          float mottleB = sin(vMapUv.x * 61.0 - 2.3) * cos(vMapUv.y * 43.0 + 1.1);
+          float mottle = clamp(mottleA * 0.085 + mottleB * 0.035, -0.12, 0.12);
+          diffuseColor.rgb *= 1.0 + mottle;
+          diffuseColor.rgb += vec3(0.03, 0.024, -0.01) * smoothstep(0.35, 0.9, mottleA);`,
         );
     };
     grassMat.customProgramCacheKey = () => 'meadow-detail';
@@ -268,6 +278,31 @@ export class Scenery {
         }
       }
       g.add(rubble.build());
+    }
+
+    // Camp roads: every keep gate is joined to its bailey gate, so the fort
+    // sits on a working settlement instead of a green carpet. Same materials
+    // and lane export as the invasion roads, a little narrower and wobblier.
+    for (const lane of lanes) {
+      const gatePoint = lane.points[3];
+      const dx = gatePoint.x - this.keepX;
+      const dy = gatePoint.y - this.keepY;
+      const span = Math.hypot(dx, dy) || 1;
+      const ux = dx / span;
+      const uy = dy / span;
+      const points: { x: number; y: number }[] = [];
+      for (let i = 0; i <= 5; i++) {
+        const t = i / 5;
+        const dist = 58 + (span - 58) * t;
+        const wobble = Math.sin(t * Math.PI * 2.2 + lane.width) * 6 * t;
+        points.push({ x: this.keepX + ux * dist - uy * wobble, y: this.keepY + uy * dist + ux * wobble });
+      }
+      const shoulder = new THREE.Mesh(this.roadGeometry(points, 23, 0.44), earthMat);
+      shoulder.receiveShadow = true;
+      g.add(shoulder);
+      const road = new THREE.Mesh(this.roadGeometry(points, 14, 0.62), roadMat);
+      road.receiveShadow = true;
+      g.add(road);
     }
 
     // Packed-earth apron under the keep. The Donjon model already brings its
@@ -394,12 +429,39 @@ export class Scenery {
     const lanes = approachLanes(size, center, centerZ);
     const isNearPath = (x: number, z: number): boolean => {
       // Keep trees, rocks and bushes off every visible road, using the same
-      // lane export as the path meshes and enemy waypoints.
-      return distanceToLanes(x, z, lanes) < 62;
+      // lane export as the path meshes and enemy waypoints, plus the four
+      // camp roads that now run from the keep gates to the bailey gates.
+      if (distanceToLanes(x, z, lanes) < 62) return true;
+      const dx = x - center;
+      const dz = z - centerZ;
+      if (Math.hypot(dx, dz) > 74 && Math.min(Math.abs(dx), Math.abs(dz)) < 34) return true;
+      return false;
     };
     // Nothing grows inside the bailey: the courtyard belongs to the garrison,
     // its buildings and its drills.
-    const isNearBase = (x: number, z: number): boolean => Math.hypot(x - center, z - centerZ) < size * 0.36 + 38;
+    // Props used to be excluded from a radius of 0.36×worldSize + 38, which
+    // (at 1220) swallowed the entire bailey: no bushes, no grass clumps, no
+    // rocks were ever placed where the player actually stands. Keep only the
+    // courtyard clear and dodge the build plots instead.
+    const spread = size * 0.41;
+    const maxRadius = size * 0.36 - 78;
+    const slotPoints = SLOTS.map((def) => {
+      let rx = def.nx * spread;
+      let ry = def.ny * spread;
+      const r = Math.hypot(rx, ry);
+      if (r > maxRadius) {
+        rx = (rx / r) * maxRadius;
+        ry = (ry / r) * maxRadius;
+      }
+      return { x: center + rx, z: centerZ + ry };
+    });
+    const isNearBase = (x: number, z: number): boolean => {
+      if (Math.hypot(x - center, z - centerZ) < 104) return true;
+      for (const p of slotPoints) {
+        if (Math.hypot(x - p.x, z - p.z) < 68) return true;
+      }
+      return false;
+    };
     const points = (count: number, margin: number, minBase: number): { x: number; z: number; rot: number; scale: number }[] => {
       const out: { x: number; z: number; rot: number; scale: number }[] = [];
       let guard = 0;
@@ -416,11 +478,11 @@ export class Scenery {
     if (!this.ready || !this.models.size) {
       const b = new GeoBuilder();
       const treeCount = chapter === 2 ? 46 : chapter === 4 ? 25 : chapter === 1 ? 22 : 36;
-      for (const p of points(treeCount, 120, 155)) {
+      for (const p of points(treeCount, 120, 108)) {
         if (chapter === 4 || chapter === 5) addPine(b, p.x, p.z, p.scale * 1.2);
         else addRoundTree(b, p.x, p.z, p.scale * 0.88);
       }
-      for (const p of points(24, 100, 140)) addRock(b, p.x, p.z, 4 + p.scale * 5);
+      for (const p of points(24, 100, 108)) addRock(b, p.x, p.z, 4 + p.scale * 5);
       const group = b.build();
       this.props.add(group);
       return;
@@ -463,21 +525,21 @@ export class Scenery {
     };
 
     const treeCount = chapter === 2 ? 50 : chapter === 4 ? 30 : chapter === 1 ? 30 : 40;
-    const trees = points(treeCount, 100, 155);
+    const trees = points(treeCount, 100, 200);
     addInstances('tree_default', trees.slice(0, Math.ceil(trees.length * 0.45)), 48);
     addInstances('tree_detailed', trees.slice(Math.ceil(trees.length * 0.45)), 54);
-    const pines = points(Math.floor(treeCount * 0.3), 120, 155);
+    const pines = points(Math.floor(treeCount * 0.3), 120, 230);
     addInstances('tree_cone', pines, 60);
-    const oaks = points(Math.floor(treeCount * 0.22), 100, 150);
+    const oaks = points(Math.floor(treeCount * 0.22), 100, 190);
     addInstances('tree_oak', oaks, 50);
 
     // The GLBs already ship a detailed bush and a grass clump; placing them
     // breaks up the big empty meadows without another texture or draw call.
-    const bushes = points(chapter === 3 ? 50 : 78, 90, 145);
-    addInstances('plant_bushDetailed', bushes, 15);
-    const grass = points(180, 80, 140);
+    const bushes = points(chapter === 3 ? 70 : 104, 90, 104);
+    addInstances('plant_bushDetailed', bushes, 12);
+    const grass = points(260, 80, 96);
     addInstances('grass', grass, 9);
-    const rocks = points(44, 90, 140);
+    const rocks = points(44, 90, 104);
     const rockBuilder = new GeoBuilder();
     for (const rock of rocks) addRock(rockBuilder, rock.x, rock.z, 3 + rock.scale * 4);
     this.props.add(rockBuilder.build(false, true));
@@ -537,10 +599,11 @@ export class Scenery {
       // Training dummies and a parked wagon near the main gate. A bare post
       // and a pale ball read as a lollipop from the game camera; the straw
       // torso, arms and painted target make them legible as dummies.
+      const straw = new THREE.MeshStandardMaterial({ color: 0xd8b675, roughness: 0.95 });
       for (const [x, z] of [[center - 70, centerZ + 242], [center + 76, centerZ + 250]]) {
         camp.cylinder(1.3, 1.8, 24, MAT.woodDark, [x, 12, z], 6);
         camp.box(26, 2.4, 2.4, MAT.woodDark, [x, 20, z], [0, 0, 0.05]);
-        camp.cylinder(6.4, 5.2, 13, MAT.thatch, [x, 17, z], 8);
+        camp.cylinder(6.4, 5.2, 13, straw, [x, 17, z], 8);
         camp.add(new THREE.TorusGeometry(5.2, 0.9, 4, 12), MAT.woodDark, [x, 20, z], [Math.PI / 2, 0, 0]);
         camp.sphere(4.6, MAT.clothCream, [x, 27.5, z], [1, 1.15, 1]);
         camp.add(new THREE.TorusGeometry(3.1, 0.45, 4, 12), MAT.clothRed, [x, 17, z + 5.9]);
@@ -589,12 +652,14 @@ export class Scenery {
     const lanes = approachLanes(size, this.keepX, this.keepY);
     const places: { x: number; z: number; rot: number; scale: number }[] = [];
     let guard = 0;
-    while (places.length < 720 && guard < 7000) {
+    while (places.length < 1150 && guard < 14000) {
       guard++;
       const x = 40 + rand() * (size - 80);
       const z = 40 + rand() * (size - 80);
-      if (Math.hypot(x - this.keepX, z - this.keepY) < 120) continue;
+      if (Math.hypot(x - this.keepX, z - this.keepY) < 84) continue;
       if (distanceToLanes(x, z, lanes) < 28) continue;
+      // Keep the cardinal camp roads (keep gate → bailey gate) clear too.
+      if (Math.hypot(x - this.keepX, z - this.keepY) > 58 && Math.min(Math.abs(x - this.keepX), Math.abs(z - this.keepY)) < 24) continue;
       places.push({ x, z, rot: rand() * Math.PI * 2, scale: 0.45 + rand() * 0.55 });
     }
     const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, Math.max(1, places.length));
@@ -635,11 +700,11 @@ export class Scenery {
     const lanes = approachLanes(size, this.keepX, this.keepY);
     const centers: { x: number; z: number }[] = [];
     let guard = 0;
-    while (centers.length < 26 && guard < 1200) {
+    while (centers.length < 54 && guard < 3000) {
       guard++;
       const x = 70 + rand() * (size - 140);
       const z = 70 + rand() * (size - 140);
-      if (Math.hypot(x - this.keepX, z - this.keepY) < 150) continue;
+      if (Math.hypot(x - this.keepX, z - this.keepY) < 108) continue;
       if (distanceToLanes(x, z, lanes) < 40) continue;
       centers.push({ x, z });
     }

@@ -181,7 +181,9 @@ export function updateHero(g: Game, dt: number): void {
   const axis = g.input.axis();
   const moving = Math.abs(axis.x) > 0.06 || Math.abs(axis.y) > 0.06;
   h.moving = moving;
-  const speedMult = 1 + g.buffPower('speed') + heroBuff(g, 'speed');
+  // Frenzy also moves faster: at 25 kills the king becomes a storm, which is
+  // what makes staying in the horde instead of kiting worth doing.
+  const speedMult = (1 + g.buffPower('speed') + heroBuff(g, 'speed')) * (g.frenzy > 0 ? 1.18 : 1);
   const targetVx = axis.x * h.speed * speedMult;
   const targetVy = axis.y * h.speed * speedMult;
   // Short acceleration, quicker stop: the king has weight, but the stick
@@ -251,7 +253,7 @@ export function updateHero(g: Game, dt: number): void {
     }
   }
   if (!closest) return;
-  const rate = h.rate * (1 + heroBuff(g, 'rate'));
+  const rate = h.rate * (1 + heroBuff(g, 'rate')) * (g.frenzy > 0 ? 1.45 : 1);
   h.attackCd = 1 / Math.max(0.2, rate);
   h.anim = 0.22;
   if (g.derived.id === 'knight') {

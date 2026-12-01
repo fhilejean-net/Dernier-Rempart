@@ -112,3 +112,18 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] Vérifié : `npx tsc --noEmit`, 22 tests, `npm run build`, `check:i18n` (302 clés), captures `pass7-final.png` (1440×900) et `pass7-fight.png` (mobile, combo ×24) regardées, zéro erreur de shader, esquive testée au clavier (recharge 1,18 s après 0,25 s)
 - [x] Test live « Entrées réelles » : les deux attentes de construction sondent l'état (25 s) au lieu d'un délai fixe, car le rendu logiciel CI (~10 FPS) fait tourner le jeu au ralenti (dt plafonné à 50 ms) et 4,5 s ne suffisaient plus
 - [ ] FPS sur téléphone réel, écoute du mix audio et scintillement filmé : toujours non mesurables dans le navigateur cloud
+
+## T11. Cour, fort et frénésie (2e passe du 1er décembre 2026)
+- [x] **La cour ne mange plus l'écran** : le pavage du Donjon passe de 113 à 66 unités de rayon et l'anneau de terre de 114–131 à 67–80. L'ancien disque brun de 262 unités de large couvrait un tiers de l'image ; la prairie revient autour du fort.
+- [x] **Donjon niveau 1 reconstruit** : tour carrée à pans de bois (30 × 56) sur socle de pierre, toit d'ardoise bleue à deux pignons croisés avec faîtage doré, balcon crénelé, trois fenêtres à volets, cheminée et bannière. L'ancien fût rond à chapeau conique ressemblait à un champignon.
+- [x] Toits du hall et du Donjon en ardoise bleue dédiée (le `tileBlue` texturé rendait noir à 55°) ; palissade éclaircie en chêne chaud.
+- [x] **Cour vivante** : puits à toit de chaume, charrette, tonneaux et caisses dans l'enceinte.
+- [x] **Chemins de camp** : les quatre portes du fort rejoignent les quatre portes de la palissade par des routes de terre plus étroites, avec épaulement et ondulation.
+- [x] **Végétation dans la baille** : les props étaient exclus dans un rayon de `0,36 × taille + 38` (477 unités), soit toute la baille. Ils évitent maintenant les 31 emplacements de construction calculés comme dans `initSlots`, le rayon du fort (104) et les routes : buissons 78 → 104, touffes d'herbe 720 → 1150, fleurs 26 → 54 groupes, arbres rapprochés à 190–230.
+- [x] **Herbe plus vivante** : deux motifs basse fréquence ajoutés au shader du pré (±12 % de teinte et une touche chaude). Aucun échantillon de texture ni draw call supplémentaire. Piège corrigé : `patch` est un mot réservé GLSL ES, le premier jet cassait tout le shader (herbe blanche).
+- [x] **Frénésie de combo** : à 25, 50, 75… kills, 8 s de +45 % de cadence et +18 % de vitesse, aura dorée sous le roi, onde de choc, fanfare et badge « FRÉNÉSIE 8s » dans le HUD. Le combo change désormais la façon de combattre, pas seulement le butin.
+- [x] Couronne du roi agrandie (bandeau 12,5, cinq pointes de 10,5, perles bleues, rubis) pour rester lisible à la caméra de jeu.
+- [x] Exposition 0,96 → 1,0, hémisphérique 0,66 → 0,72, ambiante 0,12 → 0,15 : les faces à l'ombre du fort ne sont plus noires.
+- [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build`, `check:i18n` (302 clés), **zéro programme shader invalide** (`renderer.info.programs`), captures `pass8-final.png` et `pass8-frenzy.png` regardées, déclenchement de la frénésie vérifié en direct (combo 24 → kill → combo 25, `frenzy = 8`).
+- [ ] FPS sur téléphone réel : le navigateur cloud rend en logiciel (~10 FPS non représentatifs) ; le coût ajouté est de ~10 draw calls (routes, végétation instanciée) et de deux sinus par pixel de sol, sans nouvelle ombre.
+- [ ] Écoute du mix audio et scintillement filmé : toujours hors de portée ici.

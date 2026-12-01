@@ -98,7 +98,7 @@ export class Renderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // The meadow used to clip to a neon green under a 1.18 exposure + 2.6 sun.
     // A slightly underexposed key keeps the painted greens readable.
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // near = 20 instead of 1: the diorama is never closer than ~400 units, and
@@ -110,9 +110,11 @@ export class Renderer {
     this.scene.background = new THREE.Color(0x7fb4c8);
     this.scene.fog = new THREE.Fog(0x8ab6c4, 900, 2400);
 
-    this.hemi = new THREE.HemisphereLight(0xd6e9f7, 0x7a6042, 0.66);
+    // A touch more bounce light: with the courtyard returned to grass, the
+    // shaded sides of the palisade and the keep were reading as black mud.
+    this.hemi = new THREE.HemisphereLight(0xd6e9f7, 0x7a6042, 0.72);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0xffe9c8, 0.12);
+    this.ambient = new THREE.AmbientLight(0xffe9c8, 0.15);
     this.scene.add(this.ambient);
     this.sun = new THREE.DirectionalLight(0xffd9a0, 1.95);
     this.sun.castShadow = true;
@@ -936,7 +938,7 @@ export class Renderer {
     this.syncDonjon(g);
     this.syncRamparts(g);
     this.syncSlots(g);
-    this.heroView.update(g.hero, g.save, dt);
+    this.heroView.update(g.hero, g.save, dt, g.frenzy);
     this.updateGuide(g);
     this.enemies.update(g.enemies, dt);
     this.updateCoins(g);

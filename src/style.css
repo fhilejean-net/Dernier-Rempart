@@ -1427,3 +1427,5 @@ body:has(#build-tip.show) .wave-arrow.dir-0 { opacity: 0; }
 .skill-btn.dodge-btn .skill-ico { font-size: 1rem; }
 .dodge-label { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
 .combo-bonus { font-style: normal; font-size: 0.62em; opacity: 0.92; margin-left: 4px; color: #ffe58a; }
+.combo-frenzy { font-style: normal; font-size: 0.52em; margin-left: 7px; padding: 1px 6px; border-radius: 6px; background: rgba(255, 207, 94, 0.2); color: #ffcf5e; letter-spacing: 0.06em; white-space: nowrap; }
+#combo.frenzied { color: #ffd36b; text-shadow: 0 0 18px rgba(255, 170, 40, 0.6); }

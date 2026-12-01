@@ -21,6 +21,7 @@ export class HeroView {
   private crown: THREE.Group | null = null;
   private ring: THREE.Mesh;
   private slash: THREE.Mesh;
+  private aura: THREE.Mesh;
   private key = '';
   private time = 0;
   private baseY = 1.12;
@@ -50,6 +51,23 @@ export class HeroView {
     this.slash.position.y = 36;
     this.slash.visible = false;
     this.group.add(this.slash);
+    // Frenzy aura: a hot ring under the king when the kill combo pays out.
+    // One additive quad, no draw-call cost worth counting.
+    this.aura = new THREE.Mesh(
+      new THREE.RingGeometry(30, 46, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0xffc94a,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.aura.rotation.x = -Math.PI / 2;
+    this.aura.position.y = 1.1;
+    this.aura.visible = false;
+    this.group.add(this.aura);
   }
 
   private part(geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.Mesh {
@@ -162,14 +180,19 @@ export class HeroView {
     this.body.add(this.head);
 
     // Crown: a fat gold band with five points and a ruby, always worn.
+    // The crown is the king's read at 55°: a fat band, five tall points and
+    // a ruby, sized so it stays visible from the game camera instead of
+    // disappearing into the head silhouette.
     const crown = new THREE.Group();
-    crown.position.set(0, 9.8, 0);
-    crown.add(this.part(new THREE.CylinderGeometry(10.9, 10.5, 5, 14, 1, true), MAT.gold, 0, 0, 0));
+    crown.position.set(0, 10.2, 0);
+    crown.add(this.part(new THREE.CylinderGeometry(12.5, 12.0, 6.4, 16, 1, true), MAT.gold, 0, 0, 0));
+    crown.add(this.part(new THREE.TorusGeometry(12.2, 1.5, 5, 16), MAT.gold, 0, -3.2, 0, Math.PI / 2));
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      crown.add(this.part(new THREE.ConeGeometry(2.2, 7.5, 4), MAT.gold, Math.cos(a) * 9.8, 5.4, Math.sin(a) * 9.8));
+      crown.add(this.part(new THREE.ConeGeometry(3.0, 10.5, 4), MAT.gold, Math.cos(a) * 11.2, 8.2, Math.sin(a) * 11.2));
+      crown.add(this.part(new THREE.SphereGeometry(1.1, 7, 5), MAT.clothBlue, Math.cos(a) * 11.2, 13, Math.sin(a) * 11.2));
     }
-    crown.add(this.part(new THREE.OctahedronGeometry(2.4, 0), new THREE.MeshStandardMaterial({ color: 0xd8354b, emissive: 0x5a0d18, emissiveIntensity: 0.9, roughness: 0.3 }), 0, 1.6, 10.4));
+    crown.add(this.part(new THREE.OctahedronGeometry(2.9, 0), new THREE.MeshStandardMaterial({ color: 0xd8354b, emissive: 0x5a0d18, emissiveIntensity: 0.9, roughness: 0.3 }), 0, 1.4, 12.2));
     this.head.add(crown);
     this.crown = crown;
     if (helmTier >= 5) {
@@ -287,7 +310,7 @@ export class HeroView {
     this.slash.receiveShadow = false;
   }
 
-  update(hero: RuntimeHero, save: SaveData, dt: number): void {
+  update(hero: RuntimeHero, save: SaveData, dt: number, frenzy = 0): void {
     const key = `${hero.id}|${save.hero.equipment.armor}|${save.hero.equipment.helm}|${save.hero.equipment.weapon}|${save.hero.equipment.offhand}|${save.hero.equipment.mount}|${save.prestige.activeSkin ?? ''}`;
     if (key !== this.key) this.rebuild(hero, save);
     this.time += dt;
@@ -350,6 +373,17 @@ export class HeroView {
     this.slash.scale.setScalar(0.85 + swing * 0.24);
     this.slash.rotation.z = -0.4 + swing * 1.1;
     (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.28 + Math.sin(this.time * 3) * 0.05 + (moving ? 0.08 : 0);
+    // Frenzy: the payoff of the combo is visible on the hero, not only a
+    // number in the corner. A pulsing gold ring and a brighter slash.
+    const auraMat = this.aura.material as THREE.MeshBasicMaterial;
+    const heat = Math.max(0, Math.min(1, frenzy / 8));
+    this.aura.visible = heat > 0.01;
+    auraMat.opacity = heat * (0.24 + Math.sin(this.time * 8.4) * 0.12);
+    this.aura.scale.setScalar(1 + Math.sin(this.time * 7) * 0.06);
+    if (heat > 0.01) {
+      (this.slash.material as THREE.MeshBasicMaterial).color.setHex(0xffc247);
+      this.slash.scale.multiplyScalar(1 + heat * 0.08);
+    }
     if (hero.hp <= 0 || hero.downCount > 0) {
       this.visual.rotation.z += (-1.2 - this.visual.rotation.z) * Math.min(1, dt * 4);
       this.visual.position.y += (this.baseY - 4 - this.visual.position.y) * Math.min(1, dt * 4);

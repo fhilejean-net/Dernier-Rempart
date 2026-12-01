@@ -103,6 +103,8 @@ export class Game {
   hitstop = 0;
   combo = 0;
   comboTimer = 0;
+  /** Seconds of frenzy left: the reward for a long kill streak. */
+  frenzy = 0;
   coinsAtWaveStart = 0;
   coinsEarnedWave = 0;
   killsWave = 0;
@@ -536,6 +538,7 @@ export class Game {
     this.spawnQueue = [];
     this.projectiles.length = 0;
     this.combo = 0;
+    this.frenzy = 0;
     this.invuln = 0;
     this.dodgeCd = 0;
     this.dashTimer = 0;
@@ -579,6 +582,7 @@ export class Game {
     this.enemyById.clear();
     this.buffs = [];
     this.combo = 0;
+    this.frenzy = 0;
     this.timeScale = 1;
     this.refreshDerived();
     if (this.save.auto) this.prepLeft = Math.min(this.prepLeft, 3);
@@ -1026,6 +1030,7 @@ export class Game {
     this.shakeY = (Math.random() - 0.5) * this.shake;
     this.comboTimer -= dt;
     if (this.comboTimer <= 0 && this.combo > 0) this.combo = 0;
+    this.frenzy = Math.max(0, this.frenzy - dt);
     this.dodgeCd = Math.max(0, this.dodgeCd - dt);
     this.invuln = Math.max(0, this.invuln - dt);
     for (const b of this.buffs) b.time -= dt;
@@ -1202,8 +1207,14 @@ export class Game {
     if (this.combo > 0 && this.combo % 25 === 0) {
       audio.play('crit');
       spawnText(this, this.hero.x, this.hero.y - 60, `${this.combo} COMBO !`, '#ffd166', 22);
-      // Every 25 kills the horde drops a bonus pile at the hero's feet.
+      // Every 25 kills the horde drops a bonus pile at the hero's feet, and the
+      // king enters a short frenzy: faster swings and a visible gold aura. The
+      // combo now changes how the fight plays, not only how much loot drops.
       spawnCoinBurst(this, this.hero.x, this.hero.y, 12 + this.wave * 2, 6);
+      this.frenzy = 8;
+      spawnShock(this, this.hero.x, this.hero.y, 92, '#ffcf5e', 5, 0.5);
+      spawnText(this, this.hero.x, this.hero.y - 86, pick({ fr: 'FRÉNÉSIE !', en: 'FRENZY!' }), '#ffcf5e', 20);
+      audio.play('levelup');
       this.shake = Math.max(this.shake, 4);
     }
     this.poolEnemies.push(e);

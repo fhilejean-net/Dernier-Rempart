@@ -4,7 +4,7 @@
 
 Le rendu est un **diorama 3D cartoon low-poly** dans Three.js : lumière chaude fixe, ombres douces, herbe dessinée, modèles colorés, foules instanciées. La caméra est inclinée à 55° avec un FOV de 35° pour garder le petit roi à pied lisible au milieu des ennemis. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
 
-[![Le roi à pied, le Donjon et la prairie](docs/screenshots/pass7-final.png)](docs/screenshots/pass7-final.png)
+[![Le roi à pied, le Donjon et la prairie](docs/screenshots/pass8-final.png)](docs/screenshots/pass8-final.png)
 
 ## Lancer le jeu
 
@@ -52,8 +52,8 @@ La **Renaissance** (prestige) est disponible à partir de la vague 30 : elle ré
 - **3 héros** (Chevalier, Archère, Mage), **8 stats × 20 niveaux**, **5 pièces d’équipement × 8 paliers visibles** (arme, casque, armure, bouclier, bottes), 12 compétences actives, 3 branches de talents, **28 reliques** fusionnables, **56 succès**, quêtes journalières et récompense de connexion.
 - **5 chapitres × 10 vagues** : plaines, forêt maudite, marais, montagnes, terres gelées ; 21 types d’ennemis (essaims, tanks, rapides, distance, siège, volants, kamikazes, invocateurs), variantes élites, vagues spéciales (horde 200+, brouillard, orage) et boss à chaque dixième vague. Au-delà de la vague 50, le mode infini continue et le meilleur score reste local.
 - **Renaissance** : 6 améliorations permanentes et 6 skins cosmétiques.
-- **Game feel** : screen shake, hit-stop, ralenti de boss, chiffres de dégâts, combo qui paie jusqu’à +50 % de butin, esquive avec invincibilité brève, particules, pièces en arc, squash & stretch, vibration optionnelle.
-- **Décor vivant** : bannières, tentes, auvents et cape du roi animés par un shader de vent (un seul uniforme, zéro draw call) ; ciel en dégradé, poussière dorée, ombres de contact sous les combattants, colombages et débords de toit sur les bâtiments.
+- **Game feel** : screen shake, hit-stop, ralenti de boss, chiffres de dégâts, combo qui paie jusqu’à +50 % de butin et déclenche une **frénésie** de 8 s tous les 25 kills (+45 % de cadence, +18 % de vitesse, aura dorée), esquive avec invincibilité brève, particules, pièces en arc, squash & stretch, vibration optionnelle.
+- **Décor vivant** : bannières, tentes, auvents et cape du roi animés par un shader de vent (un seul uniforme, zéro draw call) ; ciel en dégradé, poussière dorée, ombres de contact sous les combattants, colombages et débords de toit sur les bâtiments, chemins de camp reliant les quatre portes, tour du Donjon à toit d’ardoise bleue.
 - **Méta** : gains hors-ligne plafonnés à 8 h, coffres, succès, quêtes, export/import de sauvegarde.
 - **PWA** : manifest, icônes générées par code, service worker versionné et cache hors-ligne.
 
