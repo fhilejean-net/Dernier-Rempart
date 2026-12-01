@@ -127,3 +127,18 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build`, `check:i18n` (302 clés), **zéro programme shader invalide** (`renderer.info.programs`), captures `pass8-final.png` et `pass8-frenzy.png` regardées, déclenchement de la frénésie vérifié en direct (combo 24 → kill → combo 25, `frenzy = 8`).
 - [ ] FPS sur téléphone réel : le navigateur cloud rend en logiciel (~10 FPS non représentatifs) ; le coût ajouté est de ~10 draw calls (routes, végétation instanciée) et de deux sinus par pixel de sol, sans nouvelle ombre.
 - [ ] Écoute du mix audio et scintillement filmé : toujours hors de portée ici.
+
+## T12. Direction artistique « pub » (3e passe du 1er décembre 2026)
+- [x] **Prairie menthe** : palette `#4fc985` / `#79e0aa`, brouillard repoussé de 600–2 400 à 1 800–4 200 (le champ reste saturé jusqu'aux collines), exposition 1,06, soleil 1,82–2,1, hémisphérique 0,86, vignette 0,12. Le vert olive terne devient le vert franc des pubs.
+- [x] **Chemins crème** : les routes quittent le pavé gris pour un sable clair `#f4e2ba` avec épaulement `#e0cba2`. C'est le contraste crème/menthe qui donne l'impression de propreté.
+- [x] **Palissades chunky** : poteaux ronds espacés (24–30 de haut) avec deux lisses et chapeaux ronds, au lieu du mur plein de 42 à pieux pointus. On voit l'herbe entre les pieux, comme dans la pub Kingshot.
+- [x] **Bois clair texturé** : `innerWood` / `innerDark` / `innerThatch` sont des clones teintés des matériaux existants, pas des aplats : le grain et les normales restent, le brun chocolat devient un chêne chaud.
+- [x] **Cour crème** : le pavage clonait une texture presque noire, il restait donc brun malgré la teinte. Matériau plat sable `#e7d3a8`, anneau `#d4bb8f`, socles de bâtiments `#dcc79c` au lieu de la terre brune.
+- [x] **Chantier façon pub** : anneau blanc en pointillés (texture canvas, un mesh par plot) + prix blanc de 24 px avec pièce dorée + nom en pastille, au lieu de l'anneau jaune et de la plaque brune.
+- [x] **Flèche de vague** bleu vif à liseré blanc, au lieu du badge brun.
+- [x] **Villageois** : 14 chibi instanciés (corps bleu, bras, jambes, tête, chapeau de paille) regroupés aux quatre portes, balancement et échelles variées. Un seul draw call, aucune logique de jeu.
+- [x] **Caméra resserrée** : largeur cible 620 → 534 (portrait 430 → 372), hauteur 460 → 412, inclinaison 55° → 52°.
+- [x] **Finition** : ombres adoucies (`shadow.intensity = 0,72`), mottle du sol ±12 % → ±5,5 %, arbres éclaircis, trois rangées de bardeaux par pan du toit du Donjon, chaume du portail réchauffé.
+- [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build` (`index-DtyGr6My.js`), `check:i18n` (302 clés), **zéro programme shader invalide**, captures `pass9-portrait.png` et gros plans (clôture, chantier, villageois) regardés.
+- [ ] FPS sur téléphone réel, audio et scintillement filmé : toujours non mesurables ici. Coût : +1 mesh instancié et son ombre, quelques dizaines de boîtes fusionnées, une texture 256 px, aucun post-traitement.
+- [ ] Contours épais des pubs non implémentés : un inverted hull doublerait les draw calls des bâtiments, un Sobel plein écran mangerait le budget 60 fps des téléphones.

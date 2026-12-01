@@ -20,7 +20,9 @@ interface Palette {
 }
 
 const PALETTES: Palette[] = [
-  { base: '#639343', dark: '#476d2f', light: '#85ae59', dry: '#8b8550', flower: ['#e8c64e', '#df9fb6', '#b79ad6'] },
+  // Poster-green: the references (Kingshot / Whiteout) use a flat, saturated
+  // mint field that reads as a toy diorama, not a muted olive meadow.
+  { base: '#4fc985', dark: '#3cb377', light: '#79e0aa', dry: '#b6d982', flower: ['#ffe066', '#ff9ec4', '#b79aff'] },
   { base: '#517f38', dark: '#375f27', light: '#6d9c48', dry: '#6f7741', flower: ['#dfbf47', '#cfdf90', '#a98bd1'] },
   { base: '#607a42', dark: '#435c31', light: '#7b9456', dry: '#827a4c', flower: ['#d6b95f', '#bccd8a', '#c09ecb'] },
   { base: '#7a854a', dark: '#5c6738', light: '#959c60', dry: '#9c875c', flower: ['#dfc573', '#d3b188', '#c1b995'] },
@@ -43,15 +45,17 @@ function hash(seed: number): () => number {
 function paintDrift(ctx: CanvasRenderingContext2D, size: number, palette: Palette, rand: () => number): void {
   // Small, low-contrast blobs. The old 5–21 %-of-the-map gradients read as
   // blurred light streaks on screen, like the ground was out of focus.
-  for (let i = 0; i < 70; i++) {
+  // Fewer, weaker blobs: the poster references are almost flat colour, and
+  // large light patches read as faded paint at the game camera.
+  for (let i = 0; i < 44; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = size * (0.035 + rand() * 0.085);
-    const tone = rand() < 0.55 ? palette.dark : rand() < 0.7 ? palette.light : palette.dry;
+    const r = size * (0.03 + rand() * 0.06);
+    const tone = rand() < 0.68 ? palette.dark : palette.base;
     const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
     grad.addColorStop(0, tone);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = 0.05 + rand() * 0.06;
+    ctx.globalAlpha = 0.04 + rand() * 0.04;
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -117,7 +121,9 @@ function paintDetails(ctx: CanvasRenderingContext2D, size: number, palette: Pale
 function paintRim(ctx: CanvasRenderingContext2D, size: number, chapter: number): void {
   const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.28, size / 2, size / 2, size * 0.72);
   grad.addColorStop(0, 'rgba(0,0,0,0)');
-  grad.addColorStop(1, chapter === 5 ? 'rgba(52,74,84,0.34)' : 'rgba(42,56,32,0.36)');
+  // Much lighter rim: the ad references have no dark band at all, and a heavy
+  // vignette on the ground fought the bright green.
+  grad.addColorStop(1, chapter === 5 ? 'rgba(52,74,84,0.16)' : 'rgba(40,90,60,0.16)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 }

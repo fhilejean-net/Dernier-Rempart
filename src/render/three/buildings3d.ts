@@ -19,7 +19,10 @@ import {
 
 const prototypes = new Map<string, THREE.Group>();
 
-function base(b: GeoBuilder, radius = 43, material: THREE.Material = MAT.dirt): void {
+// Cream foundation instead of mud: every building in the references sits on a
+// pale sand patch, which is half of why their camps read as clean and bright.
+const plotBase = new THREE.MeshStandardMaterial({ color: 0xdcc79c, roughness: 1 });
+function base(b: GeoBuilder, radius = 43, material: THREE.Material = plotBase): void {
   b.cylinder(radius, radius * 1.06, 1.4, material, [0, 0.7, 0], 24);
 }
 
@@ -647,17 +650,23 @@ export function ghostModel(type: BuildingType): THREE.Group {
 export function donjonModel(level: number): THREE.Group {
   const b = new GeoBuilder();
   const lvl = Math.max(1, Math.min(10, level));
-  const innerWood = new THREE.MeshStandardMaterial({ color: 0xa9744a, roughness: 0.9 });
-  const innerDark = new THREE.MeshStandardMaterial({ color: 0x72482b, roughness: 0.92 });
+  // Keep the wood grain and normal maps, just warm the tint: flat brown
+  // materials made the whole fort read as one plastic mass.
+  const innerWood = MAT.wood.clone();
+  innerWood.color.setHex(0xc79a6a);
+  const innerDark = MAT.woodDark.clone();
+  innerDark.color.setHex(0x9a6a42);
   // Slate without the clay-tile map: multiplying the dark tile texture by a
   // blue tint turned both keep roofs into black silhouettes at 55°.
   const slate = new THREE.MeshStandardMaterial({ color: 0x6f9bc9, roughness: 0.68, metalness: 0.04, flatShading: true });
-  const innerThatch = MAT.thatchDark;
+  const slateTrim = new THREE.MeshStandardMaterial({ color: 0x4c7098, roughness: 0.7, flatShading: true });
+  const innerThatch = MAT.thatch.clone();
+  innerThatch.color.setHex(0xd8b98c);
   // A low kerb, not an 8-unit mound: the old platform buried the hero's legs
   // and its stretched cylinder-cap UVs turned the apron into a flat beige ring.
   // It now stops inside the palisade (r=76): the previous r=132 disk painted a
   // chocolate-coloured ring over a third of the screen and buried the grass.
-  b.cylinder(66, 72, 1.0, MAT.dirt, [0, 0.5, 0], 32);
+  b.cylinder(66, 72, 1.0, MAT.thatch, [0, 0.5, 0], 32);
 
   // Three rings of settlement grow around the keep with the dungeon level.
   const houseCount = Math.min(12, Math.max(0, lvl - 2) * 2);
@@ -675,31 +684,34 @@ export function donjonModel(level: number): THREE.Group {
     // The first camp is already a small wooden fort: a sharpened palisade, a
     // gatehouse, a watchtower and a proper hall around the central keep.
     const innerGates = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
-    for (let i = 0; i < 30; i++) {
-      const a = (i / 30) * Math.PI * 2;
-      const gateGap = innerGates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < 0.24);
+    // Chunky round posts with real daylight between them, exactly the fence in
+    // the Kingshot ad. The old solid log wall was a dark brown dam.
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const gateGap = innerGates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < 0.28);
       if (gateGap) continue;
       const x = Math.cos(a) * 76;
       const z = Math.sin(a) * 76;
-      // Solid log body behind the spikes: a fence with gaps read as ruins.
-      const chord = 2 * 76 * Math.sin(Math.PI / 30) * 1.1;
-      b.box(chord, 18, 7.5, MAT.wood, [x, 9, z], [0, -a - Math.PI / 2, 0]);
-      b.box(chord + 1, 1.8, 9.5, MAT.woodDark, [x, 19, z], [0, -a - Math.PI / 2, 0]);
-      b.cylinder(2.1, 2.8, 25, MAT.wood, [x, 12.5, z], 6);
-      b.cone(2.8, 8, MAT.wood, [x, 29, z], 6);
-    }
-    // Horizontal rails and a gatehouse make the palisade read as a wall.
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      if (innerGates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < 0.3)) continue;
-      b.box(38.5, 2.2, 3.2, MAT.wood, [Math.cos(a) * 76, 12, Math.sin(a) * 76], [0, -a - Math.PI / 2, 0]);
+      const chord = 2 * 76 * Math.sin(Math.PI / 24) * 1.12;
+      const tx = Math.cos(a + Math.PI / 2);
+      const tz = Math.sin(a + Math.PI / 2);
+      for (const side of [-1, 1]) {
+        const px = x + tx * side * chord * 0.28;
+        const pz = z + tz * side * chord * 0.28;
+        b.cylinder(2.9, 3.7, 24, MAT.wood, [px, 12, pz], 7);
+        // Rounded tops, not spikes: the reference fence is friendly, not a
+        // row of sharpened stakes.
+        b.sphere(3.8, MAT.wood, [px, 24, pz], [1, 0.5, 1]);
+      }
+      b.box(chord * 0.98, 3, 3, MAT.woodDark, [x, 12, z], [0, -a - Math.PI / 2, 0]);
+      b.box(chord * 0.98, 3, 3, MAT.woodDark, [x, 23, z], [0, -a - Math.PI / 2, 0]);
     }
     for (const side of [-1, 1]) {
-      b.cylinder(3.2, 4.2, 30, MAT.woodDark, [side * 17, 15, 76], 7);
-      b.cone(4.8, 8, MAT.thatch, [side * 17, 34, 76], 7);
+      b.cylinder(3.4, 4.4, 38, MAT.woodDark, [side * 17, 19, 76], 7);
+      b.cone(5.2, 8, MAT.thatch, [side * 17, 42, 76], 7);
     }
-    b.box(38, 3.4, 5, MAT.woodDark, [0, 27, 76]);
-    b.gable(42, 10, 7, MAT.thatch, [0, 29, 76]);
+    b.box(38, 3.4, 5, MAT.woodDark, [0, 32, 76]);
+    b.gable(42, 10, 7, MAT.thatch, [0, 34, 76]);
     // Gate leaves are thrown open, so the road visibly leads into the fort.
     b.box(14, 16, 1.7, MAT.wood, [-23, 8, 79], [0, 0.68, 0]);
     b.box(14, 16, 1.7, MAT.wood, [23, 8, 79], [0, -0.68, 0]);
@@ -741,6 +753,14 @@ export function donjonModel(level: number): THREE.Group {
     addCrenellations(b, 0, 70, 0, 36, 3.2, MAT.woodDark, 6);
     b.gable(38, 24, 36, slate, [0, 69, 0]);
     b.gable(33, 20, 38, slate, [0, 69, 0], Math.PI / 2);
+    // Shingle rows: a flat blue prism read as a plastic toy roof; three battens
+    // per slope give it the crafted, banded look of the references.
+    for (const t of [0.3, 0.56, 0.82]) {
+      const y = 69 + 24 * t;
+      const z = 18 * (1 - t);
+      b.box(38, 1.4, 2.2, slateTrim, [0, y + 0.6, z + 0.9]);
+      b.box(38, 1.4, 2.2, slateTrim, [0, y + 0.6, -z - 0.9]);
+    }
     // A gold ridge line catches the light and separates the two slate slopes.
     b.box(42, 1.4, 2.4, MAT.gold, [0, 93, 0]);
     b.box(2.4, 1.4, 42, MAT.gold, [0, 89, 0]);
@@ -778,9 +798,12 @@ export function donjonModel(level: number): THREE.Group {
 
     // Watchtower, weapon rack, barrels and a working camp fire.
     b.cylinder(9, 12, 44, MAT.wood, [55, 22, -26], 8);
-    b.box(27, 3, 25, MAT.woodDark, [55, 40, -26]);
+    b.box(24, 3, 22, MAT.wood, [55, 40, -26]);
     for (const x of [-10, 10]) for (const z of [-9, 9]) b.cylinder(2, 3, 20, MAT.wood, [55 + x, 30, -26 + z], 5);
-    b.cone(20, 13, MAT.tileBlue, [55, 49, -26], 8);
+    // tileBlue is a textured material that turns black at this angle; slate is
+    // flat and keeps the watchtower roof readable.
+    b.cone(16, 12, slate, [55, 49, -26], 8);
+    b.cylinder(17, 17, 1.6, MAT.woodDark, [55, 41.5, -26], 10);
     addFlag(b, 55, -26, 59, MAT.clothGreen);
     for (const x of [-38, -34, -30]) b.box(2, 13, 2, MAT.woodDark, [x, 7, -8], [0, 0, x * 0.02]);
     for (const x of [-38, -34, -30]) b.add(new THREE.ConeGeometry(1.2, 4, 4), MAT.ironDark, [x, 15, -8]);
@@ -884,33 +907,25 @@ export function donjonModel(level: number): THREE.Group {
 
   // Correctly-scaled paving on top of the kerb: CircleGeometry UVs are easy
   // to scale, unlike a cylinder cap. The ring around it is packed earth.
-  const scaleUv = (geometry: THREE.BufferGeometry, factor: number): THREE.BufferGeometry => {
-    const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
-    if (uv) {
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * factor, uv.getY(i) * factor);
-      uv.needsUpdate = true;
-    }
-    return geometry;
-  };
   // The paving and the earth ring used to sit 1 cm apart while overlapping:
   // at this camera distance they z-fought into a flickering striped courtyard.
   // Give each layer its own height (above the 1.1 kerb cap) and a depth bias.
-  const pavingMat = MAT.path.clone();
-  pavingMat.color.setHex(0xc3b291);
+  // Flat cream courtyard. Cloning the cobble texture and tinting it always
+  // came out dark brown, because the map itself is nearly black.
+  const pavingMat = new THREE.MeshStandardMaterial({ color: 0xe7d3a8, roughness: 0.98, metalness: 0 });
   pavingMat.polygonOffset = true;
   pavingMat.polygonOffsetFactor = -1;
   pavingMat.polygonOffsetUnits = -2;
-      const paving = new THREE.Mesh(scaleUv(new THREE.CircleGeometry(66, 44), 132 / 44), pavingMat);
+  const paving = new THREE.Mesh(new THREE.CircleGeometry(66, 44), pavingMat);
   paving.rotation.x = -Math.PI / 2;
   paving.position.y = 1.16;
   paving.receiveShadow = true;
   group.add(paving);
-  const apronMat = MAT.path.clone();
-  apronMat.color.setHex(0x8a6c4c);
+  const apronMat = new THREE.MeshStandardMaterial({ color: 0xd4bb8f, roughness: 1, metalness: 0 });
   apronMat.polygonOffset = true;
   apronMat.polygonOffsetFactor = -1;
   apronMat.polygonOffsetUnits = -3;
-  const apron = new THREE.Mesh(scaleUv(new THREE.RingGeometry(67, 80, 44), 160 / 44), apronMat);
+  const apron = new THREE.Mesh(new THREE.RingGeometry(67, 80, 44), apronMat);
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = 1.08;
   apron.receiveShadow = true;

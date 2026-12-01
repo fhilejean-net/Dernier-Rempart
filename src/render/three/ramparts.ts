@@ -24,7 +24,9 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   // second line of defence.
 
   const stone = lvl >= 4;
-  const wallH = stone ? 38 + Math.min(20, lvl * 2) : 42 + lvl * 2;
+  // A low chunky fence, not a 44-unit dam: the references enclose the camp
+  // with round posts you can see through, and the bright field shows between.
+  const wallH = stone ? 38 + Math.min(20, lvl * 2) : 29 + lvl;
   const stoneBase = MAT.stone.clone();
   stoneBase.color.setHex(0xc6baa4);
   stoneBase.roughness = 0.92;
@@ -66,17 +68,17 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
     } else {
       const tx = Math.cos(a + Math.PI / 2);
       const tz = Math.sin(a + Math.PI / 2);
-      // A solid log wall behind the posts, not a picket fence with daylight
-      // showing through it. The pointed posts read as a real palisade at the
-      // camera distance.
-      b.box(chord, h * 0.78, 11, material, [x, h * 0.39, z], [0, -a - Math.PI / 2, 0]);
-      b.box(chord, 1.8, 13, cap, [x, h * 0.58, z], [0, -a - Math.PI / 2, 0]);
-      for (let j = -2; j <= 2; j++) {
-        const px = x + tx * (j * chord) / 5;
-        const pz = z + tz * (j * chord) / 5;
-        b.cylinder(2.2, 2.8, h + 2, material, [px, (h + 2) / 2, pz], 6);
-        b.cone(2.8, 5, material, [px, h + 4, pz], 6);
+      // Chunky round logs with real daylight between them, plus two rails.
+      // The old solid log wall read as a brown dam at the game camera.
+      for (let j = -1; j <= 1; j++) {
+        const px = x + tx * (j * chord) / 2.9;
+        const pz = z + tz * (j * chord) / 2.9;
+        const postH = h * (j === 0 ? 1.08 : 0.92);
+        b.cylinder(3.4, 4.3, postH, material, [px, postH / 2, pz], 7);
+        b.sphere(4.4, material, [px, postH, pz], [1, 0.5, 1]);
       }
+      b.box(chord * 0.96, 3.2, 2.8, cap, [x, h * 0.36, z], [0, -a - Math.PI / 2, 0]);
+      b.box(chord * 0.96, 3.2, 2.8, cap, [x, h * 0.7, z], [0, -a - Math.PI / 2, 0]);
     }
     // Cloth banners on the inner face add colour and scale to the long wall.
     if (i % 5 === 1) {
@@ -93,7 +95,7 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
         addCrenellations(b, x, towerH + 5, z, 20, 5, cap, 4);
         if (lvl >= 5) b.cone(8.5, 18, lvl >= 8 ? MAT.tileGold : MAT.tile, [x, towerH + 13, z], 8);
       } else {
-        b.cone(8, 18, thatchDark, [x, towerH + 13, z], 8);
+        b.cone(9, 20, thatchDark, [x, towerH + 13, z], 8);
         b.cylinder(0.5, 0.8, 8, MAT.ironDark, [x, towerH + 19, z], 5);
         addFlag(b, x, z, towerH + 23, lvl % 2 ? MAT.clothRed : MAT.clothBlue);
       }

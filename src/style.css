@@ -1272,17 +1272,18 @@ body.level-flash::after {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 8px;
+  padding: 5px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 214, 120, 0.34);
-  background: rgba(22, 17, 12, 0.78);
-  color: #ffe58a;
+  border: 2px solid #eaf8ff;
+  background: linear-gradient(180deg, #62d2ff, #2b8fdd);
+  box-shadow: 0 3px 0 rgba(20, 72, 110, 0.42), 0 6px 14px rgba(0, 0, 0, 0.22);
+  color: #fff;
   font-size: 0.7rem;
   font-weight: bold;
-  text-shadow: 0 1px 2px #000;
+  text-shadow: 0 1px 2px rgba(0, 44, 70, 0.6);
   animation: arrowPulse 1.4s ease-in-out infinite;
 }
-.arrow-glyph { font-size: 1.05rem; line-height: 0.9; }
+.arrow-glyph { font-size: 1.2rem; line-height: 0.9; color: #fff; }
 .wave-arrow.dir-0 { top: 112px; left: 50%; transform: translateX(-50%); }
 .wave-arrow.dir-1 { top: 42%; right: 12px; flex-direction: column; }
 .wave-arrow.dir-2 { bottom: calc(150px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); }
@@ -1351,21 +1352,43 @@ textarea:focus-visible {
 }
 
 /* ————— Build circles: ad-style readability ————— */
+/* The ad plot: one big white price tag, not a brown UI plaque. */
 .slot-label {
-  padding: 4px 9px;
-  border-radius: 9px;
-  border-color: rgba(255, 229, 138, 0.34);
-  background: rgba(18, 14, 10, 0.82);
-  font-size: 0.7rem;
-  gap: 8px;
-  min-width: 104px;
-  justify-content: space-between;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  flex-direction: column-reverse;
+  gap: 3px;
+  font-size: 0.62rem;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: center;
 }
-.slot-label .slot-cost { color: #ffd166; font-weight: bold; }
-.slot-label.poor { border-color: rgba(255, 107, 91, 0.45); }
-.slot-label.poor .slot-cost { color: #ff8a7a; }
-.slot-label.owned { border-color: rgba(120, 190, 255, 0.4); }
-.slot-label.building { border-color: rgba(120, 230, 150, 0.55); }
+.slot-label .slot-cost {
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: #fff;
+  text-shadow: 0 3px 0 rgba(24, 44, 32, 0.42), 0 0 10px rgba(10, 30, 18, 0.35);
+}
+.slot-label strong {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(28, 52, 38, 0.62);
+  color: #fff;
+  font-size: 0.62rem;
+  letter-spacing: 0.01em;
+}
+.slot-cost .coin-ico {
+  font-style: normal;
+  color: #ffd24a;
+  text-shadow: 0 2px 0 rgba(96, 54, 0, 0.4);
+}
+.slot-label.poor .slot-cost { color: #ffd2c8; }
+.slot-label.building .slot-cost { color: #b6ffd0; }
 .slot-progress {
   display: block;
   width: 58px;

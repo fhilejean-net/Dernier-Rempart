@@ -17,6 +17,28 @@ import { HeroView } from './three/hero3d';
 import { Scenery } from './three/scenery';
 import { rampartModel } from './three/ramparts';
 
+/** White dashed build ring, straight out of the reference ads. */
+let dashedRingTex: THREE.CanvasTexture | null = null;
+function dashedRingTexture(): THREE.CanvasTexture {
+  if (dashedRingTex) return dashedRingTex;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 9;
+  ctx.setLineDash([22, 15]);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2 - 22, 0, Math.PI * 2);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  dashedRingTex = tex;
+  return tex;
+}
+
 export class Renderer {
   canvas: HTMLCanvasElement;
   renderer: THREE.WebGLRenderer;
@@ -98,7 +120,9 @@ export class Renderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // The meadow used to clip to a neon green under a 1.18 exposure + 2.6 sun.
     // A slightly underexposed key keeps the painted greens readable.
-    this.renderer.toneMappingExposure = 1.0;
+    // Poster exposure: the references are bright and saturated, not a muted
+    // afternoon diorama.
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // near = 20 instead of 1: the diorama is never closer than ~400 units, and
@@ -107,17 +131,22 @@ export class Renderer {
     this.camera.position.set(450, 700, 1000);
 
     // Warm afternoon sky, one notch deeper than the bleached cyan it replaced.
-    this.scene.background = new THREE.Color(0x7fb4c8);
-    this.scene.fog = new THREE.Fog(0x8ab6c4, 900, 2400);
+    this.scene.background = new THREE.Color(0x9fe0d8);
+    // A soft warm haze only reaches the far hills; the battlefield itself stays
+    // crisp like the reference art instead of being desaturated by fog.
+    this.scene.fog = new THREE.Fog(0xd9f0e2, 1800, 4200);
 
     // A touch more bounce light: with the courtyard returned to grass, the
     // shaded sides of the palisade and the keep were reading as black mud.
-    this.hemi = new THREE.HemisphereLight(0xd6e9f7, 0x7a6042, 0.72);
+    this.hemi = new THREE.HemisphereLight(0xdff2ff, 0x8fba7a, 0.78);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0xffe9c8, 0.15);
+    this.ambient = new THREE.AmbientLight(0xfff0d2, 0.17);
     this.scene.add(this.ambient);
-    this.sun = new THREE.DirectionalLight(0xffd9a0, 1.95);
+    this.sun = new THREE.DirectionalLight(0xffe0a6, 1.85);
     this.sun.castShadow = true;
+    // Softer than the old near-black shadows: the references sit their props
+    // on a gentle contact shadow, they do not cut them out of the ground.
+    this.sun.shadow.intensity = 0.72;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.left = -460;
     this.sun.shadow.camera.right = 460;
@@ -142,9 +171,9 @@ export class Renderer {
       depthTest: false,
       fog: false,
       uniforms: {
-        uTop: { value: new THREE.Color(0x4d84b2) },
-        uHorizon: { value: new THREE.Color(0xd2e2dd) },
-        uWarm: { value: new THREE.Color(0xffd39a) },
+        uTop: { value: new THREE.Color(0x3fb3d6) },
+        uHorizon: { value: new THREE.Color(0xe9f8e8) },
+        uWarm: { value: new THREE.Color(0xffe7b0) },
       },
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uWarm; varying vec3 vDir;
@@ -456,8 +485,10 @@ export class Renderer {
     const portrait = aspect < 0.9;
     // A diorama shot: the king stays readable, but the keep, the build circle
     // and the incoming road all fit on screen at once.
-    const targetWidth = portrait ? 430 : 620;
-    const targetHeight = portrait ? 520 : 460 + g.save.dungeon * 9;
+    // Tighter than the old 430/620: the references sell their art with big,
+    // close silhouettes, and the extra units of field only diluted ours.
+    const targetWidth = portrait ? 372 : 534;
+    const targetHeight = portrait ? 458 : 412 + g.save.dungeon * 8;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const distH = targetWidth / (2 * tan * aspect);
     const distV = targetHeight / (2 * tan);
@@ -470,7 +501,7 @@ export class Renderer {
     this.camY += (g.hero.y - this.camY) * follow;
     if (!Number.isFinite(this.camX)) this.camX = g.hero.x;
     if (!Number.isFinite(this.camY)) this.camY = g.hero.y;
-    const elevation = THREE.MathUtils.degToRad(55);
+    const elevation = THREE.MathUtils.degToRad(52);
     const offsetZ = Math.cos(elevation) * distance;
     const offsetY = Math.sin(elevation) * distance;
     const shakeX = g.shakeX * 0.6;
@@ -480,8 +511,9 @@ export class Renderer {
     this.camera.updateMatrixWorld();
     const fog = this.scene.fog as THREE.Fog;
     if (fog) {
-      fog.near = Math.max(600, distance * 0.85);
-      fog.far = distance * 2.6;
+      // Keep the whole playfield clear; fog is only a horizon dissolve.
+      fog.near = distance * 1.7;
+      fog.far = distance * 4.4;
     }
     this.sun.target.position.set(this.camX, 0, this.camY);
     this.sun.position.set(this.camX + 280, 520, this.camY + 230);
@@ -494,18 +526,18 @@ export class Renderer {
    */
   private updateDayNight(_g: Game): void {
     const drift = Math.sin(this.time * 0.012) * 0.5 + 0.5;
-    this.sun.intensity = 1.8 + drift * 0.2;
-    this.sun.color.setHSL(0.085, 0.52, 0.63 + drift * 0.03);
-    this.hemi.intensity = 0.62 + drift * 0.05;
-    this.hemi.color.setHex(0xd6e9f7);
-    this.ambient.intensity = 0.1 + drift * 0.02;
-    this.fill.intensity = 0.36;
+    this.sun.intensity = 1.82 + drift * 0.12;
+    this.sun.color.setHSL(0.09, 0.6, 0.66 + drift * 0.02);
+    this.hemi.intensity = 0.86 + drift * 0.05;
+    this.hemi.color.setHex(0xdff2ff);
+    this.ambient.intensity = 0.18 + drift * 0.02;
+    this.fill.intensity = 0.42;
     this.fill.color.setHex(0xb7d4ef);
     this.sunDisc.position.set(this.camX + 900, 760, this.camY - 900);
     this.torchLights.forEach((light) => {
       light.intensity = 0;
     });
-    if (this.vignette) this.vignette.style.opacity = '0.26';
+    if (this.vignette) this.vignette.style.opacity = '0.12';
   }
 
   private syncDonjon(g: Game): void {
@@ -574,9 +606,12 @@ export class Renderer {
       }
       if (!view.ring) {
         const radius = BALANCE.buildRadius;
-        // A wide, crisp disc: the plot must read as "walk in here" from the
-        // game camera, not as a thin decorative hoop.
-        const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 6, radius, 64), MAT.ring.clone());
+        // White dashed plot, as in the reference ads: a tidy construction zone
+        // instead of the fat yellow hoop that read as a random decal.
+        const ring = new THREE.Mesh(
+          new THREE.PlaneGeometry(radius * 2.34, radius * 2.34),
+          new THREE.MeshBasicMaterial({ map: dashedRingTexture(), transparent: true, depthWrite: false, toneMapped: false }),
+        );
         ring.rotation.x = -Math.PI / 2;
         ring.position.set(slot.x, 0.35, slot.y);
         this.scene.add(ring);
@@ -596,10 +631,10 @@ export class Renderer {
       const pulse = 1 + Math.sin(this.time * 2.6 + slot.pulse) * 0.035;
       const action = unlocked ? g.circleAction(slot) : null;
       const affordable = !action || g.save.coins >= action.cost;
-      // Blue = upgrade available, green = construction running, gold = build
-      // (or upgrade) affordable, red = too expensive.
+      // White = build/upgrade affordable, mint = construction running, pale
+      // blue = owned with an upgrade, coral = too expensive.
       const building = !!slot.building;
-      const color = slot.task ? 0x6fe08a : !affordable ? 0xe2604f : building ? 0x6fb9ff : 0xffcf5e;
+      const color = slot.task ? 0x9dffbf : !affordable ? 0xff8f7d : building ? 0xc6e8ff : 0xffffff;
       if (view.ring) {
         // Owned buildings keep a small blue upgrade hoop; finished plots with
         // nothing left to buy lose the big circle entirely.
@@ -608,9 +643,9 @@ export class Renderer {
         view.glow!.visible = showRing;
         view.ring.scale.setScalar(pulse * (nearby ? 1 : 0.94));
         const active = !!slot.task;
-        (view.ring.material as THREE.MeshBasicMaterial).opacity = active ? 0.82 : nearby ? 0.68 : 0.44;
+        (view.ring.material as THREE.MeshBasicMaterial).opacity = active ? 0.98 : nearby ? 0.9 : 0.66;
         (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color);
-        (view.glow!.material as THREE.MeshBasicMaterial).opacity = active ? 0.18 : nearby ? 0.09 : 0.05;
+        (view.glow!.material as THREE.MeshBasicMaterial).opacity = active ? 0.16 : nearby ? 0.09 : 0.05;
         (view.glow!.material as THREE.MeshBasicMaterial).color.setHex(color);
       }
       if (view.ghost) {
@@ -798,14 +833,14 @@ export class Renderer {
         const b = slot.building;
         const def = BUILDINGS[b.type];
         const name = pick({ fr: def.names.fr[Math.min(def.names.fr.length - 1, b.tier - 1)], en: def.names.en[Math.min(def.names.en.length - 1, b.tier - 1)] });
-        const cost = action ? `◉ ${fmt(action.cost)}` : t('common.max');
-        html = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">${esc(cost)}</span>`;
+        const cost = action ? `<i class="coin-ico">◉</i> ${esc(fmt(action.cost))}` : esc(t('common.max'));
+        html = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">${cost}</span>`;
         title = `${name} — ${pick(def.desc)}`;
       } else if (slot.kind !== 'free') {
         const def = BUILDINGS[slot.kind];
         const name = pick({ fr: def.names.fr[0], en: def.names.en[0] });
         const cost = costForBuild(slot.kind, g.save.dungeon);
-        html = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">◉ ${fmt(cost)}</span>`;
+        html = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost"><i class="coin-ico">◉</i> ${esc(fmt(cost))}</span>`;
         title = pick(def.desc);
       } else {
         html = `<strong>${esc(t('slot.choose'))}</strong>`;
@@ -933,6 +968,7 @@ export class Renderer {
     this.time += dt;
     this.setQuality(g);
     this.scenery.rebuild(g.worldSize, g.save.dungeon, chapterOf(g.wave), g.keepX, g.keepY);
+    this.scenery.updateVillagers(this.time, g.keepX, g.keepY);
     this.chapter = chapterOf(g.wave);
     this.worldSize = g.worldSize;
     this.syncDonjon(g);

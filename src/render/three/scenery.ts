@@ -83,6 +83,14 @@ export class Scenery {
   private models = new Map<ModelName, LoadedModel>();
   private ready = false;
   private worldSize = 900;
+  // A tiny crowd of villagers circles the fort: one instanced mesh, one draw
+  // call, and the camp stops looking like an empty diorama.
+  private villagers: THREE.InstancedMesh | null = null;
+  private villagerData: { a: number; r: number; phase: number; drift: number }[] = [];
+  private villagerMatrix = new THREE.Matrix4();
+  private villagerQuat = new THREE.Quaternion();
+  private villagerPos = new THREE.Vector3();
+  private villagerScale = new THREE.Vector3(1, 1, 1);
   private dungeon = 1;
   private chapter = 1;
   private keepX = 450;
@@ -151,6 +159,72 @@ export class Scenery {
     this.buildFlowers(worldSize, dungeon, chapter);
   }
 
+  /** Villagers looping the fort: pure costume, no gameplay weight. */
+  updateVillagers(time: number, cx: number, cz: number): void {
+    if (!this.villagers) {
+      const part = (geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry => {
+        const flat = geo.toNonIndexed();
+        const count = flat.getAttribute('position').count;
+        const colors = new Float32Array(count * 3);
+        const c = new THREE.Color(hex);
+        for (let i = 0; i < colors.length; i += 3) {
+          colors[i] = c.r;
+          colors[i + 1] = c.g;
+          colors[i + 2] = c.b;
+        }
+        flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        flat.deleteAttribute('uv');
+        return flat;
+      };
+      const parts = [
+        part(new THREE.BoxGeometry(6.4, 8, 5).translate(0, 5.4, 0), 0x3f6fae),
+        part(new THREE.BoxGeometry(2.2, 5.4, 2.2).translate(-4.4, 6, 0), 0x3f6fae),
+        part(new THREE.BoxGeometry(2.2, 5.4, 2.2).translate(4.4, 6, 0), 0x3f6fae),
+        part(new THREE.BoxGeometry(2.4, 4, 2.4).translate(-1.8, 2, 0), 0x3a2c22),
+        part(new THREE.BoxGeometry(2.4, 4, 2.4).translate(1.8, 2, 0), 0x3a2c22),
+        part(new THREE.SphereGeometry(3.2, 8, 6).translate(0, 12.6, 0), 0xe8b48a),
+        part(new THREE.ConeGeometry(4, 3.4, 8).translate(0, 15.9, 0), 0xd9b26a),
+      ];
+      const geo = mergeGeometries(parts, false);
+      if (!geo) return;
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
+      const mesh = new THREE.InstancedMesh(geo, mat, 14);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      // Four little groups at the gates instead of an even ring of bollards:
+      // the camp reads as people coming and going, like the reference crowd.
+      for (let i = 0; i < 14; i++) {
+        const gate = (i % 4) * (Math.PI / 2);
+        this.villagerData.push({
+          a: gate + ((i % 7) - 3) * 0.13,
+          r: 92 + (i % 5) * 7 + (i % 3) * 4,
+          phase: i * 1.7,
+          drift: 0.16 + (i % 4) * 0.05,
+        });
+      }
+      this.villagers = mesh;
+    }
+    const mesh = this.villagers;
+    for (let i = 0; i < this.villagerData.length; i++) {
+      const v = this.villagerData[i];
+      // Milling about their gate, not marching one strict circle.
+      const wander = Math.sin(time * 0.34 + v.phase);
+      const a = v.a + wander * v.drift;
+      const r = v.r + Math.sin(time * 0.5 + v.phase * 1.3) * 7;
+      const x = cx + Math.cos(a) * r;
+      const z = cz + Math.sin(a) * r;
+      this.villagerPos.set(x, Math.abs(Math.sin(time * 5.5 + v.phase)) * 1.2, z);
+      this.villagerQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a + (Math.cos(time * 0.34 + v.phase) >= 0 ? -Math.PI / 2 : Math.PI / 2));
+      const scale = 0.64 + (i % 4) * 0.05;
+      this.villagerScale.set(scale, scale, scale);
+      this.villagerMatrix.compose(this.villagerPos, this.villagerQuat, this.villagerScale);
+      mesh.setMatrixAt(i, this.villagerMatrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
   /** Flat ribbon following a polyline; used for every invasion road. */
   private roadGeometry(points: { x: number; y: number }[], width: number, y: number): THREE.BufferGeometry {
     const positions: number[] = [];
@@ -215,14 +289,14 @@ export class Scenery {
           float grainB = dot(texture2D(grassDetail, vMapUv * 67.0 + vec2(0.37, 0.71)).rgb, vec3(0.3333));
           float grain = (grainA + grainB) * 0.5;
           float grainFade = 1.0 - smoothstep(500.0, 1200.0, vGroundDist);
-          diffuseColor.rgb *= 1.0 + (grain * 1.3 - 1.0) * 0.22 * grainFade;
+          diffuseColor.rgb *= 1.0 + (grain * 1.3 - 1.0) * 0.15 * grainFade;
           // Broad tonal drift. The painted 2048 texture carries every shape,
           // but under the sun it still read as one flat green sheet; this
           // interference pattern gives sun-bleached and shaded patches with
           // no extra texture sample and no draw call.
           float mottleA = sin(vMapUv.x * 23.0 + 1.7) * cos(vMapUv.y * 17.0 - 0.4);
           float mottleB = sin(vMapUv.x * 61.0 - 2.3) * cos(vMapUv.y * 43.0 + 1.1);
-          float mottle = clamp(mottleA * 0.085 + mottleB * 0.035, -0.12, 0.12);
+          float mottle = clamp(mottleA * 0.04 + mottleB * 0.018, -0.055, 0.055);
           diffuseColor.rgb *= 1.0 + mottle;
           diffuseColor.rgb += vec3(0.03, 0.024, -0.01) * smoothstep(0.35, 0.9, mottleA);`,
         );
@@ -237,9 +311,11 @@ export class Scenery {
     const lanes = approachLanes(size, this.keepX, this.keepY);
     // Earth shoulder + worn track, with UVs in world units so the cobbles stay
     // square instead of stretching across the road width.
-    const earthMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0x7e6547, roughness: 1, metalness: 0 }), 5);
-    const roadMat = groundLayer(MAT.path, 6);
-    roadMat.color.setHex(0xb4a88e);
+    // Pale sand, not cobblestone: both references paint their roads as a
+    // smooth cream ribbon with a soft edge, which is what makes the green
+    // field pop instead of reading as a brown-grey military map.
+    const earthMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xe0cba2, roughness: 1, metalness: 0 }), 5);
+    const roadMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xf4e2ba, roughness: 0.96, metalness: 0 }), 6);
     for (const lane of lanes) {
       const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 34, 0.5), earthMat);
       shoulder.receiveShadow = true;
@@ -370,8 +446,8 @@ export class Scenery {
     // Rolling hills and a forest wall ring the battlefield. The old grey cone
     // ring read as giant polygons at the map edge; soft lit domes plus a dense
     // tree line dissolve into the fog instead.
-    const nearMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xb9cbd0 : 0x6f8d57, roughness: 1, flatShading: true });
-    const farMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xd2dfe2 : 0x89a06f, roughness: 1, flatShading: true });
+    const nearMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xc9dde2 : 0x83c996, roughness: 1, flatShading: true });
+    const farMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xdce8ea : 0xa6dbac, roughness: 1, flatShading: true });
     const nearHills = new GeoBuilder();
     const farHills = new GeoBuilder();
     for (let i = 0; i < 26; i++) {
@@ -504,7 +580,7 @@ export class Scenery {
           // The GLB foliage is a very saturated teal. Pull it toward olive and
           // darken it so the forest frames the fortress instead of shouting.
           const foliage = name.startsWith('tree') || name === 'plant_bushDetailed' || name === 'grass';
-          if (foliage) material.color.setHex(0x8ca56a);
+          if (foliage) material.color.setHex(0xa5e08a);
           else material.color.lerp(new THREE.Color(0x6d6658), 0.55).multiplyScalar(0.75);
           if (chapter === 5) material.color.lerp(new THREE.Color(0xdfe9ea), 0.3);
           if (chapter === 3) material.color.lerp(new THREE.Color(0x6c8050), 0.2);
@@ -667,8 +743,8 @@ export class Scenery {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const color = new THREE.Color();
-    const dark = new THREE.Color(chapter === 5 ? 0x9fb0b4 : 0x4f7a36);
-    const light = new THREE.Color(chapter === 5 ? 0xd3dee0 : 0x8fb45f);
+    const dark = new THREE.Color(chapter === 5 ? 0x9fb0b4 : 0x3f9c5e);
+    const light = new THREE.Color(chapter === 5 ? 0xd3dee0 : 0x8ee0a0);
     places.forEach((p, i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.rot);
       m.compose(new THREE.Vector3(p.x, 0, p.z), q, new THREE.Vector3(p.scale, p.scale, p.scale));
