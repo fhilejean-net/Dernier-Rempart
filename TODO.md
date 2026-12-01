@@ -110,4 +110,5 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] Prairie plus claire et saturée, exposition 0,96, soleil 1,95, hémisphérique 0,66
 - [x] Ombres de nuages testées puis retirées : elles produisaient des rectangles visibles sur la pelouse et coûtaient du fill rate
 - [x] Vérifié : `npx tsc --noEmit`, 22 tests, `npm run build`, `check:i18n` (302 clés), captures `pass7-final.png` (1440×900) et `pass7-fight.png` (mobile, combo ×24) regardées, zéro erreur de shader, esquive testée au clavier (recharge 1,18 s après 0,25 s)
+- [x] Test live « Entrées réelles » : les deux attentes de construction sondent l'état (25 s) au lieu d'un délai fixe, car le rendu logiciel CI (~10 FPS) fait tourner le jeu au ralenti (dt plafonné à 50 ms) et 4,5 s ne suffisaient plus
 - [ ] FPS sur téléphone réel, écoute du mix audio et scintillement filmé : toujours non mesurables dans le navigateur cloud

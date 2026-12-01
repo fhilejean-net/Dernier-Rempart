@@ -224,9 +224,16 @@ test.describe('construction par cercle', () => {
       g.hero.x = x;
       g.hero.y = y;
     }, plot);
-    await page.waitForTimeout(4_500);
+    // The game clamps dt to 50 ms, so a software-rendered CI browser runs in
+    // slow motion. Wait for the build to happen instead of assuming real time.
+    await expect
+      .poll(async () => (await plots(page)).buildings, {
+        message: 'aucune tour construite à l’arrêt',
+        timeout: 25_000,
+        intervals: [250, 500, 1_000],
+      })
+      .toBe(1);
     const afterStand = await plots(page);
-    expect(afterStand.buildings, 'aucune tour construite à l’arrêt').toBe(1);
     expect(afterStand.coins, 'pièces non débitées').toBeLessThan(400);
 
     // Walking out must stop the next tier; coming back starts it anew.
@@ -240,9 +247,15 @@ test.describe('construction par cercle', () => {
       g.hero.x = x;
       g.hero.y = y;
     }, plot);
-    await page.waitForTimeout(5_000);
+    await expect
+      .poll(async () => (await plots(page)).level, {
+        message: 'palier suivant non construit',
+        timeout: 25_000,
+        intervals: [250, 500, 1_000],
+      })
+      .toBe(2);
     const afterReturn = await plots(page);
-    expect(afterReturn.level, 'palier suivant non construit').toBe(2);
+    expect(afterReturn.level).toBe(2);
     expect(errors).toEqual([]);
   });
 });
