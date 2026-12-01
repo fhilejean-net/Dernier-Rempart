@@ -487,8 +487,8 @@ export class Renderer {
     // and the incoming road all fit on screen at once.
     // Tighter than the old 430/620: the references sell their art with big,
     // close silhouettes, and the extra units of field only diluted ours.
-    const targetWidth = portrait ? 372 : 534;
-    const targetHeight = portrait ? 458 : 412 + g.save.dungeon * 8;
+    const targetWidth = portrait ? 372 : 482;
+    const targetHeight = portrait ? 458 : 392 + g.save.dungeon * 8;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const distH = targetWidth / (2 * tan * aspect);
     const distV = targetHeight / (2 * tan);

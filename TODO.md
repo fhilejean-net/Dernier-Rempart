@@ -139,6 +139,6 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] **Villageois** : 14 chibi instanciés (corps bleu, bras, jambes, tête, chapeau de paille) regroupés aux quatre portes, balancement et échelles variées. Un seul draw call, aucune logique de jeu.
 - [x] **Caméra resserrée** : largeur cible 620 → 534 (portrait 430 → 372), hauteur 460 → 412, inclinaison 55° → 52°.
 - [x] **Finition** : ombres adoucies (`shadow.intensity = 0,72`), mottle du sol ±12 % → ±5,5 %, arbres éclaircis, trois rangées de bardeaux par pan du toit du Donjon, chaume du portail réchauffé.
-- [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build` (`index-DtyGr6My.js`), `check:i18n` (302 clés), **zéro programme shader invalide**, captures `pass9-portrait.png` et gros plans (clôture, chantier, villageois) regardés.
+- [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build` (`index-DtyGr6My.js`), `check:i18n` (302 clés), **zéro programme shader invalide**, captures `pass9-portrait.png`, `pass9-desktop.png` et gros plans (clôture, chantier, villageois) regardés.
 - [ ] FPS sur téléphone réel, audio et scintillement filmé : toujours non mesurables ici. Coût : +1 mesh instancié et son ombre, quelques dizaines de boîtes fusionnées, une texture 256 px, aucun post-traitement.
 - [ ] Contours épais des pubs non implémentés : un inverted hull doublerait les draw calls des bâtiments, un Sobel plein écran mangerait le budget 60 fps des téléphones.
