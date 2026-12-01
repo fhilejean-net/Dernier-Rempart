@@ -20,9 +20,10 @@ interface Palette {
 }
 
 const PALETTES: Palette[] = [
-  // Poster-green: the references (Kingshot / Whiteout) use a flat, saturated
-  // mint field that reads as a toy diorama, not a muted olive meadow.
-  { base: '#4fc985', dark: '#3cb377', light: '#79e0aa', dry: '#b6d982', flower: ['#ffe066', '#ff9ec4', '#b79aff'] },
+  // Deep meadow green: the previous mint `#4fc985` read as a plastic toy field
+  // and washed out the whole scene. This is a cooler, darker sage that keeps
+  // the painted grain but stops the ground from glowing.
+  { base: '#3f8a63', dark: '#31734f', light: '#56a075', dry: '#86996a', flower: ['#b9a75f', '#a3868f', '#8b83a3'] },
   { base: '#517f38', dark: '#375f27', light: '#6d9c48', dry: '#6f7741', flower: ['#dfbf47', '#cfdf90', '#a98bd1'] },
   { base: '#607a42', dark: '#435c31', light: '#7b9456', dry: '#827a4c', flower: ['#d6b95f', '#bccd8a', '#c09ecb'] },
   { base: '#7a854a', dark: '#5c6738', light: '#959c60', dry: '#9c875c', flower: ['#dfc573', '#d3b188', '#c1b995'] },
@@ -88,8 +89,8 @@ function paintBlades(ctx: CanvasRenderingContext2D, size: number, palette: Palet
 function paintDetails(ctx: CanvasRenderingContext2D, size: number, palette: Palette, rand: () => number): void {
   // Tiny flower patches. They are not collision-relevant, just life.
   if (palette.flower.length) {
-    // Sparse clusters, not confetti: a handful of small yellow/pink heads.
-    for (let patch = 0; patch < 46; patch++) {
+    // Sparse clusters, not confetti: a handful of small, muted heads.
+    for (let patch = 0; patch < 16; patch++) {
       const cx = rand() * size;
       const cy = rand() * size;
       const count = 2 + Math.floor(rand() * 5);
@@ -97,7 +98,7 @@ function paintDetails(ctx: CanvasRenderingContext2D, size: number, palette: Pale
         const x = cx + (rand() - 0.5) * 26;
         const y = cy + (rand() - 0.5) * 20;
         ctx.fillStyle = palette.flower[Math.floor(rand() * palette.flower.length)];
-        ctx.globalAlpha = 0.4 + rand() * 0.25;
+        ctx.globalAlpha = 0.16 + rand() * 0.14;
         ctx.beginPath();
         ctx.arc(x, y, 0.7 + rand() * 0.8, 0, Math.PI * 2);
         ctx.fill();
@@ -123,7 +124,7 @@ function paintRim(ctx: CanvasRenderingContext2D, size: number, chapter: number):
   grad.addColorStop(0, 'rgba(0,0,0,0)');
   // Much lighter rim: the ad references have no dark band at all, and a heavy
   // vignette on the ground fought the bright green.
-  grad.addColorStop(1, chapter === 5 ? 'rgba(52,74,84,0.16)' : 'rgba(40,90,60,0.16)');
+  grad.addColorStop(1, chapter === 5 ? 'rgba(46,66,74,0.2)' : 'rgba(26,58,42,0.24)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 }

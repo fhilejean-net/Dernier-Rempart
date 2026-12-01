@@ -21,7 +21,7 @@ const prototypes = new Map<string, THREE.Group>();
 
 // Cream foundation instead of mud: every building in the references sits on a
 // pale sand patch, which is half of why their camps read as clean and bright.
-const plotBase = new THREE.MeshStandardMaterial({ color: 0xdcc79c, roughness: 1 });
+const plotBase = new THREE.MeshStandardMaterial({ color: 0xc2b085, roughness: 1 });
 function base(b: GeoBuilder, radius = 43, material: THREE.Material = plotBase): void {
   b.cylinder(radius, radius * 1.06, 1.4, material, [0, 0.7, 0], 24);
 }
@@ -912,7 +912,7 @@ export function donjonModel(level: number): THREE.Group {
   // Give each layer its own height (above the 1.1 kerb cap) and a depth bias.
   // Flat cream courtyard. Cloning the cobble texture and tinting it always
   // came out dark brown, because the map itself is nearly black.
-  const pavingMat = new THREE.MeshStandardMaterial({ color: 0xe7d3a8, roughness: 0.98, metalness: 0 });
+  const pavingMat = new THREE.MeshStandardMaterial({ color: 0xcbba96, roughness: 0.98, metalness: 0 });
   pavingMat.polygonOffset = true;
   pavingMat.polygonOffsetFactor = -1;
   pavingMat.polygonOffsetUnits = -2;
@@ -921,7 +921,7 @@ export function donjonModel(level: number): THREE.Group {
   paving.position.y = 1.16;
   paving.receiveShadow = true;
   group.add(paving);
-  const apronMat = new THREE.MeshStandardMaterial({ color: 0xd4bb8f, roughness: 1, metalness: 0 });
+  const apronMat = new THREE.MeshStandardMaterial({ color: 0xb4a17b, roughness: 1, metalness: 0 });
   apronMat.polygonOffset = true;
   apronMat.polygonOffsetFactor = -1;
   apronMat.polygonOffsetUnits = -3;

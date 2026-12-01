@@ -200,8 +200,12 @@ export class Scenery {
       for (let i = 0; i < 14; i++) {
         const gate = (i % 4) * (Math.PI / 2);
         this.villagerData.push({
-          a: gate + ((i % 7) - 3) * 0.13,
-          r: 92 + (i % 5) * 7 + (i % 3) * 4,
+          // Flanking the gate road instead of standing on it: at ±0.13 the
+          // crowd piled onto the king's path the moment they were adult-sized.
+          a: gate + ((i % 7) - 3) * 0.24,
+          // Outside the keep's own palisade: at 92 they stood inside the
+          // courtyard and clipped the fence posts once they were adult-sized.
+          r: 124 + (i % 5) * 8 + (i % 3) * 5,
           phase: i * 1.7,
           drift: 0.16 + (i % 4) * 0.05,
         });
@@ -222,7 +226,10 @@ export class Scenery {
       spot.z = z;
       this.villagerPos.set(x, Math.abs(Math.sin(time * 5.5 + v.phase)) * 1.2, z);
       this.villagerQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a + (Math.cos(time * 0.34 + v.phase) >= 0 ? -Math.PI / 2 : Math.PI / 2));
-      const scale = 0.64 + (i % 4) * 0.05;
+      // Adults, not dolls: at 0.64 a villager stood knee-high to the fence and
+      // read as a toy next to the king. 1.25 keeps them clearly smaller than a
+      // raider while still reading as people at the gate.
+      const scale = 1.25 + (i % 4) * 0.06;
       this.villagerScale.set(scale, scale, scale);
       this.villagerMatrix.compose(this.villagerPos, this.villagerQuat, this.villagerScale);
       mesh.setMatrixAt(i, this.villagerMatrix);
@@ -319,8 +326,10 @@ export class Scenery {
     // Pale sand, not cobblestone: both references paint their roads as a
     // smooth cream ribbon with a soft edge, which is what makes the green
     // field pop instead of reading as a brown-grey military map.
-    const earthMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xd8c096, roughness: 1, metalness: 0 }), 5);
-    const roadMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xf4e2ba, roughness: 0.96, metalness: 0 }), 6);
+    // Dusty sand, not cream: the cream paths were the brightest thing on the
+    // field and pushed the whole frame towards the storybook palette.
+    const earthMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xb6a07a, roughness: 1, metalness: 0 }), 5);
+    const roadMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xd2c1a0, roughness: 0.96, metalness: 0 }), 6);
     for (const lane of lanes) {
       const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 34, 0.5), earthMat);
       shoulder.receiveShadow = true;
@@ -451,8 +460,8 @@ export class Scenery {
     // Rolling hills and a forest wall ring the battlefield. The old grey cone
     // ring read as giant polygons at the map edge; soft lit domes plus a dense
     // tree line dissolve into the fog instead.
-    const nearMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xc9dde2 : 0x83c996, roughness: 1, flatShading: true });
-    const farMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xdce8ea : 0xa6dbac, roughness: 1, flatShading: true });
+    const nearMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xb6c8ce : 0x4d7658, roughness: 1, flatShading: true });
+    const farMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xc6d4d8 : 0x6e9379, roughness: 1, flatShading: true });
     const nearHills = new GeoBuilder();
     const farHills = new GeoBuilder();
     for (let i = 0; i < 26; i++) {

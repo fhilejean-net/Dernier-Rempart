@@ -153,3 +153,14 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] **Caméra** : largeur cible portrait 372 → 352, bureau 482 → 458, pour des silhouettes plus grosses, proches des pubs.
 - [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build`, `check:i18n` (302 clés), zéro programme shader invalide, captures `pass10-portrait.png` et `pass10-desktop.png` regardées, bulles comptées (6 créées, 2 visibles), bande brune éliminée.
 - [ ] FPS téléphone réel, audio et scintillement filmé : toujours non mesurables ici. Coût : 3–4 draw calls fusionnés pour le décor, 6 nœuds DOM, une texture canvas de plot et un mesh instancié de villageois.
+
+## T14. Échelle du roi et palette adulte (5e passe du 1er décembre 2026)
+- [x] **Roi à l'échelle** : le rig faisait 1,65× la taille d'un pillard (69 unités contre 42). `visual.scale` 1,05 → 0,74 le ramène à 47 unités, une tête au-dessus d'un pillard ; le socle (`baseY`) suit de 1,12 à 0,79 pour garder les pieds sur le pavé, et l'anneau de sélection (18–23), l'arc d'attaque (échelle 0,68) et l'aura de frénésie (0,72) sont réduits d'autant.
+- [x] **Palette profonde** : prairie `#4fc985` → `#3f8a63` (brins `#56a075`, sec `#86996a`), fleurs désaturées et presque deux fois moins nombreuses, bord du champ assombri (alpha 0,16 → 0,24).
+- [x] **Lumière** : exposition 1,06 → 0,93, soleil 1,82 → 1,46–1,56 et couleur quasi neutre (saturation HSL 0,60 → 0,22), hémisphérique 0,84 → 0,62 (ciel froid, sol `#6d8560`), ambiante 0,21 → 0,15, remplissage 0,42 → 0,30.
+- [x] **Ciel et brume** : ciel `#3fb3d6`/`#e9f8e8` → `#5d8b9c`/`#d2dccf`, halo solaire 0,26 → 0,14, brume `#d9f0e2` → `#c2d0c2`, fond `#8fa79b`.
+- [x] **Pierre et bois** : routes crème `#f4e2ba` → sable `#d2c1a0`, terre `#b6a07a`, socles de bâtiment `#c2b085`, cour `#cbba96`, anneau `#b4a17b` ; collines `#83c996`/`#a6dbac` → `#4d7658`/`#6e9379`.
+- [x] **Villageois adultes** : échelle 0,64 → 1,25–1,43 (ils faisaient hauteur de genou face à la palissade), rayon 92–120 → 124–168 pour sortir de la cour du Donjon, et écartement ×0,13 → ×0,24 pour flanquer la route au lieu de bloquer le passage ; bulles projetées à 30 → 36.
+- [x] **Détails** : pièces `#e8b64a` et émission 0,38, poussière dorée plus rare et plus neutre, anneau du roi `#dcb56a` à 0,50.
+- [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build`, `check:i18n`, captures `pass11-portrait.png`, `pass11-desktop.png` (1280×720) et `pass11-fight.png` (roi contre pillards) regardées.
+- [ ] FPS téléphone réel, audio et scintillement filmé : toujours non mesurables ici. Aucun coût ajouté : mêmes meshes, mêmes lumières, aucune ombre supplémentaire.

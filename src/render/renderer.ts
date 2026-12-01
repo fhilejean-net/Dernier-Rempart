@@ -125,10 +125,9 @@ export class Renderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // The meadow used to clip to a neon green under a 1.18 exposure + 2.6 sun.
-    // A slightly underexposed key keeps the painted greens readable.
-    // Poster exposure: the references are bright and saturated, not a muted
-    // afternoon diorama.
-    this.renderer.toneMappingExposure = 1.06;
+    // The ad-bright 1.06 then pushed the painted greens into a toy palette;
+    // a slightly underexposed key lets the ground keep its depth.
+    this.renderer.toneMappingExposure = 0.93;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // near = 20 instead of 1: the diorama is never closer than ~400 units, and
@@ -136,19 +135,20 @@ export class Renderer {
     this.camera = new THREE.PerspectiveCamera(35, 1, 20, 6000);
     this.camera.position.set(450, 700, 1000);
 
-    // Warm afternoon sky, one notch deeper than the bleached cyan it replaced.
-    this.scene.background = new THREE.Color(0x9fe0d8);
-    // A soft warm haze only reaches the far hills; the battlefield itself stays
-    // crisp like the reference art instead of being desaturated by fog.
-    this.scene.fog = new THREE.Fog(0xd9f0e2, 1800, 4200);
+    // Overcast sage sky: the bleached cyan matched the toy palette.
+    this.scene.background = new THREE.Color(0x8fa79b);
+    // A soft cool haze only reaches the far hills; the battlefield itself stays
+    // crisp instead of being desaturated by fog.
+    this.scene.fog = new THREE.Fog(0xc2d0c2, 1800, 4200);
 
-    // A touch more bounce light: with the courtyard returned to grass, the
-    // shaded sides of the palisade and the keep were reading as black mud.
-    this.hemi = new THREE.HemisphereLight(0xdff2ff, 0x8fba7a, 0.84);
+    // Even bounce light: a cooler sky fill and a grass bounce that no longer
+    // glows, so the shaded sides of the palisade keep their shape without the
+    // whole frame lifting into pastel.
+    this.hemi = new THREE.HemisphereLight(0xd3dbd4, 0x6d8560, 0.62);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0xfff0d2, 0.21);
+    this.ambient = new THREE.AmbientLight(0xd9d3c3, 0.15);
     this.scene.add(this.ambient);
-    this.sun = new THREE.DirectionalLight(0xffe0a6, 1.85);
+    this.sun = new THREE.DirectionalLight(0xffe9cc, 1.5);
     this.sun.castShadow = true;
     // Softer than the old near-black shadows: the references sit their props
     // on a gentle contact shadow, they do not cut them out of the ground.
@@ -163,7 +163,7 @@ export class Renderer {
     this.sun.shadow.bias = -0.00012;
     this.sun.shadow.normalBias = 1.2;
     this.scene.add(this.sun, this.sun.target);
-    this.fill = new THREE.DirectionalLight(0x9bb7d6, 0.38);
+    this.fill = new THREE.DirectionalLight(0x9aaec4, 0.3);
     this.fill.position.set(-400, 250, -300);
     this.scene.add(this.fill);
     this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(34, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffefc3, fog: false }));
@@ -177,9 +177,9 @@ export class Renderer {
       depthTest: false,
       fog: false,
       uniforms: {
-        uTop: { value: new THREE.Color(0x3fb3d6) },
-        uHorizon: { value: new THREE.Color(0xe9f8e8) },
-        uWarm: { value: new THREE.Color(0xffe7b0) },
+        uTop: { value: new THREE.Color(0x5d8b9c) },
+        uHorizon: { value: new THREE.Color(0xd2dccf) },
+        uWarm: { value: new THREE.Color(0xe6cfaa) },
       },
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uWarm; varying vec3 vDir;
@@ -187,7 +187,7 @@ export class Renderer {
           float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
           vec3 col = mix(uHorizon, uTop, smoothstep(0.42, 0.86, h));
           float sun = pow(max(0.0, dot(normalize(vDir), normalize(vec3(0.45, 0.4, -0.8)))), 7.0);
-          col += uWarm * sun * 0.26;
+          col += uWarm * sun * 0.14;
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -222,7 +222,7 @@ export class Renderer {
           p.z += cos(uTime * 0.15 + aPhase * 1.7) * 90.0;
           p.y += sin(uTime * 0.4 + aPhase * 2.3) * 26.0;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = 2.6 * uPixelRatio * (300.0 / max(60.0, -mv.z));
+          gl_PointSize = 2.2 * uPixelRatio * (300.0 / max(60.0, -mv.z));
           gl_Position = projectionMatrix * mv;
           vAlpha = 0.32 + 0.32 * sin(uTime * 1.1 + aPhase * 3.0);
         }`,
@@ -230,7 +230,7 @@ export class Renderer {
         void main() {
           vec2 d = gl_PointCoord - vec2(0.5);
           float a = smoothstep(0.5, 0.0, length(d));
-          gl_FragColor = vec4(1.0, 0.93, 0.74, a * vAlpha * 0.55);
+          gl_FragColor = vec4(0.94, 0.92, 0.84, a * vAlpha * 0.38);
         }`,
     });
     this.motes = new THREE.Points(moteGeo, this.motesMat);
@@ -252,7 +252,7 @@ export class Renderer {
     // Bigger, glossier coins: the reference ads make the gold the brightest
     // thing on screen, and our pickups read as small washers.
     const coinGeo = new THREE.CylinderGeometry(4.4, 4.4, 1.5, 14);
-    const coinMat = new THREE.MeshStandardMaterial({ color: 0xffd35c, metalness: 0.92, roughness: 0.18, emissive: 0x6b4300, emissiveIntensity: 0.55 });
+    const coinMat = new THREE.MeshStandardMaterial({ color: 0xe8b64a, metalness: 0.92, roughness: 0.22, emissive: 0x5a3900, emissiveIntensity: 0.38 });
     this.coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, 260);
     this.coinMesh.castShadow = true;
     this.coinMesh.frustumCulled = false;
@@ -544,13 +544,15 @@ export class Renderer {
    */
   private updateDayNight(_g: Game): void {
     const drift = Math.sin(this.time * 0.012) * 0.5 + 0.5;
-    this.sun.intensity = 1.82 + drift * 0.12;
-    this.sun.color.setHSL(0.09, 0.6, 0.66 + drift * 0.02);
-    this.hemi.intensity = 0.9 + drift * 0.05;
-    this.hemi.color.setHex(0xdff2ff);
-    this.ambient.intensity = 0.21 + drift * 0.02;
-    this.fill.intensity = 0.42;
-    this.fill.color.setHex(0xb7d4ef);
+    // Late-afternoon key, not a midday ad shot: lower intensity and a nearly
+    // neutral sun colour leave the greens deep instead of lit to pastel.
+    this.sun.intensity = 1.46 + drift * 0.1;
+    this.sun.color.setHSL(0.1, 0.22, 0.72 + drift * 0.02);
+    this.hemi.intensity = 0.62 + drift * 0.04;
+    this.hemi.color.setHex(0xd3dbd4);
+    this.ambient.intensity = 0.15 + drift * 0.015;
+    this.fill.intensity = 0.3;
+    this.fill.color.setHex(0x9aaec4);
     this.sunDisc.position.set(this.camX + 900, 760, this.camY - 900);
     this.torchLights.forEach((light) => {
       light.intensity = 0;
@@ -859,7 +861,7 @@ export class Renderer {
         el.style.opacity = '0';
         continue;
       }
-      const p = this.project(spot.x, spot.z, 30);
+      const p = this.project(spot.x, spot.z, 36);
       if (!p.visible) {
         el.style.opacity = '0';
         continue;

@@ -32,8 +32,8 @@ export class HeroView {
     this.group.add(this.visual);
     this.visual.add(this.body);
     this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(24, 30, 40),
-      new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.RingGeometry(18, 23, 40),
+      new THREE.MeshBasicMaterial({ color: 0xdcb56a, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
     );
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.6;
@@ -48,7 +48,7 @@ export class HeroView {
     });
     this.slash = new THREE.Mesh(new THREE.RingGeometry(26, 40, 28, 1, Math.PI * 0.2, Math.PI * 0.62), slashMat);
     this.slash.rotation.x = -Math.PI / 2;
-    this.slash.position.y = 36;
+    this.slash.position.y = 27;
     this.slash.visible = false;
     this.group.add(this.slash);
     // Frenzy aura: a hot ring under the king when the kill combo pays out.
@@ -300,11 +300,14 @@ export class HeroView {
     this.visual.add(this.body);
     this.buildLegs(bootsTier, cloth);
     this.buildBody(hero, save);
-    this.visual.scale.setScalar(1.05);
-    // Boots bottom out 1.05 units below the visual origin. The Donjon paving
-    // sits at 1.16, so lift the rig to plant the king's feet on the courtyard
-    // instead of sinking his legs into it.
-    this.baseY = 1.12;
+    // The rig stood 1.65× a raider tall: in a crowd the king read as a giant
+    // toy next to the horde. 0.74 puts him a head above a raider, the way a
+    // hero reads in the references, and matches the keep's door and the
+    // villagers instead of towering over them.
+    this.visual.scale.setScalar(0.74);
+    // The boot soles sit 1.05 units below the origin before scaling; the lift
+    // shrinks with the rig so the feet stay planted on the courtyard paving.
+    this.baseY = 0.79;
     markShadows(this.visual);
     this.slash.castShadow = false;
     this.slash.receiveShadow = false;
@@ -370,7 +373,7 @@ export class HeroView {
     slashMat.color.setHex(hero.id === 'mage' ? 0x9fe3ff : hero.id === 'archer' ? 0xffe0a0 : 0xffd166);
     slashMat.opacity = swing * 0.38;
     this.slash.visible = swing > 0.02;
-    this.slash.scale.setScalar(0.85 + swing * 0.24);
+    this.slash.scale.setScalar(0.68 + swing * 0.2);
     this.slash.rotation.z = -0.4 + swing * 1.1;
     (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.28 + Math.sin(this.time * 3) * 0.05 + (moving ? 0.08 : 0);
     // Frenzy: the payoff of the combo is visible on the hero, not only a
@@ -379,7 +382,7 @@ export class HeroView {
     const heat = Math.max(0, Math.min(1, frenzy / 8));
     this.aura.visible = heat > 0.01;
     auraMat.opacity = heat * (0.24 + Math.sin(this.time * 8.4) * 0.12);
-    this.aura.scale.setScalar(1 + Math.sin(this.time * 7) * 0.06);
+    this.aura.scale.setScalar(0.72 * (1 + Math.sin(this.time * 7) * 0.06));
     if (heat > 0.01) {
       (this.slash.material as THREE.MeshBasicMaterial).color.setHex(0xffc247);
       this.slash.scale.multiplyScalar(1 + heat * 0.08);

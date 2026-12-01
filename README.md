@@ -2,9 +2,9 @@
 
 **Dernier Rempart** est un jeu web médiéval original de **tycoon + défense de vagues**, jouable au clavier et au tactile. On déplace un héros, on ramasse les pièces tombées au sol, on bâtit un royaume en restant debout sur les emplacements, puis on repousse des vagues toujours plus nombreuses — dix vagues par chapitre, un boss à la dixième.
 
-Le rendu est un **diorama 3D cartoon low-poly** dans Three.js : prairie menthe saturée, bois clair, chemins crème, chantiers en pointillés blancs, camp meublé de rondins et de clôtures, foule de villageois instanciée avec bulles et ombres douces. La caméra est inclinée à 52° avec un FOV de 35° pour garder le petit roi à pied lisible au milieu des ennemis. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
+Le rendu est un **diorama 3D low-poly** dans Three.js : prairie vert profond, bois sombre, chemins de sable, chantiers en pointillés blancs, camp meublé de rondins et de clôtures, foule de villageois instanciée avec bulles et ombres douces. La caméra est inclinée à 52° avec un FOV de 35° ; le roi à pied mesure une tête de plus qu'un pillard pour rester lisible au milieu de la horde sans écraser le décor. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
 
-[![Le roi à pied, le Donjon et la prairie menthe](docs/screenshots/pass10-portrait.png)](docs/screenshots/pass10-portrait.png)
+[![Le roi au portail, le Donjon et le camp](docs/screenshots/pass11-portrait.png)](docs/screenshots/pass11-portrait.png)
 
 ## Lancer le jeu
 
