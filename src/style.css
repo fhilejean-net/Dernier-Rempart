@@ -68,7 +68,8 @@ body {
   z-index: 1;
   pointer-events: none;
   background: radial-gradient(ellipse at 50% 46%, transparent 48%, rgba(4, 8, 14, 0.38) 100%);
-  opacity: 0.42;
+  /* Kept for the quality toggle, but never shown: see renderer.updateDayNight. */
+  opacity: 0;
 }
 
 #ui {
@@ -1234,6 +1235,36 @@ body.level-flash::after {
 }
 .world-label strong { color: var(--gold-2); font-weight: bold; }
 .world-label span { color: var(--muted); }
+.villager-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-width: 26px;
+  height: 27px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #fffdf6;
+  box-shadow: 0 2px 0 rgba(26, 48, 36, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity 0.18s linear;
+  pointer-events: none;
+}
+.villager-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #fffdf6;
+  transform: translateX(-50%) rotate(45deg);
+}
 .slot-label { transform-origin: 50% 100%; }
 .float-label {
   padding: 0;

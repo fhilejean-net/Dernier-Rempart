@@ -100,6 +100,12 @@ export class Renderer {
   private lastProjectileCount = -1;
   private lastParticleCount = -1;
   private arrowEls: HTMLElement[] = [];
+  // White speech bubbles above the villagers, the Whiteout-style detail that
+  // makes a crowd read as alive instead of as scenery.
+  private bubbles: HTMLElement[] = [];
+  private bubbleWho: number[] = [];
+  private bubbleUntil: number[] = [];
+  private bubbleNext = 0;
   private guide: THREE.Group | null = null;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
@@ -138,15 +144,15 @@ export class Renderer {
 
     // A touch more bounce light: with the courtyard returned to grass, the
     // shaded sides of the palisade and the keep were reading as black mud.
-    this.hemi = new THREE.HemisphereLight(0xdff2ff, 0x8fba7a, 0.78);
+    this.hemi = new THREE.HemisphereLight(0xdff2ff, 0x8fba7a, 0.84);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0xfff0d2, 0.17);
+    this.ambient = new THREE.AmbientLight(0xfff0d2, 0.21);
     this.scene.add(this.ambient);
     this.sun = new THREE.DirectionalLight(0xffe0a6, 1.85);
     this.sun.castShadow = true;
     // Softer than the old near-black shadows: the references sit their props
     // on a gentle contact shadow, they do not cut them out of the ground.
-    this.sun.shadow.intensity = 0.72;
+    this.sun.shadow.intensity = 0.64;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.left = -460;
     this.sun.shadow.camera.right = 460;
@@ -243,8 +249,10 @@ export class Renderer {
     this.scene.add(this.heroView.group);
     this.enemies = new EnemyViews(this.scene);
 
-    const coinGeo = new THREE.CylinderGeometry(3.2, 3.2, 1.1, 12);
-    const coinMat = new THREE.MeshStandardMaterial({ color: 0xe7b94e, metalness: 0.86, roughness: 0.28, emissive: 0x4b3108, emissiveIntensity: 0.5 });
+    // Bigger, glossier coins: the reference ads make the gold the brightest
+    // thing on screen, and our pickups read as small washers.
+    const coinGeo = new THREE.CylinderGeometry(4.4, 4.4, 1.5, 14);
+    const coinMat = new THREE.MeshStandardMaterial({ color: 0xffd35c, metalness: 0.92, roughness: 0.18, emissive: 0x6b4300, emissiveIntensity: 0.55 });
     this.coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, 260);
     this.coinMesh.castShadow = true;
     this.coinMesh.frustumCulled = false;
@@ -304,6 +312,16 @@ export class Renderer {
     }
 
     this.labelsRoot = document.getElementById('world-labels') as HTMLElement;
+    if (this.labelsRoot) {
+      for (let i = 0; i < 6; i++) {
+        const el = document.createElement('div');
+        el.className = 'villager-bubble';
+        this.labelsRoot.appendChild(el);
+        this.bubbles.push(el);
+        this.bubbleWho.push(-1);
+        this.bubbleUntil.push(0);
+      }
+    }
     this.arrowsRoot = document.getElementById('wave-arrows') as HTMLElement;
     this.bossHud = document.getElementById('boss-hud');
     this.bossHudName = document.getElementById('boss-name');
@@ -487,8 +505,8 @@ export class Renderer {
     // and the incoming road all fit on screen at once.
     // Tighter than the old 430/620: the references sell their art with big,
     // close silhouettes, and the extra units of field only diluted ours.
-    const targetWidth = portrait ? 372 : 482;
-    const targetHeight = portrait ? 458 : 392 + g.save.dungeon * 8;
+    const targetWidth = portrait ? 352 : 458;
+    const targetHeight = portrait ? 442 : 382 + g.save.dungeon * 8;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const distH = targetWidth / (2 * tan * aspect);
     const distV = targetHeight / (2 * tan);
@@ -528,16 +546,18 @@ export class Renderer {
     const drift = Math.sin(this.time * 0.012) * 0.5 + 0.5;
     this.sun.intensity = 1.82 + drift * 0.12;
     this.sun.color.setHSL(0.09, 0.6, 0.66 + drift * 0.02);
-    this.hemi.intensity = 0.86 + drift * 0.05;
+    this.hemi.intensity = 0.9 + drift * 0.05;
     this.hemi.color.setHex(0xdff2ff);
-    this.ambient.intensity = 0.18 + drift * 0.02;
+    this.ambient.intensity = 0.21 + drift * 0.02;
     this.fill.intensity = 0.42;
     this.fill.color.setHex(0xb7d4ef);
     this.sunDisc.position.set(this.camX + 900, 760, this.camY - 900);
     this.torchLights.forEach((light) => {
       light.intensity = 0;
     });
-    if (this.vignette) this.vignette.style.opacity = '0.12';
+    // No vignette: on the saturated mint field the 8-bit falloff showed as a
+    // brown horizontal band across the HUD line, and the ads have clean edges.
+    if (this.vignette) this.vignette.style.opacity = '0';
   }
 
   private syncDonjon(g: Game): void {
@@ -810,6 +830,45 @@ export class Renderer {
     };
   }
 
+  private updateVillagerBubbles(): void {
+    if (!this.bubbles.length) return;
+    const spots = this.scenery.villagerSpots;
+    if (!spots.length) return;
+    // Only emoji that every phone font ships: a missing glyph rendered as a
+    // grey placeholder pin above a villager.
+    const emoji = ['😄', '😀', '🙂', '❤️', '💬', '🍞'];
+    if (this.time > this.bubbleNext) {
+      this.bubbleNext = this.time + 2.4 + Math.random() * 1.8;
+      const count = 2 + Math.floor(Math.random() * 2);
+      for (let n = 0; n < count; n++) {
+        const slot = Math.floor(Math.random() * this.bubbles.length);
+        let who = Math.floor(Math.random() * spots.length);
+        // One bubble per villager: two slots used to pick the same person and
+        // the two pills stacked into a single blob.
+        for (let guard = 0; guard < 6 && this.bubbleWho.includes(who); guard++) who = Math.floor(Math.random() * spots.length);
+        this.bubbleWho[slot] = who;
+        this.bubbleUntil[slot] = this.time + 2.6 + Math.random() * 1.4;
+        this.bubbles[slot].textContent = emoji[Math.floor(Math.random() * emoji.length)];
+      }
+    }
+    for (let i = 0; i < this.bubbles.length; i++) {
+      const el = this.bubbles[i];
+      const who = this.bubbleWho[i];
+      const spot = who >= 0 ? spots[who] : undefined;
+      if (!spot || this.time > this.bubbleUntil[i]) {
+        el.style.opacity = '0';
+        continue;
+      }
+      const p = this.project(spot.x, spot.z, 30);
+      if (!p.visible) {
+        el.style.opacity = '0';
+        continue;
+      }
+      el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+      el.style.opacity = '1';
+    }
+  }
+
   private updateLabels(g: Game): void {
     const seen = new Set<string>();
     for (const slot of g.slots) {
@@ -969,6 +1028,7 @@ export class Renderer {
     this.setQuality(g);
     this.scenery.rebuild(g.worldSize, g.save.dungeon, chapterOf(g.wave), g.keepX, g.keepY);
     this.scenery.updateVillagers(this.time, g.keepX, g.keepY);
+    this.updateVillagerBubbles();
     this.chapter = chapterOf(g.wave);
     this.worldSize = g.worldSize;
     this.syncDonjon(g);

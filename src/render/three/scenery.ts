@@ -91,6 +91,8 @@ export class Scenery {
   private villagerQuat = new THREE.Quaternion();
   private villagerPos = new THREE.Vector3();
   private villagerScale = new THREE.Vector3(1, 1, 1);
+  /** World positions of the crowd, for the speech bubbles. */
+  villagerSpots: { x: number; z: number }[] = [];
   private dungeon = 1;
   private chapter = 1;
   private keepX = 450;
@@ -215,6 +217,9 @@ export class Scenery {
       const r = v.r + Math.sin(time * 0.5 + v.phase * 1.3) * 7;
       const x = cx + Math.cos(a) * r;
       const z = cz + Math.sin(a) * r;
+      const spot = this.villagerSpots[i] ?? (this.villagerSpots[i] = { x, z });
+      spot.x = x;
+      spot.z = z;
       this.villagerPos.set(x, Math.abs(Math.sin(time * 5.5 + v.phase)) * 1.2, z);
       this.villagerQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a + (Math.cos(time * 0.34 + v.phase) >= 0 ? -Math.PI / 2 : Math.PI / 2));
       const scale = 0.64 + (i % 4) * 0.05;
@@ -314,7 +319,7 @@ export class Scenery {
     // Pale sand, not cobblestone: both references paint their roads as a
     // smooth cream ribbon with a soft edge, which is what makes the green
     // field pop instead of reading as a brown-grey military map.
-    const earthMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xe0cba2, roughness: 1, metalness: 0 }), 5);
+    const earthMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xd8c096, roughness: 1, metalness: 0 }), 5);
     const roadMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xf4e2ba, roughness: 0.96, metalness: 0 }), 6);
     for (const lane of lanes) {
       const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 34, 0.5), earthMat);
@@ -600,7 +605,7 @@ export class Scenery {
       }
     };
 
-    const treeCount = chapter === 2 ? 50 : chapter === 4 ? 30 : chapter === 1 ? 30 : 40;
+    const treeCount = chapter === 2 ? 58 : chapter === 4 ? 34 : chapter === 1 ? 38 : 46;
     const trees = points(treeCount, 100, 200);
     addInstances('tree_default', trees.slice(0, Math.ceil(trees.length * 0.45)), 48);
     addInstances('tree_detailed', trees.slice(Math.ceil(trees.length * 0.45)), 54);
@@ -611,16 +616,67 @@ export class Scenery {
 
     // The GLBs already ship a detailed bush and a grass clump; placing them
     // breaks up the big empty meadows without another texture or draw call.
-    const bushes = points(chapter === 3 ? 70 : 104, 90, 104);
+    const bushes = points(chapter === 3 ? 80 : 126, 90, 104);
     addInstances('plant_bushDetailed', bushes, 12);
-    const grass = points(260, 80, 96);
+    const grass = points(310, 80, 96);
     addInstances('grass', grass, 9);
-    const rocks = points(44, 90, 104);
+    const rocks = points(54, 90, 104);
     const rockBuilder = new GeoBuilder();
     for (const rock of rocks) addRock(rockBuilder, rock.x, rock.z, 3 + rock.scale * 4);
     this.props.add(rockBuilder.build(false, true));
 
-
+    // The ring between the fort and the tents was a bare lawn. Log piles,
+    // crates, barrels, stumps and short fences turn it into a working camp —
+    // the clutter the reference ads use to fill every corner of the frame.
+    const clutter = new GeoBuilder();
+    const campSpots = (count: number, rMin: number, rMax: number): { x: number; z: number; a: number }[] => {
+      const out: { x: number; z: number; a: number }[] = [];
+      let guard = 0;
+      while (out.length < count && guard < count * 40) {
+        guard++;
+        const a = rand() * Math.PI * 2;
+        const r = rMin + rand() * (rMax - rMin);
+        const x = center + Math.cos(a) * r;
+        const z = centerZ + Math.sin(a) * r;
+        if (isNearPath(x, z) || isNearBase(x, z)) continue;
+        out.push({ x, z, a });
+      }
+      return out;
+    };
+    const logGeo = (a: number): THREE.BufferGeometry => new THREE.CylinderGeometry(3.1, 3.4, 22, 7).rotateZ(Math.PI / 2).rotateY(-a);
+    for (const p of campSpots(7, 110, 176)) {
+      const px = Math.cos(p.a + Math.PI / 2);
+      const pz = Math.sin(p.a + Math.PI / 2);
+      for (let i = -1; i <= 1; i++) clutter.add(logGeo(p.a), MAT.wood, [p.x + px * i * 7.2, 3.4, p.z + pz * i * 7.2]);
+      for (let i = 0; i < 2; i++) clutter.add(logGeo(p.a), MAT.wood, [p.x + px * (i - 0.5) * 7.2, 9.6, p.z + pz * (i - 0.5) * 7.2]);
+    }
+    for (const p of campSpots(9, 108, 168)) {
+      const s = 0.9 + rand() * 0.5;
+      clutter.box(8.5 * s, 8.5 * s, 8.5 * s, MAT.wood, [p.x, 4.2 * s, p.z], [0, p.a, 0]);
+      clutter.box(9.2 * s, 1.2, 9.2 * s, MAT.woodDark, [p.x, 8.6 * s, p.z], [0, p.a, 0]);
+    }
+    for (const p of campSpots(7, 108, 168)) {
+      clutter.cylinder(4.6, 5.2, 12, MAT.wood, [p.x, 6, p.z], 8);
+      for (const y of [2.6, 9.4]) clutter.cylinder(5.3, 5.3, 1.3, MAT.woodDark, [p.x, y, p.z], 8);
+    }
+    for (const p of campSpots(6, 112, 180)) {
+      clutter.cylinder(4.6, 5.6, 6.4, MAT.woodDark, [p.x, 3.2, p.z], 9);
+      clutter.cylinder(4.3, 4.3, 1.2, MAT.thatch, [p.x, 6.9, p.z], 9);
+    }
+    const fences = campSpots(8, 126, 205);
+    fences.forEach((p, i) => {
+      const tx = Math.cos(p.a + Math.PI / 2);
+      const tz = Math.sin(p.a + Math.PI / 2);
+      for (const s of [-1, 1]) clutter.cylinder(2.3, 2.9, 19, MAT.wood, [p.x + tx * s * 14, 9.5, p.z + tz * s * 14], 6);
+      for (const y of [7, 14]) clutter.box(32, 2.2, 2.2, MAT.woodDark, [p.x, y, p.z], [0, -p.a - Math.PI / 2, 0]);
+      // A red pennant on every other fence: the warm accent that keeps the
+      // camp from reading as an all-brown prop dump.
+      if (i % 2 === 0) {
+        clutter.cylinder(0.9, 1.1, 15, MAT.woodDark, [p.x + tx * 14, 20, p.z + tz * 14], 5);
+        clutter.box(7, 4.5, 0.5, MAT.clothRed, [p.x + tx * 17.5, 24, p.z + tz * 17.5], [0, -p.a - Math.PI / 2, 0]);
+      }
+    });
+    this.props.add(clutter.build());
 
     // A small mill and bridge give the camp a lived-in silhouette.
     const b = new GeoBuilder();

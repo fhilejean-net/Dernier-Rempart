@@ -142,3 +142,14 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build` (`index-DtyGr6My.js`), `check:i18n` (302 clés), **zéro programme shader invalide**, captures `pass9-portrait.png`, `pass9-desktop.png` et gros plans (clôture, chantier, villageois) regardés.
 - [ ] FPS sur téléphone réel, audio et scintillement filmé : toujours non mesurables ici. Coût : +1 mesh instancié et son ombre, quelques dizaines de boîtes fusionnées, une texture 256 px, aucun post-traitement.
 - [ ] Contours épais des pubs non implémentés : un inverted hull doublerait les draw calls des bâtiments, un Sobel plein écran mangerait le budget 60 fps des téléphones.
+
+## T13. Densité du camp, bulles et pièces (4e passe du 1er décembre 2026)
+- [x] **Décor de camp** : 7 piles de rondins (3 + 2), 9 caisses, 7 tonneaux, 6 souches et 8 segments de clôture avec fanions rouges, placés en anneau (r 108–205) autour du fort. Le placement réutilise `distanceToLanes`, les routes de camp et l'exclusion des 31 emplacements : rien ne pousse sur une route ni dans un cercle.
+- [x] **Densité douce** : buissons 104 → 126, touffes 260 → 310, rochers 44 → 54, arbres 30 → 38 (chapitre 1). Tout est instancié, aucun draw call par objet.
+- [x] **Bulles de villageois** : 6 bulles DOM blanches avec queue, 2–3 visibles toutes les 2,4–4,2 s pendant 2,6–4 s, projetées au-dessus d'un villageois. Piège corrigé : 🪙 et ⚒️ s'affichaient en pastille grise sur la police du navigateur, remplacés par des emoji universels ; deux bulles pouvaient aussi choisir le même villageois et se superposer.
+- [x] **Pièces** : rayon 3,2 → 4,4, épaisseur 1,1 → 1,5, or plus clair (`#ffd35c`) et émissif plus fort. Vérifié en poussant 14 pièces dans le jeu : le compteur passe de 1,02 K à 1,09 K, donc elles sont bien rendues puis ramassées.
+- [x] **Vignette supprimée** : sur le vert menthe, son dégradé 8 bits sortait en **bande brune horizontale** au niveau du HUD. Preuve par test : HUD visible + vignette cachée = bande absente ; tout le reste affiché.
+- [x] **Lumière plus douce** : hémisphérique 0,84–0,9, ambiante 0,21, `shadow.intensity` 0,64 : les ombres du Donjon ne sont plus des taches noires.
+- [x] **Caméra** : largeur cible portrait 372 → 352, bureau 482 → 458, pour des silhouettes plus grosses, proches des pubs.
+- [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build`, `check:i18n` (302 clés), zéro programme shader invalide, captures `pass10-portrait.png` et `pass10-desktop.png` regardées, bulles comptées (6 créées, 2 visibles), bande brune éliminée.
+- [ ] FPS téléphone réel, audio et scintillement filmé : toujours non mesurables ici. Coût : 3–4 draw calls fusionnés pour le décor, 6 nœuds DOM, une texture canvas de plot et un mesh instancié de villageois.
