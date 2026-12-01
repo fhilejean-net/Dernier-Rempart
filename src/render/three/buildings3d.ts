@@ -6,10 +6,12 @@ import {
   addBarrel,
   addCrate,
   addCrenellations,
+  addEave,
   addFlag,
   addPine,
   addRock,
   addRoundTree,
+  addTimberFrame,
   addTorch,
   addWindow,
   markShadows,
@@ -201,6 +203,7 @@ function addBuilding(type: BuildingType, tier: number, branch: number): GeoBuild
         addCrate(b, -22, 12);
       } else if (t === 3) {
         b.box(36, 24, 24, MAT.stone, [0, 12, 0]);
+        addEave(b, 36, 24, 24.4);
         b.gable(35, 18, 26, MAT.tile, [0, 33, 0]);
         addCrenellations(b, 0, 26, -11, 36, 5, MAT.stoneLight, 4);
         for (const x of [-11, 0, 11]) addWindow(b, x, 14, 12.2, 4, 6);
@@ -309,6 +312,7 @@ function addBuilding(type: BuildingType, tier: number, branch: number): GeoBuild
         b.box(10, 4, 7, MAT.ironDark, [-6, 7, 11]);
       } else {
         b.box(28 + t * 2, 20 + t * 2, 20 + t, MAT.wood, [0, 10 + t, 0]);
+        addEave(b, 28 + t * 2, 20 + t, 20 + t * 2);
         b.gable(29 + t * 2, 13, 22 + t, t >= 4 ? MAT.tile : MAT.thatch, [0, 20 + t * 2, 0]);
         b.box(7, 26 + t * 5, 7, MAT.stone, [11, 18 + t * 2, -5]);
         addWindow(b, -7, 10 + t, 11 + t, 4, 5);
@@ -362,6 +366,8 @@ function addBuilding(type: BuildingType, tier: number, branch: number): GeoBuild
       base(b, 46, MAT.dirt);
       addFieldRows(b, 3 + t, 66);
       b.box(20 + t * 2, 14 + t * 2, 18 + t, MAT.plaster, [20, 7 + t, -20]);
+      addTimberFrame(b, 20 + t * 2, 14 + t * 2, 18 + t, 0, 20, -20);
+      addEave(b, 20 + t * 2, 18 + t, 14 + t * 2, MAT.woodDark, 20, -20);
       b.gable(21 + t * 2, 10, 20 + t, MAT.thatch, [20, 17 + t * 2, -20]);
       b.box(4, 10, 4, MAT.stoneDark, [27, 24 + t * 2, -23]);
       if (t >= 2) addWindmill(b, -22, 0, -20, 0.72 + t * 0.09);
@@ -433,6 +439,8 @@ function addBuilding(type: BuildingType, tier: number, branch: number): GeoBuild
       }
       if (t >= 2) {
         b.box(22, 16, 15, MAT.plaster, [0, 8, -27]);
+        addTimberFrame(b, 22, 16, 15, 0, 0, -27);
+        addEave(b, 22, 15, 16, MAT.woodDark, 0, -27);
         b.gable(23, 10, 16, MAT.tile, [0, 18, -27]);
         addFlag(b, 0, 0, 42, MAT.clothBlue);
       }
@@ -453,6 +461,8 @@ function addBuilding(type: BuildingType, tier: number, branch: number): GeoBuild
     case 'tavern': {
       base(b, 44);
       b.box(34 + t * 2, 22 + t * 2, 26 + t, MAT.plaster, [0, 11 + t, 0]);
+      addTimberFrame(b, 34 + t * 2, 22 + t * 2, 26 + t, 0);
+      addEave(b, 34 + t * 2, 26 + t, 22 + t * 2);
       b.gable(35 + t * 2, 15 + t, 28 + t, t >= 4 ? MAT.tile : MAT.thatch, [0, 22 + t * 2, 0]);
       b.box(30, 3, 3, MAT.woodDark, [0, 9, 14]);
       addWindow(b, -10, 13, 14.1, 4, 6);

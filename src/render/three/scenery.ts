@@ -534,11 +534,17 @@ export class Scenery {
         camp.cone(4.5, 10, MAT.fire, [x, 5, z], 6);
         camp.cylinder(1.2, 1.2, 16, MAT.woodDark, [x + 11, 1.3, z + 4], 5);
       }
-      // Training dummies and a parked wagon near the main gate.
+      // Training dummies and a parked wagon near the main gate. A bare post
+      // and a pale ball read as a lollipop from the game camera; the straw
+      // torso, arms and painted target make them legible as dummies.
       for (const [x, z] of [[center - 70, centerZ + 242], [center + 76, centerZ + 250]]) {
         camp.cylinder(1.3, 1.8, 24, MAT.woodDark, [x, 12, z], 6);
-        camp.box(22, 2.4, 2.4, MAT.woodDark, [x, 20, z]);
-        camp.sphere(5, MAT.clothCream, [x, 26, z], [1, 1.2, 1]);
+        camp.box(26, 2.4, 2.4, MAT.woodDark, [x, 20, z], [0, 0, 0.05]);
+        camp.cylinder(6.4, 5.2, 13, MAT.thatch, [x, 17, z], 8);
+        camp.add(new THREE.TorusGeometry(5.2, 0.9, 4, 12), MAT.woodDark, [x, 20, z], [Math.PI / 2, 0, 0]);
+        camp.sphere(4.6, MAT.clothCream, [x, 27.5, z], [1, 1.15, 1]);
+        camp.add(new THREE.TorusGeometry(3.1, 0.45, 4, 12), MAT.clothRed, [x, 17, z + 5.9]);
+        camp.add(new THREE.TorusGeometry(1.5, 0.4, 4, 10), MAT.clothRed, [x, 17, z + 6]);
       }
       const wx = center + 166;
       const wz = centerZ + 204;

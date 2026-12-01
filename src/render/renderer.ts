@@ -10,7 +10,7 @@ import { CHAPTERS, chapterOf } from '../data/chapters';
 import { fmt } from '../data/balance';
 import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
-import { GeoBuilder, MAT } from './three/materials';
+import { GeoBuilder, MAT, windUniform } from './three/materials';
 import { buildingModel, donjonModel, ghostModel } from './three/buildings3d';
 import { EnemyViews } from './three/characters3d';
 import { HeroView } from './three/hero3d';
@@ -81,6 +81,9 @@ export class Renderer {
   private guide: THREE.Group | null = null;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
+  private motes: THREE.Points;
+  private motesMat: THREE.ShaderMaterial;
+  private sky: THREE.Mesh;
   private quality = -1;
   private materialMaps = new Map<THREE.MeshStandardMaterial, { normal: THREE.Texture | null; roughness: THREE.Texture | null }>();
   private chapter = 0;
@@ -95,7 +98,7 @@ export class Renderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // The meadow used to clip to a neon green under a 1.18 exposure + 2.6 sun.
     // A slightly underexposed key keeps the painted greens readable.
-    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.toneMappingExposure = 0.96;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // near = 20 instead of 1: the diorama is never closer than ~400 units, and
@@ -107,11 +110,11 @@ export class Renderer {
     this.scene.background = new THREE.Color(0x7fb4c8);
     this.scene.fog = new THREE.Fog(0x8ab6c4, 900, 2400);
 
-    this.hemi = new THREE.HemisphereLight(0xd6e9f7, 0x7a6042, 0.68);
+    this.hemi = new THREE.HemisphereLight(0xd6e9f7, 0x7a6042, 0.66);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0xffe9c8, 0.13);
+    this.ambient = new THREE.AmbientLight(0xffe9c8, 0.12);
     this.scene.add(this.ambient);
-    this.sun = new THREE.DirectionalLight(0xffd9a0, 2.0);
+    this.sun = new THREE.DirectionalLight(0xffd9a0, 1.95);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.left = -460;
@@ -128,6 +131,75 @@ export class Renderer {
     this.scene.add(this.fill);
     this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(34, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffefc3, fog: false }));
     this.scene.add(this.sunDisc);
+
+    // A real gradient sky instead of a flat clear colour. It costs one draw
+    // call and fills the band above the diorama with warm haze.
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: false,
+      fog: false,
+      uniforms: {
+        uTop: { value: new THREE.Color(0x4d84b2) },
+        uHorizon: { value: new THREE.Color(0xd2e2dd) },
+        uWarm: { value: new THREE.Color(0xffd39a) },
+      },
+      vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uWarm; varying vec3 vDir;
+        void main() {
+          float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
+          vec3 col = mix(uHorizon, uTop, smoothstep(0.42, 0.86, h));
+          float sun = pow(max(0.0, dot(normalize(vDir), normalize(vec3(0.45, 0.4, -0.8)))), 7.0);
+          col += uWarm * sun * 0.26;
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 14), skyMat);
+    this.sky.frustumCulled = false;
+    this.sky.renderOrder = -10;
+    this.scene.add(this.sky);
+
+    // Golden motes in the air. The drift lives entirely in the vertex shader,
+    // so 220 particles cost one draw call and no per-frame CPU work.
+    const moteCount = 220;
+    const motePositions = new Float32Array(moteCount * 3);
+    const motePhases = new Float32Array(moteCount);
+    for (let i = 0; i < moteCount; i++) {
+      motePositions[i * 3] = (Math.random() - 0.5) * 1500;
+      motePositions[i * 3 + 1] = 40 + Math.random() * 220;
+      motePositions[i * 3 + 2] = (Math.random() - 0.5) * 1500;
+      motePhases[i] = Math.random() * Math.PI * 2;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+    moteGeo.setAttribute('aPhase', new THREE.BufferAttribute(motePhases, 1));
+    this.motesMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uPixelRatio: { value: 1 } },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `uniform float uTime; uniform float uPixelRatio; attribute float aPhase; varying float vAlpha;
+        void main() {
+          vec3 p = position;
+          p.x += sin(uTime * 0.18 + aPhase) * 90.0;
+          p.z += cos(uTime * 0.15 + aPhase * 1.7) * 90.0;
+          p.y += sin(uTime * 0.4 + aPhase * 2.3) * 26.0;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = 2.6 * uPixelRatio * (300.0 / max(60.0, -mv.z));
+          gl_Position = projectionMatrix * mv;
+          vAlpha = 0.32 + 0.32 * sin(uTime * 1.1 + aPhase * 3.0);
+        }`,
+      fragmentShader: `varying float vAlpha;
+        void main() {
+          vec2 d = gl_PointCoord - vec2(0.5);
+          float a = smoothstep(0.5, 0.0, length(d));
+          gl_FragColor = vec4(1.0, 0.93, 0.74, a * vAlpha * 0.55);
+        }`,
+    });
+    this.motes = new THREE.Points(moteGeo, this.motesMat);
+    this.motes.frustumCulled = false;
+    this.motes.renderOrder = 4;
+    this.scene.add(this.motes);
 
     for (let i = 0; i < 4; i++) {
       const light = new THREE.PointLight(0xff9f42, 0, 330, 1.6);
@@ -319,6 +391,7 @@ export class Renderer {
     this.composer?.setSize(this.cssW, this.cssH);
     this.composer?.setPixelRatio(this.dpr * renderScale);
     this.particleMat.uniforms.uPixelRatio.value = this.dpr * renderScale;
+    this.motesMat.uniforms.uPixelRatio.value = this.dpr * renderScale;
     const fireMaterial = this.firePoints.material as THREE.ShaderMaterial;
     fireMaterial.uniforms.uPixelRatio.value = this.dpr * renderScale;
   }
@@ -419,11 +492,11 @@ export class Renderer {
    */
   private updateDayNight(_g: Game): void {
     const drift = Math.sin(this.time * 0.012) * 0.5 + 0.5;
-    this.sun.intensity = 1.8 + drift * 0.22;
+    this.sun.intensity = 1.8 + drift * 0.2;
     this.sun.color.setHSL(0.085, 0.52, 0.63 + drift * 0.03);
-    this.hemi.intensity = 0.62 + drift * 0.06;
+    this.hemi.intensity = 0.62 + drift * 0.05;
     this.hemi.color.setHex(0xd6e9f7);
-    this.ambient.intensity = 0.11 + drift * 0.02;
+    this.ambient.intensity = 0.1 + drift * 0.02;
     this.fill.intensity = 0.36;
     this.fill.color.setHex(0xb7d4ef);
     this.sunDisc.position.set(this.camX + 900, 760, this.camY - 900);
@@ -875,6 +948,15 @@ export class Renderer {
     this.updateEnemyBars(g);
     this.updateBossHud(g);
     this.updateDayNight(g);
+    // One clock drives every cloth material, the sky and the ambient motes.
+    windUniform.value = this.time;
+    this.motesMat.uniforms.uTime.value = this.time;
+    this.motes.position.set(g.keepX, 0, g.keepY);
+    this.motes.visible = this.quality >= 0.7;
+    this.sky.position.set(this.camX, 0, this.camY);
+    // Windows and fires breathe a little; no shader rebuild, just uniforms.
+    MAT.window.emissiveIntensity = 1.08 + Math.sin(this.time * 2.1) * 0.08 + Math.sin(this.time * 5.3) * 0.04;
+    MAT.fire.emissiveIntensity = 1.9 + Math.sin(this.time * 7.3) * 0.18;
     // Torches are placed around the base; they only emit light at night.
     const torches = g.slots.filter((s) => s.building?.type === 'torch' || s.building?.type === 'forge').slice(0, this.torchLights.length);
     const center = g.keepX;

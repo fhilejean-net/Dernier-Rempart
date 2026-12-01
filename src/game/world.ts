@@ -182,12 +182,21 @@ export function updateHero(g: Game, dt: number): void {
   const moving = Math.abs(axis.x) > 0.06 || Math.abs(axis.y) > 0.06;
   h.moving = moving;
   const speedMult = 1 + g.buffPower('speed') + heroBuff(g, 'speed');
-  let vx = axis.x * h.speed * speedMult;
-  let vy = axis.y * h.speed * speedMult;
+  const targetVx = axis.x * h.speed * speedMult;
+  const targetVy = axis.y * h.speed * speedMult;
+  // Short acceleration, quicker stop: the king has weight, but the stick
+  // still answers on the same frame. Instant velocity felt like a cursor;
+  // a long glide would make dodging and building circles feel drunk.
+  const blend = 1 - Math.exp(-dt * (moving ? 17 : 13));
+  h.vx += (targetVx - h.vx) * blend;
+  h.vy += (targetVy - h.vy) * blend;
+  let vx = h.vx;
+  let vy = h.vy;
   if (g.dashTimer > 0) {
     g.dashTimer -= dt;
     vx += g.dashX;
     vy += g.dashY;
+    if (g.dashTimer <= 0) g.dashHit = false;
   }
   h.x = clamp(h.x + vx * dt, 34, g.worldSize - 34);
   h.y = clamp(h.y + vy * dt, 46, g.worldSize - 28);
@@ -209,7 +218,9 @@ export function updateHero(g: Game, dt: number): void {
     h.anim = Math.max(h.anim, 0.001);
     g.tutorialMovement();
   }
-  if (g.dashTimer > 0) {
+  // Only offensive dashes (the charge skill) deal contact damage. A dodge
+  // must never melt a pack just because the hero passed through it.
+  if (g.dashTimer > 0 && g.dashHit) {
     const nearby: Enemy[] = [];
     g.spatial.query(h.x, h.y, 48, nearby);
     for (const e of nearby) damageEnemy(g, e, h.damage * 1.6, false, 'skill');
@@ -281,6 +292,14 @@ function hitByHero(g: Game, e: Enemy, mult: number): void {
   const crit = Math.random() < g.hero.crit;
   if (crit) dmg *= g.derived.critDamage;
   if (e.boss) dmg *= g.derived.bossMult;
+  // A real shove: the enemy is pushed off its line, which buys the player a
+  // step and makes each sword hit read as weight instead of a damage tick.
+  const dx = e.x - g.hero.x;
+  const dy = e.y - g.hero.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const push = e.boss ? 18 : e.def.behavior === 'tank' ? 34 : 64;
+  e.kbx += (dx / d) * push;
+  e.kby += (dy / d) * push;
   damageEnemy(g, e, dmg, crit, 'hero');
 }
 
@@ -334,6 +353,8 @@ export function damageDonjon(g: Game, dmg: number): void {
 export function damageHero(g: Game, dmg: number): void {
   const h = g.hero;
   if (h.hp <= 0 || g.downTimer > 0) return;
+  // Dodge i-frames: the roll is a real defensive option, not just a dash.
+  if (g.invuln > 0) return;
   let remaining = dmg;
   if (g.shield > 0) {
     const absorbed = Math.min(g.shield, remaining);
@@ -583,7 +604,7 @@ function updateEnemies(g: Game, dt: number): void {
     // Hero proximity overrides most targets once the lane has delivered the
     // attacker to the gate, or for summoned units that have no lane.
     const distHero = Math.hypot(hero.x - e.x, hero.y - e.y);
-    if (!followingLane && hero.hp > 0 && distHero < 78 && !e.def.flying) {
+    if (!followingLane && hero.hp > 0 && distHero < 118 && !e.def.flying) {
       tx = hero.x;
       ty = hero.y;
       targetDonjon = false;

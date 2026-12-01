@@ -287,11 +287,17 @@ export class UI implements GameHost {
     const sig = skills.map((s) => s.id).join(',');
     if (sig === this.skillSignature) return;
     this.skillSignature = sig;
+    // The dodge lives in the same block as the skills so it is always in
+    // reach of the thumb, even before the first skill unlocks.
+    const dodge = `<button class="skill-btn dodge-btn" data-action="dodge" aria-label="${esc(t('hud.dodge'))}">
+        <span class="skill-ico">💨</span><span class="dodge-label">${esc(t('hud.dodge'))}</span>
+        <span class="skill-cd-mask"></span><span class="skill-cd"></span>
+      </button>`;
     if (!skills.length) {
-      this.skillsEl.innerHTML = `<span class="skills-locked" title="${esc(t('hero.skillUnlock', { n: 2 }))}">✦ ${t('hud.level', { n: 2 })}</span>`;
+      this.skillsEl.innerHTML = `${dodge}<span class="skills-locked" title="${esc(t('hero.skillUnlock', { n: 2 }))}">✦ ${t('hud.level', { n: 2 })}</span>`;
       return;
     }
-    this.skillsEl.innerHTML = skills
+    this.skillsEl.innerHTML = dodge + skills
       .map(
         (s, i) => `<button class="skill-btn" data-action="skill" data-arg="${i}" aria-label="${esc(pick(s.name))}">
           <span class="skill-ico">${s.icon}</span>
@@ -308,7 +314,17 @@ export class UI implements GameHost {
     if (!g) return;
     const skills = unlockedSkills(this.save);
     this.buildSkills();
-    const buttons = this.skillsEl.querySelectorAll<HTMLButtonElement>('.skill-btn');
+    const dodgeBtn = this.skillsEl.querySelector<HTMLButtonElement>('.dodge-btn');
+    if (dodgeBtn) {
+      const cd = g.dodgeCd;
+      const mask = dodgeBtn.querySelector<HTMLElement>('.skill-cd-mask');
+      const label = dodgeBtn.querySelector<HTMLElement>('.skill-cd');
+      const ready = cd <= 0;
+      dodgeBtn.classList.toggle('ready', ready);
+      if (mask) mask.style.height = `${Math.min(100, (cd / 1.35) * 100)}%`;
+      if (label) label.textContent = ready ? '' : String(Math.ceil(cd));
+    }
+    const buttons = this.skillsEl.querySelectorAll<HTMLButtonElement>('.skill-btn[data-action="skill"]');
     buttons.forEach((btn, i) => {
       const skill = skills[i];
       if (!skill) return;
@@ -412,7 +428,8 @@ export class UI implements GameHost {
     }
     const combo = g.combo;
     if (combo >= 3 && g.phase === 'wave') {
-      this.comboEl.textContent = `×${combo}`;
+      const bonus = combo >= 10 ? ` <i class="combo-bonus">+${Math.round(Math.min(0.5, (combo - 4) * 0.01) * 100)} % ◉</i>` : '';
+      this.comboEl.innerHTML = `×${combo}${bonus}`;
       this.comboEl.classList.add('show');
       this.comboEl.style.setProperty('--combo-scale', String(Math.min(1.35, 1 + combo * 0.012)));
     } else {
@@ -766,6 +783,9 @@ export class UI implements GameHost {
         return;
       case 'skill':
         g.useSkill(Number(arg));
+        return;
+      case 'dodge':
+        g.tryDodge();
         return;
       case 'tutorial-skip':
         this.save.tutorial = 5;

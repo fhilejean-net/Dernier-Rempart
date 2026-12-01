@@ -25,6 +25,7 @@ export function castSkill(g: Game, kind: string): void {
       break;
     case 'charge':
       g.dashTimer = 0.34;
+      g.dashHit = true;
       g.dashX = h.dir * 620;
       g.dashY = 0;
       spawnShock(g, h.x, h.y, 70, '#f0d58a', 5, 0.4);

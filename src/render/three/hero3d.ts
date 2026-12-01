@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { RuntimeHero, SaveData } from '../../types';
-import { MAT, markShadows } from './materials';
+import { MAT, markShadows, withWind } from './materials';
 
 /**
  * The hero on foot: a chibi king with a crown, a red cape and a sword taller
@@ -116,7 +116,13 @@ export class HeroView {
     const capeColor = save.prestige.activeSkin
       ? { azure: 0x2e6f9e, crimson: 0xb43a34, gold: 0x9c6a22, jade: 0x3d7b5a, obsidian: 0x33343b, ivory: 0xd6c9ac }[save.prestige.activeSkin] ?? 0xb43a34
       : 0xb43a34;
-    const capeMat = new THREE.MeshStandardMaterial({ color: capeColor, roughness: 0.92, side: THREE.DoubleSide, flatShading: true });
+    // The cape is the one cloth asset that moves with the hero: give it the
+    // same wind clock as the banners, scaled down so it stays a garment.
+    const capeMat = withWind(new THREE.MeshStandardMaterial({ color: capeColor, roughness: 0.92, side: THREE.DoubleSide, flatShading: true }), {
+      drop: true,
+      scale: 0.05,
+      max: 1.35,
+    });
     const cloth = new THREE.MeshStandardMaterial({ color: armorTier >= 6 ? 0x8d2f2c : 0x2f5f9e, roughness: 0.92, flatShading: true });
 
     // Hips, belt, chest. Chunky and slightly taller than an enemy so the king
@@ -304,24 +310,24 @@ export class HeroView {
     this.legs.forEach((entry, i) => {
       const phase = i === 0 ? 0 : Math.PI;
       const swing = Math.sin(stride + phase);
-      entry.leg.rotation.x = swing * 0.42 * gait;
+      entry.leg.rotation.x = swing * 0.34 * gait;
       // The knee folds on the back half of the step: that is what keeps the
       // boot from skating through the grass.
-      entry.shin.rotation.x = Math.max(0, Math.sin(stride + phase + 1.05)) * 0.58 * gait;
+      entry.shin.rotation.x = Math.max(0, Math.sin(stride + phase + 1.05)) * 0.46 * gait;
     });
     // Two small rises per stride instead of a pogo: the torso moves 0.4 units,
     // not 1.7, and the legs (a separate group) stay planted.
-    this.body.position.y = Math.abs(Math.cos(stride)) * 0.4 * gait + Math.sin(this.time * 1.6) * 0.22 * (1 - gait);
-    this.body.rotation.z = Math.sin(stride) * 0.009 * gait;
-    this.body.rotation.x = gait * 0.035;
-    this.head.rotation.z = -Math.sin(stride) * 0.014 * gait;
+    this.body.position.y = Math.abs(Math.cos(stride)) * 0.24 * gait + Math.sin(this.time * 1.6) * 0.2 * (1 - gait);
+    this.body.rotation.z = Math.sin(stride) * 0.008 * gait;
+    this.body.rotation.x = gait * 0.028;
+    this.head.rotation.z = -Math.sin(stride) * 0.01 * gait;
     this.head.rotation.y = Math.sin(this.time * 0.45) * 0.03 * (1 - gait);
-    this.armL.rotation.x = -Math.sin(stride) * 0.3 * gait;
-    this.armR.rotation.x = Math.sin(stride) * 0.18 * gait;
+    this.armL.rotation.x = -Math.sin(stride) * 0.24 * gait;
+    this.armR.rotation.x = Math.sin(stride) * 0.15 * gait;
     this.armL.rotation.z = 0.12 + Math.cos(stride) * 0.02 * gait;
     this.armR.rotation.z = -0.12 - Math.cos(stride) * 0.02 * gait;
     if (this.cape) {
-      const flap = Math.sin(this.time * (moving ? 5.2 : 1.7)) * (moving ? 0.055 : 0.02) + gait * 0.05;
+      const flap = Math.sin(this.time * (moving ? 4.4 : 1.6)) * (moving ? 0.045 : 0.018) + gait * 0.04;
       this.cape.rotation.x = 0.22 + flap;
       this.cape.rotation.z = Math.sin(this.time * 3.1) * 0.02 * gait;
     }
@@ -332,9 +338,9 @@ export class HeroView {
     const attack = Math.max(0, Math.min(0.22, hero.anim)) / 0.22;
     const progress = 1 - attack;
     const swing = attack > 0 ? Math.sin(Math.pow(progress, 0.7) * Math.PI) : 0;
-    this.armR.rotation.x -= swing * 1.1;
-    this.swordPivot.rotation.z = -2.5 + swing * 1.55;
-    this.swordPivot.rotation.x = swing * 0.32;
+    this.armR.rotation.x -= swing * 0.95;
+    this.swordPivot.rotation.z = -2.5 + swing * 1.35;
+    this.swordPivot.rotation.x = swing * 0.28;
     this.armL.rotation.x -= swing * 0.2;
     this.body.rotation.x += swing * 0.055;
     const slashMat = this.slash.material as THREE.MeshBasicMaterial;

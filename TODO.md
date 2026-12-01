@@ -96,3 +96,18 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] Ennemis : rebond réduit de 2,5 à 1,1, ruée d'attaque et écrasement de coup atténués
 - [x] Vérifié : `npx tsc --noEmit`, 22 tests, `npm run build`, `check:i18n`, captures `pass6-final.png` (bureau), `pass6-hero.png` (face) et `pass6-hero-back.png` (cape/dos) regardées en qualité haute, zéro erreur de shader
 - [ ] Mesure FPS sur téléphone réel et écoute audio (non disponibles dans le navigateur cloud)
+
+## T10. Jouabilité, butin et décor vivant (1er décembre 2026)
+- [x] Esquive universelle : Maj, double-tap ou bouton HUD « Esquive » ; 1,35 s de recharge, 0,28 s d'invincibilité, poussière et onde de choc
+- [x] Le dash de charge reste offensif : les dégâts de contact sont séparés (`dashHit`) et une esquive ne blesse plus les ennemis traversés
+- [x] Combo rémunérateur : +1 % de butin par kill au-delà de 4, plafonné à +50 %, affiché dans le HUD ; palier de 25 kills = tas de pièces bonus
+- [x] Frappe qui pousse : knockback 64 (34 tank, 18 boss) ; aggro des ennemis sur le héros 78 → 118
+- [x] Inertie courte du roi : accélération 17/s, arrêt 13/s (réactif sans glisser)
+- [x] Tissus animés par shader : bannières, tentes, auvents, cape et étendards flottent avec un seul uniforme partagé, sans draw call supplémentaire
+- [x] Bâtiments : colombages, débords de toit, fenêtres à volets et cibles d'entraînement lisibles (ferme, taverne, marché, forge, caserne)
+- [x] Ennemis : ombre de contact instanciée sous chaque combattant + écharpe de clan dans la couleur d'accent
+- [x] Ciel en dégradé, poussière dorée en shader (coupée sous 0,7 de qualité), fenêtres et feux qui respirent
+- [x] Prairie plus claire et saturée, exposition 0,96, soleil 1,95, hémisphérique 0,66
+- [x] Ombres de nuages testées puis retirées : elles produisaient des rectangles visibles sur la pelouse et coûtaient du fill rate
+- [x] Vérifié : `npx tsc --noEmit`, 22 tests, `npm run build`, `check:i18n` (302 clés), captures `pass7-final.png` (1440×900) et `pass7-fight.png` (mobile, combo ×24) regardées, zéro erreur de shader, esquive testée au clavier (recharge 1,18 s après 0,25 s)
+- [ ] FPS sur téléphone réel, écoute du mix audio et scintillement filmé : toujours non mesurables dans le navigateur cloud

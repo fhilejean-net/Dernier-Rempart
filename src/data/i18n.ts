@@ -7,6 +7,7 @@ const D: Record<string, [string, string]> = {
   'hud.launch': ['Lancer la vague', 'Start wave'],
   'hud.auto': ['AUTO', 'AUTO'],
   'hud.autoOn': ['AUTO activé', 'AUTO on'],
+  'hud.dodge': ['Esquive', 'Dodge'],
   'hud.autoOff': ['AUTO désactivé', 'AUTO off'],
   'hud.kingdom': ['Royaume', 'Kingdom'],
   'hud.objective': ['Prochain objectif', 'Next objective'],

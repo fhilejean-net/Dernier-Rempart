@@ -14,6 +14,7 @@ export class InputManager {
   onGesture: () => void = () => {};
   onSkill: (index: number) => void = () => {};
   onLaunch: () => void = () => {};
+  onDodge: () => void = () => {};
   onPause: () => void = () => {};
   onAnyKey: (key: string) => void = () => {};
   /** A short, still tap (not a joystick drag), in client coordinates. */
@@ -22,6 +23,7 @@ export class InputManager {
   private detachers: (() => void)[] = [];
   private joyPointer = -1;
   private tapStart = { x: 0, y: 0, time: 0, moved: false };
+  private lastTap = { x: 0, y: 0, time: 0 };
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -56,6 +58,11 @@ export class InputManager {
       }
       if (code === 'Escape' || k === 'escape') {
         this.onPause();
+      }
+      // Shift is the desktop dodge. The HUD button and a double-tap cover
+      // touch, so no keyboard is ever required.
+      if ((code === 'ShiftLeft' || code === 'ShiftRight') && !e.repeat) {
+        this.onDodge();
       }
       if (['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4'].includes(code)) {
         const idx = Number(code.replace(/\D/g, '')) - 1;
@@ -124,7 +131,15 @@ export class InputManager {
       this.joy.dy = 0;
       this.joy.strength = 0;
       if (wasTap && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
-        this.onTap(e.clientX, e.clientY);
+        const now = performance.now();
+        const close = Math.hypot(e.clientX - this.lastTap.x, e.clientY - this.lastTap.y) < 44;
+        if (now - this.lastTap.time < 300 && close) {
+          this.lastTap.time = 0;
+          this.onDodge();
+        } else {
+          this.lastTap = { x: e.clientX, y: e.clientY, time: now };
+          this.onTap(e.clientX, e.clientY);
+        }
       }
     };
     this.canvas.addEventListener('pointerdown', down);

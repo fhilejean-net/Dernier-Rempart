@@ -104,8 +104,8 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 
 ## 10. Contrôles et mobile
 
-- Clavier : ZQSD/WASD/flèches (AZERTY natif), Espace, 1–4, Échap.
-- Tactile : joystick virtuel flottant, boutons ≥ 44 px, pause automatique quand l'onglet est masqué, vibration optionnelle.
+- Clavier : ZQSD/WASD/flèches (AZERTY natif), Espace, 1–4, Échap, **Maj = esquive**.
+- Tactile : joystick virtuel flottant, **bouton Esquive** ou double-tap, boutons ≥ 44 px, pause automatique quand l'onglet est masqué, vibration optionnelle.
 - Portrait prioritaire ; paysage supporté avec HUD compact. `touch-action: none`, safe-area iOS, `100dvh`, pas de zoom/scroll/sélection, plein écran.
 - Interface HTML/CSS au-dessus du Canvas : elle reste nette à tous les DPR, accessible au lecteur d'écran pour les boutons, et n'interfère pas avec le joystick.
 
@@ -125,7 +125,7 @@ Chaque définition de bâtiment contient ses noms de paliers FR/EN et ses statis
 
 - `npm run build` : TypeScript strict + build Vite.
 - `npm test` : 22 tests Vitest (économie, coûts, hors-ligne, prestige, normalisation/export de sauvegarde, générateur sur 50 vagues, boss, directions, hordes, i18n).
-- `npm run check:i18n` : 301 clés, aucune clé littérale manquante ni dupliquée.
+- `npm run check:i18n` : 302 clés, aucune clé littérale manquante ni dupliquée.
 - Version publiée testée dans le navigateur cloud (30 novembre 2026) : 6 touches réelles + un glissement tactile, zéro erreur console, plus de 5 minutes de déplacement sans crash ; construction à l'arrêt, non-achat en courant, sortie/retour pour le palier 2 ; vague 1 à 3 ennemis et Donjon invulnérable avant la vague 4.
 - `tests/e2e/live.spec.ts` rejoue ces gestes sur la version publiée (Chromium + WebKit, mobile + bureau) dans GitHub Actions ; il échoue sur toute erreur console ou tout crash.
 - Passe « sol / héros à pied / HUD » (30 novembre 2026) : build, 22 tests et i18n verts ; captures `pass5-final.png`, `pass5-boss.png`, `pass5-hero3.png` regardées dans le navigateur cloud en qualité haute (prairie, plateforme, roi à pied, barre de boss à 62 %, PV ennemis). La fluidité mobile réelle n'a pas pu être mesurée (rendu logiciel du navigateur cloud).
@@ -151,3 +151,20 @@ La passe précédente avait corrigé la géométrie du sol, mais la scène resta
 - **Prairie** : texture peinte 2048 px, dérives réduites (3,5–12 % de la carte au lieu de 5–21 %), brins plus serrés ; le grain de détail est une texture 256 px de pixels isolés, échantillonnée à deux échelles premières entre elles, avec un fondu à 500–1200 unités. Les touffes passent de 5 cônes épais à 7 brins fins, plus sombres, et de 1000 à 720 exemplaires ; les fleurs de 40 à 26 groupes. Les fantômes de bâtiment passent de 0,22 à 0,17 d'opacité pour ne plus faire de grandes flaques pâles.
 - **Démarche** : la cadence est lissée (`gait`), la phase continue d'avancer à l'arrêt pour finir le pas, les genoux se plient sur la moitié arrière du pas, le rebond du torse passe de 1,7 à 0,4 unité et les bras de 0,5 à 0,30/0,18 rad. L'attaque est un coup de poignet compact (1,1 rad) au lieu d'un moulin à 1,9 rad. La cape devient un panneau effilé avec ourlet doré et attaches, longueur 22–25 au lieu de 30–44 : elle ne traverse plus le sol et laisse voir les bottes. Les ennemis rebondissent de 1,1 unité au lieu de 2,5.
 - **Vérification** : `npx tsc --noEmit`, `npm test` (22/22), `npm run build`, `check:i18n` ; captures bureau `pass6-final.png` et gros plans `pass6-hero.png` / `pass6-hero-back.png` regardées dans le navigateur cloud (qualité haute, zéro erreur de shader). Le z-fighting se juge sur image fixe par l'absence de rayures ; un scintillement temporel n'a pas pu être filmé. FPS téléphone et audio restent non mesurables ici.
+
+## 15. Passe jouabilité, butin et décor vivant (1er décembre 2026)
+
+La passe précédente avait corrigé la lumière et le z-fighting, mais la boucle restait passive : le héros subissait les paquets sans réponse, et le décor (bannières, tentes, auvents) était figé comme un diorama de musée. Cette passe ajoute une option défensive, paie le combo et anime tout le tissu.
+
+- **Esquive universelle** : bouffée de 0,2 s à 760 unités/s dans la direction du stick (ou du regard), 1,35 s de recharge, 0,28 s d'invincibilité, poussière et onde de choc. Déclencheurs : Maj, double-tap ou bouton HUD « Esquive » ajouté sous les compétences (toujours visible, même avant le niveau 2). Le `dashTimer` était déjà utilisé par les compétences : un booléen `dashHit` sépare désormais le dash offensif (charge, dégâts de contact 1,6×) de l'esquive, qui ne blesse jamais. Testé au clavier : après 0,25 s, recharge à 1,18 s et invulnérabilité à 0,11 s.
+- **Combo rémunérateur** : chaque kill au-delà de 4 ajoute +1 % de butin, plafonné à +50 %. Le HUD affiche `×N +X % ◉`. Tous les 25 kills, un tas de pièces bonus tombe aux pieds du roi. Le combo devient une raison de rester au contact au lieu d'attendre la horde à la porte.
+- **Frappe qui pousse** : les coups de mêlée appliquent un knockback de 64 unités (34 pour les tanks, 18 pour les boss). Les ennemis ciblent le héros à 118 unités au lieu de 78 : le roi peut vraiment intercepter un groupe, et la poussée lui rend un pas.
+- **Inertie courte** : la vitesse converge vers la consigne en ~1/17 s à l'accélération et ~1/13 s au freinage. Assez de poids pour ne pas glisser comme un curseur, assez court pour que l'esquive et les cercles de construction restent précis.
+- **Vent sur tous les tissus** : un `onBeforeCompile` de matériau ajoute un balancement vertex (amplitude proportionnelle à la hauteur, phase liée à la position monde). Il s'applique aux bannières, tentes, auvents, étendards et à la cape du roi. Un seul objet uniforme (`windUniform`) est écrit par frame : aucun draw call, aucun calcul CPU par sommet. La cape utilise le mode « retombée » (amplitude selon la distance sous l'attache) pour rester un vêtement.
+- **Détails de bâtiments** : colombages (`addTimberFrame`), débords de toit (`addEave`), fenêtres à volets et cibles d'entraînement en paille avec anneau rouge. Les bâtiments en plâtre (ferme, taverne, marché) gagnent une façade lisible à distance ; la caserne de pierre reçoit un débord.
+- **Ennemis** : ombre de contact instanciée (un seul mesh, 360 places, plan dégradé) sous chaque combattant, écharpe de clan dans la couleur d'accent. La horde reste lisible quand la shadow map est coupée en basse qualité.
+- **Ciel et poussière** : dôme de ciel en dégradé (shader, 1 draw call) au lieu d'un aplat, et 220 motes dorées animées entièrement dans le vertex shader (1 draw call), coupées sous 0,7 de qualité.
+- **Prairie et lumière** : palette de base éclaircie (`#639343` / `#85ae59` au lieu de `#5d8c40` / `#7ba353`), exposition 0,96, soleil 1,95–2,0, hémisphérique 0,66. Les fenêtres et les feux respirent via `emissiveIntensity` (aucun recompilation de shader).
+- **Ombres de nuages : testées puis retirées.** La grande plaque transparente produisait des rectangles visibles sur l'herbe (tuilage de la texture) et ajoutait un plein écran de fill rate. Le ciel et les motes suffisent ; la performance passe avant l'effet.
+- **Performance** : +3 draw calls au total (ciel, motes, ombres de contact), aucun nouvel objet castant d'ombre, aucun tableau réalloué par frame. Les 9 matériaux de tissu partagent un seul programme (clé de cache par mode), les colombages sont fusionnés dans la géométrie existante.
+- **Vérification** : `npx tsc --noEmit`, `npm test` (22/22), `npm run build`, `check:i18n` (302 clés). Captures `pass7-final.png` (bureau 1440×900, qualité haute) et `pass7-fight.png` (portrait, paquet autour du roi, combo ×24) regardées. Zéro erreur de shader ; seules des erreurs 403 du manifeste PWA du proxy de prévisualisation apparaissent. Le FPS téléphone, l'audio et un scintillement filmé restent hors de portée du navigateur cloud.

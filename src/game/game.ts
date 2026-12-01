@@ -31,7 +31,7 @@ import { SpatialHash } from './spatial';
 import { makeGround } from '../render/ground';
 import type { DerivedHero } from './progress';
 import { updateWorld } from './world';
-import { spawnCoinBurst, spawnParticle, spawnText } from './world';
+import { spawnCoinBurst, spawnParticle, spawnShock, spawnText } from './world';
 
 export interface WaveResult {
   wave: number;
@@ -138,6 +138,10 @@ export class Game {
   dashTimer = 0;
   dashX = 0;
   dashY = 0;
+  /** Only the charge skill damages on contact; a dodge must stay defensive. */
+  dashHit = false;
+  dodgeCd = 0;
+  invuln = 0;
   skillFx: { id: string; x: number; y: number; time: number; max: number }[] = [];
   worldSize = 900;
   /** The keep is deliberately off-centre: a lived-in fortress, not a grid. */
@@ -166,6 +170,7 @@ export class Game {
     this.input = new InputManager(canvas);
     this.input.onGesture = () => audio.init();
     this.input.onLaunch = () => this.onLaunchPressed();
+    this.input.onDodge = () => this.tryDodge();
     this.input.onPause = () => this.host.showPause();
     this.input.onSkill = (i) => this.useSkill(i);
     this.input.onAnyKey = () => this.onFirstInteraction();
@@ -531,6 +536,10 @@ export class Game {
     this.spawnQueue = [];
     this.projectiles.length = 0;
     this.combo = 0;
+    this.invuln = 0;
+    this.dodgeCd = 0;
+    this.dashTimer = 0;
+    this.dashHit = false;
     this.shake = 22;
     audio.play('defeat');
     this.vibrate([30, 40, 60]);
@@ -895,6 +904,36 @@ export class Game {
     };
   }
 
+  /**
+   * Universal dodge (Shift, double-tap or the HUD button). A short burst with
+   * i-frames on a 1.35 s cooldown: it gives every hero an answer to a pack
+   * closing in, which the auto-attack alone never provided.
+   */
+  tryDodge(): void {
+    if (this.phase === 'defeat' || this.phase === 'reward') return;
+    if (this.dodgeCd > 0 || this.downTimer > 0 || this.hero.hp <= 0) return;
+    const axis = this.input.axis();
+    let dx = axis.x;
+    let dy = axis.y;
+    if (Math.hypot(dx, dy) < 0.12) {
+      dx = Math.sin(this.hero.facing);
+      dy = Math.cos(this.hero.facing);
+    }
+    const len = Math.hypot(dx, dy) || 1;
+    this.dashTimer = 0.2;
+    this.dashHit = false;
+    this.dashX = (dx / len) * 760;
+    this.dashY = (dy / len) * 760;
+    this.dodgeCd = 1.35;
+    this.invuln = 0.28;
+    this.hero.vx = (dx / len) * this.hero.speed;
+    this.hero.vy = (dy / len) * this.hero.speed;
+    this.burst(this.hero.x, this.hero.y, '#e8d9b6', 8);
+    spawnShock(this, this.hero.x, this.hero.y, 54, '#cfe8ff', 3, 0.3);
+    audio.play('skill', { pitch: 1.5, volume: 0.5 });
+    this.vibrate(10);
+  }
+
   useSkill(index: number): void {
     if (this.phase !== 'wave' && this.phase !== 'prep') return;
     const skills = unlockedSkills(this.save);
@@ -918,7 +957,10 @@ export class Game {
   }
 
   addCoins(value: number, x: number, y: number, fromWave = false): void {
-    const v = value * this.hero.coinBonus;
+    // A live combo pays: up to +50 % loot. This is the reason to keep moving
+    // and keep swinging instead of waiting for the horde at the gate.
+    const comboMult = 1 + Math.min(0.5, Math.max(0, this.combo - 4) * 0.01);
+    const v = value * this.hero.coinBonus * comboMult;
     this.save.coins += v;
     this.save.stats.coinsEarned += v;
     if (fromWave) this.coinsEarnedWave += v;
@@ -984,6 +1026,8 @@ export class Game {
     this.shakeY = (Math.random() - 0.5) * this.shake;
     this.comboTimer -= dt;
     if (this.comboTimer <= 0 && this.combo > 0) this.combo = 0;
+    this.dodgeCd = Math.max(0, this.dodgeCd - dt);
+    this.invuln = Math.max(0, this.invuln - dt);
     for (const b of this.buffs) b.time -= dt;
     this.buffs = this.buffs.filter((b) => b.time > 0);
     if (this.shieldTimer > 0) {
@@ -1158,6 +1202,9 @@ export class Game {
     if (this.combo > 0 && this.combo % 25 === 0) {
       audio.play('crit');
       spawnText(this, this.hero.x, this.hero.y - 60, `${this.combo} COMBO !`, '#ffd166', 22);
+      // Every 25 kills the horde drops a bonus pile at the hero's feet.
+      spawnCoinBurst(this, this.hero.x, this.hero.y, 12 + this.wave * 2, 6);
+      this.shake = Math.max(this.shake, 4);
     }
     this.poolEnemies.push(e);
   }

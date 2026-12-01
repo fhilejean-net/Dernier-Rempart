@@ -13,6 +13,22 @@ interface EnemyArchetype {
 
 const dummy = new THREE.Object3D();
 
+/** Soft contact shadow: one instanced quad grounds every fighter. */
+function makeBlobTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  g.addColorStop(0, 'rgba(0,0,0,0.62)');
+  g.addColorStop(0.5, 'rgba(0,0,0,0.3)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 function enemyBuilder(art: string, color: number, accent: number, boss: boolean): GeoBuilder {
   const b = new GeoBuilder();
   const skin = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
@@ -54,6 +70,10 @@ function enemyBuilder(art: string, color: number, accent: number, boss: boolean)
     }
     b.box(17 * s, 2.6 * s, 2.4 * s, leather, [0, bodyY - 7.4 * s, 6.4 * s]);
     b.box(4.4 * s, 3.2 * s, 2, metal, [0, bodyY - 7.4 * s, 7.8 * s]);
+    // A clan sash in the accent colour: in a mixed wave the player can tell
+    // a wolf from a bandit before they reach the gate.
+    b.box(4.6 * s, 16 * s, 1.3 * s, metal, [0, bodyY + 1.4 * s, 8.9 * s], [0, 0, 0.62]);
+    b.box(3.4 * s, 6 * s, 1.3 * s, metal, [0, bodyY - 8.4 * s, 8.9 * s], [0, 0, 0.12]);
 
     // Short arms held out to the sides, chunky hands.
     for (const side of [-1, 1]) {
@@ -260,10 +280,24 @@ function enemyBuilder(art: string, color: number, accent: number, boss: boolean)
 export class EnemyViews {
   scene: THREE.Scene;
   archetypes = new Map<string, EnemyArchetype>();
+  private shadows: THREE.InstancedMesh;
+  private lastShadowCount = -1;
   private time = 0;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: makeBlobTexture(),
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      color: 0x140f0a,
+    });
+    this.shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), shadowMat, 360);
+    this.shadows.frustumCulled = false;
+    this.shadows.renderOrder = 3;
+    this.shadows.count = 0;
+    this.scene.add(this.shadows);
   }
 
   private getArchetype(enemy: Enemy): EnemyArchetype {
@@ -311,6 +345,7 @@ export class EnemyViews {
     for (const [id, list] of byType) {
       if (!this.archetypes.has(id) && list.length) this.getArchetype(list[0]);
     }
+    let shadowIndex = 0;
     for (const [id, archetype] of this.archetypes) {
       const list = byType.get(id) ?? [];
       let index = 0;
@@ -333,6 +368,17 @@ export class EnemyViews {
         dummy.updateMatrix();
         for (const im of archetype.meshes) im.setMatrixAt(index, dummy.matrix);
         archetype.last.set(e.id, { x: e.x, z: e.y, scale, facing });
+        // Contact shadow: cheap, and it keeps the horde planted on the grass
+        // even when the shadow map is disabled for performance.
+        if (shadowIndex < 360) {
+          const blob = e.boss ? 64 : Math.max(18, e.radius * 2.3) * scale;
+          dummy.position.set(e.x, 1.34, e.y);
+          dummy.rotation.set(-Math.PI / 2, 0, 0);
+          dummy.scale.set(blob, blob, 1);
+          dummy.updateMatrix();
+          this.shadows.setMatrixAt(shadowIndex, dummy.matrix);
+          shadowIndex++;
+        }
         index++;
       }
       // Keep short death reactions alive by animating the last known transform.
@@ -368,9 +414,18 @@ export class EnemyViews {
       }
       archetype.lastCount = index;
     }
+    if (shadowIndex !== this.lastShadowCount) {
+      this.lastShadowCount = shadowIndex;
+      this.shadows.count = shadowIndex;
+      this.shadows.instanceMatrix.needsUpdate = true;
+    } else if (shadowIndex > 0) {
+      this.shadows.instanceMatrix.needsUpdate = true;
+    }
   }
 
   dispose(): void {
+    this.scene.remove(this.shadows);
+    this.shadows.dispose();
     for (const a of this.archetypes.values()) {
       for (const im of a.meshes) {
         this.scene.remove(im);

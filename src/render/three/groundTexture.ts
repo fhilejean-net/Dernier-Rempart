@@ -20,7 +20,7 @@ interface Palette {
 }
 
 const PALETTES: Palette[] = [
-  { base: '#5d8c40', dark: '#41662c', light: '#7ba353', dry: '#85804c', flower: ['#e8c64e', '#df9fb6', '#b79ad6'] },
+  { base: '#639343', dark: '#476d2f', light: '#85ae59', dry: '#8b8550', flower: ['#e8c64e', '#df9fb6', '#b79ad6'] },
   { base: '#517f38', dark: '#375f27', light: '#6d9c48', dry: '#6f7741', flower: ['#dfbf47', '#cfdf90', '#a98bd1'] },
   { base: '#607a42', dark: '#435c31', light: '#7b9456', dry: '#827a4c', flower: ['#d6b95f', '#bccd8a', '#c09ecb'] },
   { base: '#7a854a', dark: '#5c6738', light: '#959c60', dry: '#9c875c', flower: ['#dfc573', '#d3b188', '#c1b995'] },

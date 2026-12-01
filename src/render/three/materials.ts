@@ -62,6 +62,43 @@ function makeGrassTexture(): THREE.CanvasTexture {
 
 const grassCanvasMap = makeGrassTexture();
 
+/**
+ * One clock for every cloth material. The banners, awnings and the hero's
+ * cape all read the same uniform, so a single write per frame animates the
+ * whole scene at no draw-call cost.
+ */
+export const windUniform = { value: 0 };
+
+/**
+ * Vertex-level wind for cloth. Keeps the geometry merged and instanced (no
+ * per-frame CPU work); the sway is driven by the material's world position so
+ * neighbouring banners do not flap in lockstep.
+ */
+export function withWind(
+  material: THREE.MeshStandardMaterial,
+  opts: { scale?: number; max?: number; drop?: boolean } = {},
+): THREE.MeshStandardMaterial {
+  const scale = opts.scale ?? 0.055;
+  const maxAmp = opts.max ?? 2.2;
+  const heightExpr = opts.drop ? 'max(0.0, -transformed.y)' : 'max(0.0, transformed.y - 3.0)';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float windH = ${heightExpr};
+        float windAmp = min(windH * ${scale.toFixed(3)}, ${maxAmp.toFixed(2)});
+        float windPhase = uWindTime * 2.4 + (modelMatrix[3][0] + modelMatrix[3][2]) * 0.012 + transformed.y * 0.06 + transformed.x * 0.09;
+        transformed.x += sin(windPhase) * windAmp;
+        transformed.z += cos(windPhase * 0.87) * windAmp * 0.6;`,
+      );
+  };
+  material.customProgramCacheKey = () => `wind:${heightExpr}:${scale}:${maxAmp}`;
+  return material;
+}
+
 export const MAT = {
   grass: new THREE.MeshStandardMaterial({
     map: grassCanvasMap,
@@ -139,11 +176,11 @@ export const MAT = {
   metal: new THREE.MeshStandardMaterial({ color: 0x8a949e, roughness: 0.45, metalness: 0.4 }),
   ironDark: new THREE.MeshStandardMaterial({ color: 0x3a4147, roughness: 0.55, metalness: 0.35 }),
   gold: new THREE.MeshStandardMaterial({ color: 0xffcf4f, roughness: 0.36, metalness: 0.3, emissive: 0x6b4300, emissiveIntensity: 0.22 }),
-  clothRed: new THREE.MeshStandardMaterial({ color: 0x8e2f2d, roughness: 0.92 }),
-  clothBlue: new THREE.MeshStandardMaterial({ color: 0x294f78, roughness: 0.92 }),
-  clothGreen: new THREE.MeshStandardMaterial({ color: 0x3f6642, roughness: 0.92 }),
-  clothCream: new THREE.MeshStandardMaterial({ color: 0xd7c59a, roughness: 0.95 }),
-  clothPurple: new THREE.MeshStandardMaterial({ color: 0x4d3767, roughness: 0.9 }),
+  clothRed: withWind(new THREE.MeshStandardMaterial({ color: 0x8e2f2d, roughness: 0.92 })),
+  clothBlue: withWind(new THREE.MeshStandardMaterial({ color: 0x294f78, roughness: 0.92 })),
+  clothGreen: withWind(new THREE.MeshStandardMaterial({ color: 0x3f6642, roughness: 0.92 })),
+  clothCream: withWind(new THREE.MeshStandardMaterial({ color: 0xd7c59a, roughness: 0.95 })),
+  clothPurple: withWind(new THREE.MeshStandardMaterial({ color: 0x4d3767, roughness: 0.9 })),
   water: new THREE.MeshStandardMaterial({
     color: 0x285b66,
     roughness: 0.16,
@@ -304,6 +341,40 @@ export function addBarrel(b: GeoBuilder, x: number, z: number, y = 0, size = 6):
 export function addWindow(b: GeoBuilder, x: number, y: number, z: number, w = 4, h = 6): void {
   b.box(w, h, 0.7, MAT.window, [x, y, z]);
   b.box(w + 1.6, 1.2, 1.3, MAT.woodDark, [x, y + h / 2 + 0.8, z]);
+  // A stone sill and two shutters give the façade a human scale.
+  b.box(w + 2.4, 1.1, 1.6, MAT.stoneLight, [x, y - h / 2 - 1, z]);
+  for (const side of [-1, 1]) {
+    b.box(w * 0.34, h, 0.6, MAT.wood, [x + side * (w * 0.78), y, z + 0.2]);
+  }
+}
+
+/** Half-timbered frame: corner posts and rails over a plaster wall. */
+export function addTimberFrame(b: GeoBuilder, w: number, h: number, d: number, y: number, ox = 0, oz = 0): void {
+  const t = Math.max(1.1, w * 0.022);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      b.box(t, h, t, MAT.woodDark, [ox + sx * (w / 2), y + h / 2, oz + sz * (d / 2)]);
+    }
+  }
+  for (const sz of [-1, 1]) {
+    b.box(w, t, t * 0.8, MAT.woodDark, [ox, y + h * 0.34, oz + sz * (d / 2)]);
+    b.box(w, t, t * 0.8, MAT.woodDark, [ox, y + h * 0.68, oz + sz * (d / 2)]);
+  }
+  for (const sx of [-1, 1]) {
+    b.box(t * 0.8, h * 0.42, t, MAT.woodDark, [ox + sx * (w / 2), y + h * 0.34, oz], [0, 0, sx * 0.34]);
+  }
+  // Diagonal braces at the corners, the detail that reads as a real house.
+  for (const sx of [-1, 1]) {
+    b.box(t * 0.7, h * 0.3, t * 0.7, MAT.woodDark, [ox + sx * (w * 0.3), y + h * 0.52, oz + d / 2], [0, 0, sx * 0.7]);
+  }
+}
+
+/** Thin overhanging slab under the roof: eaves cast a readable line. */
+export function addEave(b: GeoBuilder, w: number, d: number, y: number, material = MAT.woodDark, ox = 0, oz = 0): void {
+  b.box(w + 4.5, 1.5, d + 4.5, material, [ox, y, oz]);
+  for (let i = -2; i <= 2; i++) {
+    b.box(1.2, 2.6, d + 5, material, [ox + i * (w / 5), y - 2, oz]);
+  }
 }
 
 export function addRock(b: GeoBuilder, x: number, z: number, size = 6, y = 0): void {
