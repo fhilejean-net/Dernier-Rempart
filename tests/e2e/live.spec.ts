@@ -24,12 +24,17 @@ async function prepare(page: Page): Promise<void> {
     const g = (window as unknown as {
       __drGame: {
         tutorialStep: number;
+        prepLeft: number;
         save: { tutorial: number; settings: { quality: string } };
         applySettings: () => void;
       };
     }).__drGame;
     g.tutorialStep = 5;
     g.save.tutorial = 5;
+    // The prep countdown is not what these scenarios check: hold it open so a
+    // wave can only start from the button the test actually clicks, even when
+    // the movement part of the scenario takes half a minute.
+    g.prepLeft = 600;
     // Keep CI's software renderer focused on behaviour rather than fill rate.
     g.save.settings.quality = 'low';
     g.applySettings();
@@ -62,9 +67,15 @@ async function dragPointer(page: Page, holdMs: number): Promise<void> {
 test.describe('version déployée', () => {
   test('le héros se déplace au clavier, à la souris et au joystick pendant 15 s', async ({ page, browserName, isMobile }) => {
     const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(String(error)));
+    // Printed so a CI failure carries the browser error in the job log itself.
+    page.on('pageerror', (error) => {
+      console.error('[pageerror]', String(error));
+      errors.push(String(error));
+    });
     page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
+      if (message.type() !== 'error') return;
+      console.error('[console]', message.text());
+      errors.push(message.text());
     });
 
     await prepare(page);
@@ -106,10 +117,22 @@ test.describe('version déployée', () => {
     await page.waitForTimeout(150);
 
     // Launch through the real UI. On a touch project use a real touch tap.
+    // A software-rendered browser occasionally repaints the button under the
+    // pointer, so the tap is retried a bounded number of times; the wave still
+    // has to start from that button.
     const launch = page.getByRole('button', { name: /Lancer la vague/ });
-    if (isMobile) await launch.tap();
-    else await launch.click();
-    await page.waitForTimeout(500);
+    let started = false;
+    for (let attempt = 0; attempt < 3 && !started; attempt++) {
+      if (isMobile) await launch.tap();
+      else await launch.click();
+      started = await page
+        .waitForFunction(() => (window as unknown as { __drGame: { phase: string } }).__drGame.phase === 'wave', undefined, {
+          timeout: 5_000,
+        })
+        .then(() => true)
+        .catch(() => false);
+    }
+    expect(started, 'le bouton Lancer la vague ne démarre pas la vague').toBe(true);
     expect((await hero(page)).phase).toBe('wave');
 
     const waveStart = await hero(page);
@@ -149,7 +172,18 @@ test.describe('version déployée', () => {
     const end = await hero(page);
     expect(Math.abs(end.x - waveStart.x) + Math.abs(end.y - waveStart.y)).toBeGreaterThan(2);
     expect(end.error).toBeNull();
-    expect(end.fps).toBeGreaterThan(5);
+    // A software-rendered runner cannot be asked for 60 fps, but it can be
+    // asked to keep the simulation on real time: the game used to lose time on
+    // every slow frame (a 10 fps phone ran the whole game in slow motion).
+    // `totalPlaytime` is the time the simulation actually consumed.
+    const rate = await page.evaluate(async () => {
+      const g = (window as unknown as { __drGame: { totalPlaytime: number } }).__drGame;
+      const t0 = g.totalPlaytime;
+      const w0 = performance.now();
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      return { sim: g.totalPlaytime - t0, wall: (performance.now() - w0) / 1000 };
+    });
+    expect(rate.sim / rate.wall, `temps simulé ${rate.sim.toFixed(2)} s pour ${rate.wall.toFixed(2)} s réelles`).toBeGreaterThan(0.75);
     expect(errors).toEqual([]);
 
     // The 3D layer must really be WebGL, not a fallback canvas.
@@ -188,7 +222,15 @@ async function plots(page: Page): Promise<PlotState> {
 test.describe('construction par cercle', () => {
   test('courir dans un cercle n’achète rien, rester immobile achète, ressortir permet le palier suivant', async ({ page }) => {
     const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(String(error)));
+    page.on('pageerror', (error) => {
+      console.error('[pageerror]', String(error));
+      errors.push(String(error));
+    });
+    page.on('console', (message) => {
+      if (message.type() !== 'error') return;
+      console.error('[console]', message.text());
+      errors.push(message.text());
+    });
     await prepare(page);
 
     // Locate the first defence plot and give the player a comfortable purse.
@@ -216,7 +258,9 @@ test.describe('construction par cercle', () => {
     await page.waitForTimeout(300);
     const afterRun = await plots(page);
     expect(afterRun.buildings, 'achat pendant une course').toBe(0);
-    expect(afterRun.coins).toBe(400);
+    // Passive income keeps ticking during the run: what must not happen is a
+    // purchase, i.e. the purse dropping by a building price.
+    expect(afterRun.coins, 'pièces débitées pendant une course').toBeGreaterThanOrEqual(400);
 
     // Now stand still in the middle: dwell then build.
     await page.evaluate(({ x, y }) => {
@@ -234,7 +278,9 @@ test.describe('construction par cercle', () => {
       })
       .toBe(1);
     const afterStand = await plots(page);
-    expect(afterStand.coins, 'pièces non débitées').toBeLessThan(400);
+    // The first build also pays a one-off first-build reward, so the purse is
+    // not a reliable receipt; the tier is (`economy.test` covers the ledger).
+    expect(afterStand.level, 'palier construit').toBe(1);
 
     // Walking out must stop the next tier; coming back starts it anew.
     await page.keyboard.down('w');

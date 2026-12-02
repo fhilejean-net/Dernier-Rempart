@@ -8,6 +8,7 @@ import { dailySeed } from './data/balance';
 import { setLang, t } from './data/i18n';
 import { audio } from './core/audio';
 import { installGlobalErrorHandlers, reportRuntimeError } from './core/fatal';
+import { BUILD_HASH, BUILD_LABEL, BUILD_TIME } from './core/build-info';
 import { loadAssets } from './render/three/assets';
 
 // Install before anything else so startup and loop failures are readable.
@@ -65,11 +66,22 @@ if (offline.coins > 0) {
 }
 persistSave(save);
 
+// The build identity is always reachable for diagnostics and the deployed
+// smoke test; it is only *shown* in the debug overlay and the settings.
+(window as unknown as { __drVersion?: { hash: string; time: string } }).__drVersion = {
+  hash: BUILD_HASH,
+  time: BUILD_TIME,
+};
 if (game.debug) {
   const fps = document.createElement('div');
   fps.id = 'debug-fps';
   fps.className = 'debug-fps';
   document.body.appendChild(fps);
+  const version = document.createElement('div');
+  version.id = 'debug-version';
+  version.className = 'debug-version';
+  version.textContent = `v1.0.0 · ${BUILD_LABEL}`;
+  document.body.appendChild(version);
 }
 
 const onResize = () => {
@@ -162,7 +174,12 @@ let last = performance.now();
 let fpsFrames = 0;
 let fpsElapsed = 0;
 let lastSave = performance.now();
-const STEP = 1 / 60;
+// The simulation advances in slices of at most 50 ms (the game clamps at that
+// value anyway) and catches up with real time instead of losing it: a device
+// rendering at 10 fps used to run the whole game in slow motion, which also
+// made low-end phones and the software-rendered CI browser feel broken.
+const MAX_STEP = 0.05;
+const MAX_STEPS = 24; // at most 1.2 s of simulation in a single frame
 let accumulator = 0;
 
 function frame(now: number): void {
@@ -170,29 +187,30 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   let dt = 0;
   try {
-    dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    dt = Math.min(1.2, Math.max(0, (now - last) / 1000));
     last = now;
-    // Fixed simulation step (60 Hz), capped catch-up, while rendering stays smooth.
     if (!game.paused) {
       accumulator += dt;
       let steps = 0;
-      while (accumulator >= STEP && steps < 5) {
+      while (accumulator > 1e-5 && steps < MAX_STEPS) {
+        const step = Math.min(MAX_STEP, accumulator);
         try {
-          game.update(STEP);
+          game.update(step);
         } catch (error) {
           reportRuntimeError('simulation', error);
           accumulator = 0;
           break;
         }
-        accumulator -= STEP;
+        accumulator -= step;
         steps += 1;
       }
-      if (steps >= 5) accumulator = 0;
-    } else {
-      accumulator = 0;
+      // Whatever a 1.2 s frame could not simulate is dropped rather than
+      // replayed later: a tab coming back from the background must not
+      // fast-forward minutes of gameplay at once.
+      if (accumulator > 0) accumulator = 0;
     }
     try {
-      renderer.draw(game, dt);
+      renderer.draw(game, Math.min(0.1, dt));
     } catch (error) {
       reportRuntimeError('rendu', error);
     }

@@ -50,8 +50,9 @@ for (const viewport of viewports) {
     // player taps the world context button to start construction.
     const slotId = await page.evaluate(() => {
       const g = window.dernierRempart.game;
-      const slot = g.slots.find((s) => !s.building && s.kind !== 'free' && s.unlock <= 1);
+      const slot = g.slots.find((s) => !s.building && s.kind !== 'free' && s.unlock <= 1 && g.visibleSlots.has(s.id));
       if (!slot) return null;
+      g.save.coins = Math.max(g.save.coins, 500);
       g.hero.x = slot.x;
       g.hero.y = slot.y;
       g.update(0.05);
@@ -59,35 +60,47 @@ for (const viewport of viewports) {
       return slot.id;
     });
     expect(slotId).not.toBeNull();
+    // One frame of standing is not a purchase: the ad gesture needs its dwell.
     const untouched = await page.evaluate((id) => !window.dernierRempart.game.save.buildings[id], slotId);
-    expect(untouched, 'approcher un bâtiment ne doit pas l’acheter').toBe(true);
-    await expect(page.locator('#build-tip')).toContainText(/Construire|Build/);
-    await page.locator('#build-tip').click();
+    expect(untouched, 'un seul pas ne doit pas acheter').toBe(true);
+    await expect(page.locator('#build-tip')).toContainText(/immobile|still/i);
+    // Standing still inside the circle builds; no tap, no menu.
     const build = await page.evaluate((id) => {
       const g = window.dernierRempart.game;
-      for (let i = 0; i < 220; i++) g.update(0.05);
+      for (let i = 0; i < 260; i++) {
+        g.update(0.05);
+        if (g.save.buildings[id]) break;
+      }
       return { id, built: !!g.save.buildings[id], tier: g.save.buildings[id]?.tier ?? 0 };
     }, slotId);
-    expect(build.built).toBe(true);
+    expect(build.built, 'rester immobile doit construire').toBe(true);
+    expect(build.tier).toBe(1);
 
-    // Launch the wave through the real button, then advance the simulation faster than real time.
+    // Launch the wave through the real button, then advance the simulation faster
+    // than real time until the field is clear. The loop keeps running waves
+    // afterwards, so the wave number is only checked to have advanced.
     await page.locator('#btn-launch').click();
     const wave = await page.evaluate(() => {
       const g = window.dernierRempart.game;
-      for (let i = 0; i < 600; i++) g.update(0.05);
+      const started = g.wave;
+      let ticks = 0;
+      while (ticks < 900 && (g.enemies.length > 0 || g.save.stats.kills === 0)) {
+        g.update(0.05);
+        ticks += 1;
+      }
       return {
         phase: g.phase,
         kills: g.save.stats.kills,
         wave: g.wave,
-        donjonHp: g.save.coins,
+        started,
         enemies: g.enemies.length,
         modal: window.dernierRempart.ui.modalKind,
       };
     });
-    expect(wave.wave).toBe(1);
-    expect(wave.enemies).toBe(0);
+    expect(wave.started).toBeGreaterThanOrEqual(1);
+    expect(wave.enemies, 'la vague doit se terminer').toBe(0);
     expect(wave.kills).toBeGreaterThan(0);
-    expect(['reward', 'wave']).toContain(wave.phase);
+    expect(['reward', 'summary', 'wave', 'prep']).toContain(wave.phase);
 
     // HUD layout must stay above the bottom safe area on both viewports.
     const layout = await page.evaluate(() => {

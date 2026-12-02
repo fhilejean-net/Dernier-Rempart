@@ -9,6 +9,7 @@ import { EQUIP_SLOTS, buildCostForDisplay, canUpgradeDungeon } from './helpers';
 import { ACHIEVEMENTS, CROWN_UPGRADES, QUESTS, SKINS, achievementValue } from '../data/meta';
 import { RARITY, RELICS, relicRankValue } from '../data/relics';
 import { pick, t } from '../data/i18n';
+import { BUILD_LABEL } from '../core/build-info';
 import {
   achievementCount,
   availableTalentPoints,
@@ -523,7 +524,7 @@ export function optionsPanel(g: Game, save: SaveData, today: string): string {
       </div>
       <textarea id="save-code" class="save-code" rows="4" placeholder="${esc(t('opt.importHint'))}" spellcheck="false"></textarea>
       <div class="save-actions"><button class="btn small" data-action="copy">${t('opt.copy')}</button></div>
-      <p class="muted">${t('opt.version', { n: '1.0.0' })}</p>
+      <p class="muted">${t('opt.version', { n: BUILD_LABEL })}</p>
       <div class="credits">
         <h4>${t('opt.credits')}</h4>
         <p>Dernier Rempart — conception, code, graphismes procéduraux et audio synthétisé par Buffy (IA) pour fhilejean-net. Aucun asset externe.</p>

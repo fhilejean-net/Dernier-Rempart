@@ -1,4 +1,4 @@
-name: Déploiement GitHub Pages
+name: CI et publication
 
 on:
   push:
@@ -14,10 +14,15 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+env:
+  LIVE_URL: https://fhilejean-net.github.io/Dernier-Rempart/
+
 jobs:
-  build:
-    name: Vérifier et construire
+  # 1 — Types, unités, i18n, build, budgets. Nothing else runs if this is red.
+  checks:
+    name: 1 · vérifications et build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,27 +33,26 @@ jobs:
       - run: npm run check:i18n
       - run: npm test
       - run: npm run build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: Version construite
+        run: cat dist/version.json && grep -o 'assets/[^"]*' dist/index.html
+      - name: Poids initial ≤ 12 Mo
+        run: |
+          BYTES=$(du -sb dist | cut -f1)
+          echo "dist = $BYTES octets"
+          test "$BYTES" -le 12582912
+      - uses: actions/upload-artifact@v4
         with:
+          name: dist
           path: dist
+          retention-days: 7
 
-  deploy:
-    name: Publier
-    needs: build
+  # 2 — Vraies entrées navigateur sur CE build, avant publication.
+  #      Chromium + WebKit, mobile + bureau. Bloquant.
+  e2e:
+    name: 2 · e2e sur le build (Chromium + WebKit, mobile + bureau)
+    needs: checks
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
-
-  e2e-live:
-    name: Entrées réelles sur la version publiée
-    needs: deploy
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,15 +61,107 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
-      - name: Attendre GitHub Pages
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Identité du build testé
+        run: cat dist/version.json
+      - name: Tests e2e sur `npm run preview`
+        run: npx playwright test -c playwright.build.config.ts
+      - name: Journaux navigateur et traces (toujours)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Résumé lisible des échecs
+        if: failure()
         run: |
-          for i in $(seq 1 30); do
-            if curl -fsS "https://fhilejean-net.github.io/Dernier-Rempart/?e2e=deploy" -o /dev/null; then exit 0; fi
-            sleep 10
+          {
+            echo "## e2e en échec"
+            echo '```'
+            find test-results -name '*.md' -maxdepth 2 -exec cat {} \; 2>/dev/null | head -200
+            find test-results -name '*.txt' -maxdepth 2 -exec cat {} \; 2>/dev/null | head -100
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # 3 — La boucle addictive, 10 minutes complètes, jamais sautée.
+  sim:
+    name: 3 · boucle addictive (bot 10 min)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run sim:flow
+      - name: Rapport du bot (toujours)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-flow
+          path: artifacts/**
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # 4 — Publication, seulement si 1, 2 et 3 sont verts.
+  deploy:
+    name: 4 · publier sur Pages
+    needs: [checks, e2e, sim]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  # 5 — Preuve que l'URL publique sert bien CE commit.
+  live:
+    name: 5 · version réellement en ligne
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Attendre que Pages serve le nouveau commit (CDN 10 min max)
+        run: |
+          EXPECTED=$(node -p "require('./dist/version.json').hash")
+          echo "attendu : $EXPECTED"
+          for i in $(seq 1 40); do
+            GOT=$(curl -fsS "$LIVE_URL/version.json?cb=$RANDOM$RANDOM" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).hash" 2>/dev/null || echo none)
+            echo "essai $i : $GOT"
+            if [ "$GOT" = "$EXPECTED" ]; then exit 0; fi
+            sleep 15
           done
-          echo "Page publique indisponible" >&2
+          echo "Pages ne sert pas $EXPECTED" >&2
           exit 1
-      - name: Tests Chromium et WebKit, mobile et desktop
-        env:
-          LIVE_URL: https://fhilejean-net.github.io/Dernier-Rempart/
-        run: npx playwright test -c playwright.live.config.ts
+      - name: Smoke navigateur sur l'URL publique
+        run: npx playwright test -c playwright.smoke.config.ts

@@ -38,8 +38,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
+    // Always go to the network for the document: a cached index.html would
+    // pin the previous bundle forever after a deployment.
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
           const copy = response.clone();
           caches.open(VERSION).then((cache) => cache.put('./index.html', copy)).catch(() => undefined);

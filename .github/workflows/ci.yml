@@ -1,9 +1,7 @@
-name: CI
+name: CI (pull requests)
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,8 +9,9 @@ permissions:
 
 jobs:
   checks:
-    name: Tests, i18n et build
+    name: Vérifications et build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,14 +21,42 @@ jobs:
       - run: npm ci
       - run: npm run check:i18n
       - run: npm test
-      - name: Boucle addictive (B1) — bot 10 min
-        run: npm run sim:flow
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - name: Budgets et palette (A7)
-        run: npx playwright test tests/e2e/art-budget.spec.ts
       - name: Poids initial ≤ 12 Mo
         run: |
           BYTES=$(du -sb dist | cut -f1)
           echo "dist = $BYTES octets"
           test "$BYTES" -le 12582912
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  e2e:
+    name: e2e (Chromium + WebKit, mobile + bureau)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: npx playwright test -c playwright.build.config.ts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+          if-no-files-found: ignore
