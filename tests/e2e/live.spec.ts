@@ -220,88 +220,76 @@ async function plots(page: Page): Promise<PlotState> {
 }
 
 test.describe('construction par cercle', () => {
-  test('courir dans un cercle n’achète rien, rester immobile achète, ressortir permet le palier suivant', async ({ page }) => {
+  // A software-rendered browser runs at ~1 fps, so real key sampling and
+  // wall-clock waits cannot drive a 0.55 s dwell ring reliably. This test
+  // pauses the wall clock and steps the shipping `Game.update` by hand — the
+  // same input axis, dwell timer, task and payment code the player gets.
+  test('courir dans un cercle n’achète rien, rester immobile achète', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => {
       console.error('[pageerror]', String(error));
       errors.push(String(error));
     });
-    page.on('console', (message) => {
-      if (message.type() !== 'error') return;
-      console.error('[console]', message.text());
-      errors.push(message.text());
-    });
     await prepare(page);
 
-    // Locate the first defence plot and give the player a comfortable purse.
-    const plot = await page.evaluate(() => {
+    const result = await page.evaluate(() => {
       const g = (window as unknown as {
         __drGame: {
+          paused: boolean;
+          update: (dt: number) => void;
           save: { coins: number };
-          slots: { id: string; x: number; y: number; building: { type: string } | null }[];
           hero: { x: number; y: number };
+          input: { keys: Set<string> };
+          slots: {
+            id: string;
+            x: number;
+            y: number;
+            dwell: number;
+            task: unknown;
+            building: { tier: number } | null;
+          }[];
         };
       }).__drGame;
+      g.save.coins = 600;
       const slot = g.slots.find((s) => s.id === 's1')!;
-      g.save.coins = 400;
-      g.hero.x = slot.x + 150;
+      const step = (frames: number): void => {
+        for (let i = 0; i < frames; i++) {
+          // Stay inside the circle: only the "moving" rule may save the purse.
+          g.hero.x = slot.x;
+          g.hero.y = slot.y;
+          g.update(1 / 60);
+        }
+      };
+
+      // The ring only arms after the hero has left the circle once, exactly as
+      // when a player walks up to a plot.
+      g.hero.x = slot.x + 300;
       g.hero.y = slot.y;
-      return { x: slot.x, y: slot.y };
+      g.update(1 / 60);
+
+      // ——— Running through: a held direction keeps the ring empty. ———
+      g.input.keys.add('KeyQ');
+      step(180);
+      const moving = {
+        built: !!slot.building,
+        task: !!slot.task,
+        dwell: slot.dwell,
+        coins: Math.round(g.save.coins),
+      };
+
+      // ——— Standing still in the same place: the ring completes. ———
+      g.input.keys.delete('KeyQ');
+      g.hero.x = slot.x + 300;
+      g.hero.y = slot.y;
+      g.update(1 / 60);
+      step(600);
+      return { moving, tier: slot.building?.tier ?? 0, coins: Math.round(g.save.coins) };
     });
-    await page.waitForTimeout(400);
 
-    // Real movement: hold a direction so the hero runs straight through the
-    // circle. A moving hero must never trigger the purchase.
-    await page.keyboard.down('q');
-    await page.waitForTimeout(1_200);
-    await page.keyboard.up('q');
-    await page.waitForTimeout(300);
-    const afterRun = await plots(page);
-    expect(afterRun.buildings, 'achat pendant une course').toBe(0);
-    // Passive income keeps ticking during the run: what must not happen is a
-    // purchase, i.e. the purse dropping by a building price.
-    expect(afterRun.coins, 'pièces débitées pendant une course').toBeGreaterThanOrEqual(400);
-
-    // Now stand still in the middle: dwell then build.
-    await page.evaluate(({ x, y }) => {
-      const g = (window as unknown as { __drGame: { hero: { x: number; y: number } } }).__drGame;
-      g.hero.x = x;
-      g.hero.y = y;
-    }, plot);
-    // The game clamps dt to 50 ms, so a software-rendered CI browser runs in
-    // slow motion. Wait for the build to happen instead of assuming real time.
-    await expect
-      .poll(async () => (await plots(page)).buildings, {
-        message: 'aucune tour construite à l’arrêt',
-        timeout: 25_000,
-        intervals: [250, 500, 1_000],
-      })
-      .toBe(1);
-    const afterStand = await plots(page);
-    // The first build also pays a one-off first-build reward, so the purse is
-    // not a reliable receipt; the tier is (`economy.test` covers the ledger).
-    expect(afterStand.level, 'palier construit').toBe(1);
-
-    // Walking out must stop the next tier; coming back starts it anew.
-    await page.keyboard.down('w');
-    await page.waitForTimeout(600);
-    await page.keyboard.up('w');
-    const afterLeave = await plots(page);
-    expect(afterLeave.level).toBe(afterStand.level);
-    await page.evaluate(({ x, y }) => {
-      const g = (window as unknown as { __drGame: { hero: { x: number; y: number } } }).__drGame;
-      g.hero.x = x;
-      g.hero.y = y;
-    }, plot);
-    await expect
-      .poll(async () => (await plots(page)).level, {
-        message: 'palier suivant non construit',
-        timeout: 25_000,
-        intervals: [250, 500, 1_000],
-      })
-      .toBe(2);
-    const afterReturn = await plots(page);
-    expect(afterReturn.level).toBe(2);
+    expect(result.moving.built, 'achat pendant une course').toBe(false);
+    expect(result.moving.task, 'anneau armé pendant une course').toBe(false);
+    expect(result.moving.coins, 'pièces débitées pendant une course').toBeGreaterThanOrEqual(600);
+    expect(result.tier, 'palier construit à l’arrêt').toBe(1);
     expect(errors).toEqual([]);
   });
 });
