@@ -346,7 +346,7 @@ export class Scenery {
     terrain.receiveShadow = true;
     g.add(terrain);
 
-    const lanes = approachLanes(size, this.keepX, this.keepY);
+    const lanes = approachLanes(size, this.keepX, this.keepY, this.dungeon);
     // Earth shoulder + worn track, with UVs in world units so the cobbles stay
     // square instead of stretching across the road width.
     // Pale sand, not cobblestone: both references paint their roads as a
@@ -566,7 +566,7 @@ export class Scenery {
     const rand = hash(size * 17 + dungeon * 31 + chapter * 101);
     const center = this.keepX;
     const centerZ = this.keepY;
-    const lanes = approachLanes(size, center, centerZ);
+    const lanes = approachLanes(size, center, centerZ, this.dungeon);
     const isNearPath = (x: number, z: number): boolean => {
       // Keep trees, rocks and bushes off every visible road, using the same
       // lane export as the path meshes and enemy waypoints, plus the four
@@ -840,7 +840,7 @@ export class Scenery {
     const mesh = merged.children[0] as THREE.Mesh | undefined;
     if (!mesh) return;
     const rand = hash(size * 11 + dungeon * 7 + chapter * 3);
-    const lanes = approachLanes(size, this.keepX, this.keepY);
+    const lanes = approachLanes(size, this.keepX, this.keepY, this.dungeon);
     const places: { x: number; z: number; rot: number; scale: number }[] = [];
     let guard = 0;
     while (places.length < 1150 && guard < 14000) {
@@ -888,7 +888,7 @@ export class Scenery {
     if (!mesh) return;
     const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
     const rand = hash(size * 5 + dungeon * 13 + chapter * 29);
-    const lanes = approachLanes(size, this.keepX, this.keepY);
+    const lanes = approachLanes(size, this.keepX, this.keepY, this.dungeon);
     const centers: { x: number; z: number }[] = [];
     let guard = 0;
     while (centers.length < 54 && guard < 3000) {

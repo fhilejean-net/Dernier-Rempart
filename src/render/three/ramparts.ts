@@ -10,7 +10,9 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   const b = new GeoBuilder();
   const lvl = Math.max(1, Math.min(10, level));
   const half = worldSize / 2;
-  const radius = half * 0.72;
+  // The bailey is an irregular octagon that grows with the Donjon. A perfect
+  // circle around a point read as a circus ring, not a village wall.
+  const radius = half * (0.585 + lvl * 0.0125);
   const woodBase = MAT.wood.clone();
   woodBase.color.setHex(0x9a6238);
   woodBase.roughness = 0.88;
@@ -24,9 +26,10 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   // second line of defence.
 
   const stone = lvl >= 4;
+  const walkway = lvl >= 7;
   // A low chunky fence, not a 44-unit dam: the references enclose the camp
   // with round posts you can see through, and the bright field shows between.
-  const wallH = stone ? 38 + Math.min(20, lvl * 2) : 29 + lvl;
+  const wallH = stone ? 62 + Math.min(18, lvl * 1.6) : 42 + lvl * 1.6;
   const stoneBase = MAT.stone.clone();
   stoneBase.color.setHex(0xc6baa4);
   stoneBase.roughness = 0.92;
@@ -40,9 +43,13 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   // The bailey breathes: a few percent of radial variation stops the outer
   // wall reading as a perfect circus ring. Gates stay pinned to the roads.
   const wallRadius = (a: number): number => {
-    const nearGate = gates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < gateHalf * 1.4);
-    if (nearGate) return radius;
-    return radius * (1 + Math.sin(a * 3 + 0.7) * 0.034 + Math.cos(a * 5 - 0.4) * 0.022);
+    // Octagon: eight flat faces, vertices between the four road gates. The
+    // apothem is the requested radius, so the wall hugs the outer houses.
+    const sides = 8;
+    const sector = (Math.PI * 2) / sides;
+    const rel = ((a % sector) + sector) % sector;
+    const poly = radius / Math.cos(rel - sector / 2);
+    return poly * (1 + Math.sin(a * 3 + 0.7) * 0.018);
   };
 
   for (let i = 0; i < segments; i++) {
@@ -104,9 +111,10 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
 
   // Four gates line up with the four attack roads. The southern one is the
   // main gate; the others are smaller posterns with their own flanking towers.
+  const gateR = radius / Math.cos(Math.PI / 8);
   for (const gate of gates) {
-    const gx = cx + Math.cos(gate) * radius;
-    const gz = cz + Math.sin(gate) * radius;
+    const gx = cx + Math.cos(gate) * gateR;
+    const gz = cz + Math.sin(gate) * gateR;
     const tx = Math.cos(gate + Math.PI / 2);
     const tz = Math.sin(gate + Math.PI / 2);
     const gateWidth = gate === Math.PI * 0.5 ? 48 : 36;

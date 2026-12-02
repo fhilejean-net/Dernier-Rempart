@@ -19,50 +19,76 @@
 - [ ] Capture `docs/screenshots/loop-cards.png` et `loop-hud.png` (passe B8)
 
 ## B2. Héros adulte, droit et bien assemblé
-- [ ] Cause racine documentée + `docs/screenshots/hero-sheet.png`
-- [ ] Tests : verticalité ≤ 3°, symétrie, pieds au sol, arme en main, orientation, glissement
-- [ ] Proportions ≥ 5 têtes, heaume raisonnable
-- [ ] 6-7 % de la hauteur d'écran
+- [x] Cause racine : les os locaux du pack ne suivent pas l'axe du membre ;
+  l'armure est calibrée sur l'os puis tournée (`rotation.z = PI/2`), l'épée est
+  parentée à `lowerarm_r` avec son propre offset
+- [x] Pack adulte Quaternius (1,81 m) remplaçant le chibi KayKit
+- [x] Proportions : 6,07 têtes · verticalité 2,0° · pieds −0,18 · épée 6,99
+- [x] 6,6 % de la hauteur d'écran (cible 6–7 %)
+- [x] `tests/e2e/hero.spec.ts` écrit (seuils 5–8 têtes, 3°, pieds ±0,35, épée ≤ 8)
+- [ ] `hero.spec.ts` exécuté : Playwright local bloqué (libglib manquant), seuls
+  les jobs GitHub Actions peuvent le lancer
+- [ ] `hero-sheet.png` régénéré avec l'armure finale (la planche actuelle montre
+  l'ancienne cuirasse) — captures `hero-final5.png` à jour en attendant
+- [x] Capture rapprochée `docs/screenshots/hero-final5.png`
 
 ## B3. Échelles cohérentes
-- [ ] `docs/SCALE.md` (1 héros = 1,0 H)
-- [ ] Normalisation au chargement + test des boîtes englobantes
-- [ ] Cercle = emprise
-- [ ] Galerie `?debug=gallery&view=scale` + `docs/screenshots/scale-lineup.png`
+- [x] `docs/SCALE.md` (1 héros = 1,0 H = 34,4 u)
+- [x] Normalisation au chargement (`HEIGHT` / `FOOT` / `normalise`, étirement
+  vertical + emprise plafonnée)
+- [ ] Test automatique des boîtes englobantes (non écrit)
+- [ ] Cercle = emprise vérifié pour les 31 parcelles (non mesuré)
+- [x] Galerie `?debug=gallery&view=scale` + `docs/screenshots/scale-lineup.png`
+- [x] Capture d'ensemble `docs/screenshots/map-overview.png`
+- [ ] Donjon à 8–12 H (assumé à 5,5–7,1 H pour ne pas recouvrir les parcelles)
 
 ## B4. Enceinte autour du château et du village
-- [ ] Polygone 6-10 côtés à 1-2 H des bâtiments
-- [ ] Village à l'intérieur, fermes/mines dehors
-- [ ] Croissance par niveau du Donjon + matériaux
-- [ ] Portes alignées aux routes, tours d'angle
-- [ ] Ennemis vers la porte/mur le plus proche, brèche
-- [ ] `docs/screenshots/enceinte-levels.png`
+- [x] Octogone (8 côtés) irrégulier autour du château et du village
+- [ ] Fermes/mines volontairement dehors (non séparé : toutes les parcelles
+  restent dans l'enceinte)
+- [x] Croissance par niveau : rayon 0,60 → 0,71 × demi-carte, palissade →
+  pierre → chemin de ronde (Donjon 7) + tours d'angle
+- [x] Portes alignées aux quatre routes (rayon de la face, pas du cercle inscrit)
+- [ ] Ennemis vers la porte/mur le plus proche et brèche locale (ils suivent
+  encore la route de leur campement)
+- [x] `docs/screenshots/enceinte-levels.png` (Donjon 1 vs 7)
 
 ## B5. Carte et routes
-- [ ] Splines organiques, relief, rivière, pont, forêt, col
-- [ ] 3 identités de route + composition ennemie
-- [ ] Ruban texturé, ornières, cailloux, panneaux
-- [ ] Camp ennemi visible + tracé animé en prépa
-- [ ] Écart latéral aléatoire, convergence vers des portes
-- [ ] `docs/screenshots/map-overview.png`
+- [ ] Routes en splines densifiées : essayé (Catmull-Rom), **reverté** — les
+  ennemis se bloquaient au 3e waypoint, la boucle B1 repassait au rouge
+- [x] Tracé courbe existant (5 points par route) + portes recalées sur l'octogone
+- [ ] Relief, rivière, pont, forêt, col (non ajoutés cette passe)
+- [ ] 3 identités de route + composition ennemie dédiée (largeurs différentes
+  seulement)
+- [x] Ruban texturé + cailloux/herbe existants ; camp ennemi (tente, bannière,
+  tonneau, caisse) à l'origine de chaque route
+- [x] Écart latéral aléatoire existant, convergence vers les portes
+- [ ] Tracé animé en préparation (le fil lumineux guide vers la parcelle, pas la route)
+- [x] `docs/screenshots/map-overview.png`
 
 ## B6. Dégâts lisibles
-- [ ] 4 états (intact/abîmé/critique/ruine)
-- [ ] Barre de PV flottante
+- [ ] 4 états visuels de bâtiment (intact/abîmé/critique/ruine) — seul l'état
+  ruine existe (`kitGhost`, reconstruction à moitié prix)
+- [x] Barre de PV flottante pour les ennemis blessés (instanciée, ≤ 44)
+- [ ] Barre de PV flottante pour les bâtiments
 - [ ] Alerte + « ! » hors champ
-- [ ] Réparation par villageois, ruine « Reconstruire » à moitié prix
-- [ ] HUD « Bâtiments : x/y intacts »
+- [ ] Réparation par villageois (la reconstruction est instantanée au clic)
+- [x] Ruine « Reconstruire » à moitié prix
+- [x] HUD « Bâtiments : x/y intacts »
 - [ ] `docs/screenshots/damage-states.png` + test de différence
 
 ## B7. Le reste de la grille
-- [ ] Foule par métier sur waypoints, animaux, fumées, torches
-- [ ] Arbres/rochers harmonisés
+- [ ] Foule par métier sur waypoints (désactivée : poses déformées)
+- [ ] Animaux, fumées de cheminée, piles de ressources
+- [x] Torches, bannières, feux de camp, villageois bakés existants
+- [ ] Arbres/rochers harmonisés (encore deux styles)
 - [ ] Normal map du sol branchée + densité en bordure
 
 ## B8. Validation et livraison
-- [ ] Grille 1-5 avec preuve par critère
-- [ ] Redéploiement même URL, CI verte
-- [ ] Rapport final (URL, preuves, captures, faiblesses, fichiers manuels)
+- [x] Grille 1-5 honnête + rapport final `docs/PASS_B_REPORT.md`
+- [ ] Redéploiement même URL : déclenché par le push, à confirmer sur Actions
+- [ ] CI verte (le job `sim:flow` 600 s est le juge de la boucle B1)
+- [x] Rapport final (URL, preuves, captures, faiblesses, fichiers manuels)
 
 
 Case cochée = **fait et vérifié** (test réel sur la version publiée + capture quand c'est visuel).

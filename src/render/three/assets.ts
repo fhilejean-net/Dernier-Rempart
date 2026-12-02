@@ -21,10 +21,19 @@ export interface ActorAsset {
   skinned: THREE.SkinnedMesh[];
 }
 
+export interface HumanAsset {
+  scene: THREE.Group;
+  clips: THREE.AnimationClip[];
+  height: number;
+  skinned: THREE.SkinnedMesh[];
+}
+
 export interface Assets {
   kit: Map<string, THREE.Group>;
   kitBox: Map<string, THREE.Box3>;
   actors: Map<string, ActorAsset>;
+  /** Adult Universal Humanoid body + animation library (Quaternius, CC0). */
+  human: HumanAsset | null;
   /** Ground material set, preloaded so the ground never pops in. */
   ground: {
     grass: THREE.Texture | null;
@@ -43,6 +52,7 @@ export const ASSETS: Assets = {
   kit: new Map(),
   kitBox: new Map(),
   actors: new Map(),
+  human: null,
   ground: {
     grass: null,
     grassNormal: null,
@@ -63,6 +73,10 @@ export function assetUrl(file: string): string {
 
 function textureUrl(file: string): string {
   return new URL(`textures/${file}`, document.baseURI).href;
+}
+
+function humanUrl(file: string): string {
+  return new URL(`models/human/${file}`, document.baseURI).href;
 }
 
 function loadTexture(loader: THREE.TextureLoader, file: string, colorSpace: THREE.ColorSpace): Promise<THREE.Texture | null> {
@@ -161,6 +175,25 @@ export async function loadAssets(onProgress?: (ratio: number, label: string) => 
     loadTexture(loaderTex, 'rockface-rough.webp', THREE.NoColorSpace),
   ]);
   Object.assign(ASSETS.ground, { grass, grassNormal, grassRough, dirt, dirtNormal, dirtRough, rock, rockNormal, rockRough });
+
+  // The adult cast: one body and one animation library, shared by the king,
+  // the bandits and the villagers. Loaded after the KayKit kit so a failure
+  // here cannot take the buildings down with it.
+  const [bodyGltf, animGltf] = await Promise.all([loader.loadAsync(humanUrl('body.glb')), loader.loadAsync(humanUrl('anim1.glb'))]);
+  const humanSkinned: THREE.SkinnedMesh[] = [];
+  bodyGltf.scene.traverse((child) => {
+    if (child instanceof THREE.SkinnedMesh) humanSkinned.push(child);
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+  ASSETS.human = {
+    scene: bodyGltf.scene as THREE.Group,
+    clips: animGltf.animations,
+    height: Math.max(1.6, measure(bodyGltf.scene)),
+    skinned: humanSkinned,
+  };
 
   for (const { file, gltf } of models) {
     if (file === 'kit.glb') {

@@ -21,9 +21,10 @@ export interface ApproachLane {
   points: LanePoint[];
 }
 
-/** Must match the bailey radius used by `rampartModel`. */
-export function gateRadius(worldSize: number): number {
-  return (worldSize / 2) * 0.72;
+/** Must match the octagonal bailey radius used by `rampartModel`. */
+export function gateRadius(worldSize: number, dungeon = 1): number {
+  const lvl = Math.max(1, Math.min(10, dungeon));
+  return (worldSize / 2) * (0.585 + lvl * 0.0125);
 }
 
 /** How far outside the island a wave spawns. Keeps early waves slow. */
@@ -31,9 +32,9 @@ export function spawnDepth(worldSize: number): number {
   return Math.round(worldSize * 0.26);
 }
 
-export function approachLanes(worldSize: number, keepX: number, keepY: number): ApproachLane[] {
+export function approachLanes(worldSize: number, keepX: number, keepY: number, dungeon = 1): ApproachLane[] {
   const half = worldSize / 2;
-  const gate = gateRadius(worldSize);
+  const gate = gateRadius(worldSize, dungeon);
   const outside = gate + 34;
   const edge = spawnDepth(worldSize);
   const inside = 16;

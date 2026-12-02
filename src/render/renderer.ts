@@ -12,10 +12,33 @@ import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
 import { GeoBuilder, MAT, windUniform } from './three/materials';
 import { kitBuilding, kitDonjon, kitGhost, campProp } from './three/kit';
+import type { BuildingType } from '../types';
 import { EnemyViews, HeroView } from './three/actors';
 import { iconFor } from '../ui/icons';
 import { Scenery } from './three/scenery';
 import { rampartModel } from './three/ramparts';
+import { approachLanes } from '../data/lanes';
+
+/** Billboard text used by the scale gallery. */
+function labelSprite(text: string, height = 34): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'rgba(12,18,24,0.78)';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.fillStyle = '#f3ead6';
+  ctx.font = 'bold 58px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 66);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sprite.scale.set(80, 20, 1);
+  sprite.position.y = height;
+  return sprite;
+}
 
 /** White dashed build ring, straight out of the reference ads. */
 let dashedRingTex: THREE.CanvasTexture | null = null;
@@ -63,10 +86,17 @@ export class Renderer {
   private torchLights: THREE.PointLight[] = [];
   private scenery: Scenery;
   private heroView = new HeroView();
+
+  /** Hero anatomy/animation readings, exposed for the B2 regression test. */
+  heroMetrics(): ReturnType<HeroView['metrics']> {
+    return this.heroView.metrics();
+  }
   private enemies: EnemyViews;
   private donjonGroup: THREE.Group | null = null;
   private donjonLevel = 0;
   private ramparts: THREE.Group | null = null;
+  private galleryKey = '';
+  readonly gallery = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === 'gallery';
   private rampartKey = '';
   private slotViews = new Map<string, { group: THREE.Group | null; ring: THREE.Mesh | null; glow: THREE.Mesh | null; ghost: THREE.Group | null; key: string }>();
   private coinMesh: THREE.InstancedMesh;
@@ -634,8 +664,76 @@ export class Renderer {
     }
     this.rampartKey = key;
     const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY);
+    // Enemy camps sit at the mouth of every invasion road, so the player can
+    // read where a wave comes from before the first banner appears.
+    const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
+    for (const lane of lanes) {
+      const a = lane.points[0];
+      const b = lane.points[Math.min(10, lane.points.length - 1)];
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const px = Math.max(45, Math.min(g.worldSize - 45, a.x + Math.cos(ang) * 26));
+      const pz = Math.max(45, Math.min(g.worldSize - 45, a.y + Math.sin(ang) * 26));
+      const nx = Math.cos(ang + Math.PI / 2);
+      const nz = Math.sin(ang + Math.PI / 2);
+      const spots: [string, number, number, number, number][] = [
+        ['tent', 36, px, pz, ang],
+        ['tent', 27, px + nx * 46 - Math.cos(ang) * 10, pz + nz * 46 - Math.sin(ang) * 10, ang + 0.5],
+        ['flag_red', 34, px - nx * 34, pz - nz * 34, ang],
+        ['barrel', 6, px + nx * 14, pz + nz * 14, 0],
+        ['crate_A_big', 8, px + nx * 20 + Math.cos(ang) * 16, pz + nz * 20 + Math.sin(ang) * 16, 0.4],
+      ];
+      for (const [name, height, x, z, rot] of spots) {
+        const prop = campProp(name, height, x, z, rot);
+        if (prop) group.add(prop);
+      }
+    }
     this.scene.add(group);
     this.ramparts = group;
+  }
+
+  /** `?debug=gallery&view=scale`: buildings, hero and props on one line. */
+  private syncGallery(g: Game): void {
+    if (!this.gallery) return;
+    const key = `${g.worldSize}`;
+    if (key === this.galleryKey) return;
+    this.galleryKey = key;
+    const types: BuildingType[] = ['archers', 'farm', 'barracks', 'chapel', 'tavern', 'mine', 'market', 'forge', 'stable', 'mage', 'siege'];
+    // A clean field well outside the playable island: the living village
+    // behind must not overlap the reference line-up.
+    const BASE = 820;
+    const y = 0;
+    this.scene.fog = null;
+    const step = 150;
+    const perRow = 6;
+    const startX = -1045;
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(2400, 900),
+      new THREE.MeshStandardMaterial({ color: 0x6f8d4d, roughness: 1 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(-700, BASE - 0.6, 260);
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+    types.forEach((type, i) => {
+      const col = i % perRow;
+      const row = Math.floor(i / perRow);
+      const px = startX + col * step;
+      const pz = y + row * 250;
+      const b = kitBuilding(type, i === 10 ? 2 : 1);
+      b.position.set(px, BASE, pz);
+      b.rotation.y = 0.35;
+      this.scene.add(b);
+      const sprite = labelSprite(type, 20);
+      sprite.position.set(px, BASE + 175, pz);
+      this.scene.add(sprite);
+    });
+    // 1 H reference: a 34-unit pole, the hero's exact height.
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 34, 8), new THREE.MeshStandardMaterial({ color: 0xd94b3a, roughness: 0.8 }));
+    pole.position.set(startX - 75, BASE + 17, y);
+    this.scene.add(pole);
+    const hero = labelSprite('héros 1 H', 20);
+    hero.position.set(startX - 75, BASE + 55, y);
+    this.scene.add(hero);
   }
 
   private slotKey(slot: SlotRuntime): string {
@@ -1051,6 +1149,7 @@ export class Renderer {
     this.worldSize = g.worldSize;
     this.syncDonjon(g);
     this.syncRamparts(g);
+    this.syncGallery(g);
     this.syncSlots(g);
     this.heroView.update(g.hero, g.save, dt, g.frenzy);
     this.updateGuide(g);

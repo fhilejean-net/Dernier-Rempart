@@ -52,6 +52,7 @@ game.input.onTap = (clientX, clientY) => {
 // The perf budget test reads real renderer.info counters through this.
 (window as unknown as { __drStats?: () => ReturnType<Renderer['stats']>; __drMeasure?: () => ReturnType<Renderer['stats']> }).__drStats = () => renderer.stats();
 (window as unknown as { __drMeasure?: () => ReturnType<Renderer['stats']> }).__drMeasure = () => renderer.measure();
+(window as unknown as { __drHero?: () => ReturnType<Renderer['heroMetrics']> }).__drHero = () => renderer.heroMetrics();
 audio.setMuted(!save.settings.sound);
 
 // Offline production, capped at 8 h. Credited once on load.

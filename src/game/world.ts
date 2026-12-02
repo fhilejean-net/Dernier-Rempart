@@ -561,7 +561,7 @@ function updateEnemies(g: Game, dt: number): void {
   const hero = g.hero;
   const donjonX = g.keepX;
   const donjonY = g.keepY;
-  const lanes = approachLanes(g.worldSize, g.keepX, g.keepY);
+  const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
   for (const e of g.enemies) {
     if (!e.alive) continue;
     e.anim += dt;

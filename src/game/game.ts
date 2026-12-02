@@ -1276,7 +1276,7 @@ export class Game {
     const e = this.poolEnemies.pop() ?? ({} as Enemy);
     const size = this.worldSize;
     const laneId = Math.max(0, Math.min(3, direction));
-    const lane = approachLanes(size, this.keepX, this.keepY)[laneId];
+    const lane = approachLanes(size, this.keepX, this.keepY, this.save.dungeon)[laneId];
     const start = lane.points[0];
     const next = lane.points[1];
     const lateral = (Math.random() - 0.5) * lane.width * 0.72;

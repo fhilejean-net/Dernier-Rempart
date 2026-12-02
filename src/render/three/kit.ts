@@ -12,13 +12,13 @@ import { ASSETS, kitAssembly, kitPart } from './assets';
 const MODEL: Record<BuildingType, string> = {
   archers: 'building_archeryrange_blue',
   siege: 'building_tower_catapult_blue',
-  wall: 'wall_straight',
+  wall: 'building_tower_B_blue',
   barracks: 'building_barracks_blue',
   trap: 'building_stage_A',
   mage: 'building_church_blue',
   forge: 'building_blacksmith_blue',
   chapel: 'building_church_blue',
-  farm: 'building_grain',
+  farm: 'building_home_A_blue',
   mine: 'building_mine_blue',
   market: 'building_market_blue',
   tavern: 'building_tavern_blue',
@@ -30,26 +30,64 @@ const MODEL: Record<BuildingType, string> = {
   statue: 'building_stage_B',
 };
 
+// One hero is 34 units (SCALE.md). Heights below are multiples of that
+// reference: a house is ~3 H, a chapel ~3.4 H, a barn ~2.9 H with a wide
+// footprint, city walls ~2.2 H. Normalising here keeps every plot coherent.
+const H = 34;
 const HEIGHT: Record<BuildingType, number> = {
-  archers: 48,
-  siege: 52,
-  wall: 26,
-  barracks: 58,
-  trap: 16,
-  mage: 64,
-  forge: 48,
-  chapel: 68,
-  farm: 40,
-  mine: 44,
-  market: 48,
-  tavern: 54,
-  stable: 42,
-  flag: 40,
-  torch: 30,
-  garden: 18,
-  fountain: 30,
-  statue: 30,
+  archers: H * 2.8,
+  siege: H * 3.2,
+  wall: H * 3.4,
+  barracks: H * 3.8,
+  trap: H * 1.1,
+  mage: H * 3.5,
+  forge: H * 3,
+  chapel: H * 3.4,
+  farm: H * 2.6,
+  mine: H * 2.6,
+  market: H * 3,
+  tavern: H * 3.2,
+  stable: H * 2.8,
+  flag: H * 1.4,
+  torch: H * 1.1,
+  garden: H * 1.3,
+  fountain: H * 1.6,
+  statue: H * 1.6,
 };
+
+/** Maximum footprint (largest horizontal dimension) per type, in units. */
+const FOOT: Record<BuildingType, number> = {
+  archers: 112,
+  siege: 120,
+  wall: 92,
+  barracks: 140,
+  trap: 62,
+  mage: 118,
+  forge: 112,
+  chapel: 116,
+  farm: 118,
+  mine: 108,
+  market: 112,
+  tavern: 112,
+  stable: 108,
+  flag: 40,
+  torch: 34,
+  garden: 82,
+  fountain: 82,
+  statue: 72,
+};
+
+/** Clamp an assembled group to its height and footprint budget. */
+function normalise(root: THREE.Group, height: number, footprint: number): void {
+  const box = measure(root);
+  const size = box.getSize(new THREE.Vector3());
+  if (size.y < 0.001) return;
+  const sy = height / size.y;
+  const sxz = Math.min(sy, footprint / Math.max(size.x, size.z));
+  root.scale.set(sxz, sy, sxz);
+  const scaled = measure(root);
+  root.position.set(-(scaled.min.x + scaled.max.x) / 2, -scaled.min.y, -(scaled.min.z + scaled.max.z) / 2);
+}
 
 const GROWTH = [0.8, 0.9, 1, 1.08, 1.16];
 
@@ -121,6 +159,7 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0): THREE
     if (tower) root.add(tower);
     bannerBeside(root, -1, baseHeight * 0.48, baseHeight * 0.62);
   }
+  normalise(root, baseHeight * growth, FOOT[type] ?? 130);
   return marking(root);
 }
 
@@ -177,6 +216,13 @@ export function kitDonjon(level: number): THREE.Group {
     const banner = place(i % 2 === 0 ? 'flag_red' : 'flag_blue', 38 + lv * 1.8, Math.cos(angle) * 70, Math.sin(angle) * 70, angle);
     if (banner) root.add(banner);
   }
+  const bodyBox = new THREE.Box3().setFromObject(root);
+  const bodyH = Math.max(1, bodyBox.getSize(new THREE.Vector3()).y);
+  const target = 190 + (lv - 1) * 6;
+  const sy = target / bodyH;
+  const width = bodyBox.getSize(new THREE.Vector3()).x;
+  const sxz = Math.min(sy, 180 / Math.max(1, width));
+  root.scale.set(sxz, sy, sxz);
   return marking(root);
 }
 
