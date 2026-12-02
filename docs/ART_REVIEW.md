@@ -1,8 +1,8 @@
 # Auto-évaluation honnête — passe « vrais assets » (2 décembre 2026)
 
 Preuves : [`docs/art/montage.png`](art/montage.png) (Kingshot / Whiteout /
-Dernier Rempart au même cadrage), [`docs/screenshots/pass24-portrait.png`](../screenshots/pass24-portrait.png),
-[`docs/screenshots/pass24-desktop.png`](../screenshots/pass24-desktop.png).
+Dernier Rempart au même cadrage), [`docs/screenshots/pass25-portrait.png`](../screenshots/pass25-portrait.png),
+[`docs/screenshots/pass25-desktop.png`](../screenshots/pass25-desktop.png).
 Mesures : `tests/e2e/art-budget.spec.ts` + `node scripts/measure-art.mjs`.
 
 ## Grille 1–5

@@ -301,7 +301,7 @@ node scripts/measure-art.mjs
 
 ## 13. Mesures de la passe « vrais assets » (2 décembre 2026)
 
-Mêmes zones, même formule, capture `docs/screenshots/pass24-portrait.png`
+Mêmes zones, même formule, capture `docs/screenshots/pass25-portrait.png`
 (390 × 844, HUD exclu, y 100–520) :
 
 | Mesure | Pass11 | Pass22 | Cible | Verdict |
