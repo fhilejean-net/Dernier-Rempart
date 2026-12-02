@@ -306,8 +306,8 @@ Mêmes zones, même formule, capture `docs/screenshots/pass25-portrait.png`
 
 | Mesure | Pass11 | Pass22 | Cible | Verdict |
 |---|---|---|---|---|
-| Luminosité moyenne | 0,282 | **0,369** | 0,30 – 0,50 | ✅ |
-| Saturation moyenne | 0,458 | **0,335** | ≤ 0,35 | ✅ |
+| Luminosité moyenne | 0,282 | **0,370** | 0,30 – 0,50 | ✅ |
+| Saturation moyenne | 0,458 | **0,332** | ≤ 0,35 | ✅ |
 | Teinte herbe | 136,6° | **96°** | 80 – 105° | ✅ |
 | Saturation herbe | 0,492 | **0,37** | 0,35 – 0,50 | ✅ |
 | Valeur herbe | 0,398 | **0,39** | 0,38 – 0,52 | ✅ |
@@ -329,7 +329,7 @@ si l'une des moyennes sort des plages.
    remplacé par une aire de gravier de 43 unités ; la prairie revient au pied
    du Donjon.
 4. **Lumière** : soleil 2,45 à 31° d'élévation, hémisphérique 0,98, ambiance
-   0,30, contre-jour froid 0,62 ; étalonnage final fixe (saturation 0,78,
+   0,30, contre-jour froid 0,62 ; étalonnage final fixe (saturation 0,75,
    luminosité 1,34) — pas un curseur réglé à l'œil : il est verrouillé par le
    test.
 5. **Atlas** : désaturation du kit 0,45 / 0,9 pour sortir des toits bleu
