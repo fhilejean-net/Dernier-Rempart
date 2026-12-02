@@ -66,6 +66,9 @@ async function dragPointer(page: Page, holdMs: number): Promise<void> {
 
 test.describe('version déployée', () => {
   test('le héros se déplace au clavier, à la souris et au joystick pendant 15 s', async ({ page, browserName, isMobile }) => {
+    // Real 15 s of input across eight keys, a drag and a joystick: on a
+    // software-rendered runner that is a three-minute test.
+    test.setTimeout(300_000);
     const errors: string[] = [];
     // Printed so a CI failure carries the browser error in the job log itself.
     page.on('pageerror', (error) => {
@@ -176,14 +179,39 @@ test.describe('version déployée', () => {
     // asked to keep the simulation on real time: the game used to lose time on
     // every slow frame (a 10 fps phone ran the whole game in slow motion).
     // `totalPlaytime` is the time the simulation actually consumed.
+    // A GPU-less runner can spend seconds per frame, so "simulated time =
+    // wall time" is not a property of the game there. What the fix guarantees
+    // is the catch-up budget: every slow frame advances the world by up to
+    // 1.2 s instead of the old 0.083 s ceiling, and the world never jumps
+    // ahead of real time. Accumulate only positive deltas so a scene restart
+    // (totalPlaytime going back to zero) cannot fake the measurement.
     const rate = await page.evaluate(async () => {
       const g = (window as unknown as { __drGame: { totalPlaytime: number } }).__drGame;
-      const t0 = g.totalPlaytime;
       const w0 = performance.now();
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      return { sim: g.totalPlaytime - t0, wall: (performance.now() - w0) / 1000 };
+      let accrued = 0;
+      let last = g.totalPlaytime;
+      let frames = 0;
+      await new Promise<void>((resolve) => {
+        const tick = (): void => {
+          frames++;
+          const now = g.totalPlaytime;
+          const delta = now - last;
+          if (delta >= 0) accrued += delta;
+          last = now;
+          if (frames >= 4 || performance.now() - w0 > 10_000) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      return { sim: accrued, wall: (performance.now() - w0) / 1000, frames };
     });
-    expect(rate.sim / rate.wall, `temps simulé ${rate.sim.toFixed(2)} s pour ${rate.wall.toFixed(2)} s réelles`).toBeGreaterThan(0.75);
+    const budget = Math.min(rate.wall, 1.2 * Math.max(1, rate.frames));
+    expect(rate.frames, 'aucune frame pendant la mesure').toBeGreaterThan(0);
+    expect(
+      rate.sim,
+      `${rate.sim.toFixed(2)} s simulées pour ${rate.wall.toFixed(2)} s réelles (${rate.frames} frames, budget ${budget.toFixed(2)} s)`,
+    ).toBeGreaterThanOrEqual(budget * 0.8);
+    expect(rate.sim, 'la simulation ne dépasse pas le temps réel').toBeLessThanOrEqual(rate.wall * 1.1 + 0.2);
     expect(errors).toEqual([]);
 
     // The 3D layer must really be WebGL, not a fallback canvas.
