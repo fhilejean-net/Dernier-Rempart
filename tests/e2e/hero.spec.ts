@@ -36,14 +36,20 @@ test('héros adulte : proportions, verticalité, pieds, arme, course', async ({ 
     hero.hitFlash = 0;
     await new Promise((r) => setTimeout(r, 350));
     const idle = w.__drHero();
-    hero.moving = true;
-    await new Promise((r) => setTimeout(r, 350));
-    const run = w.__drHero();
-    return { idle, run };
+    return { idle };
   });
 
+  // Une vraie course : le clavier met à jour la vitesse, le clip et le
+  // time scale comme en jeu (le forcer à la main ne prouverait rien).
+  await page.evaluate(() => {
+    (window as unknown as { __drGame: { paused: boolean } }).__drGame.paused = false;
+  });
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(700);
+  const run = await page.evaluate(() => (window as unknown as { __drHero: () => Record<string, number | string> }).__drHero());
+  await page.keyboard.up('KeyD');
+
   const idle = metrics.idle as Record<string, number>;
-  const run = metrics.run as Record<string, number>;
 
   // Au moins 5 têtes : l'ancien chibi KayKit plafonnait à 3,5.
   expect(idle.heads).toBeGreaterThanOrEqual(5);
