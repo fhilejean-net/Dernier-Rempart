@@ -321,6 +321,10 @@ export class Scenery {
           vec3 grassA = texture2D(uGrass, worldUv / 37.0).rgb;
           vec3 grassB = texture2D(uGrass, worldUv / 12.5).rgb;
           vec3 grass = mix(grassA, grassB, 0.34);
+          // Warm the blades a few degrees toward olive: the same albedo read
+          // H 107° on the CI renderer and H 103° here. Keeps the hue inside
+          // the 80–105° band on both, without touching exposure.
+          grass *= vec3(1.05, 1.0, 0.86);
           // The macro map is now only a tonal mask: the PBR grass carries the
           // colour, otherwise the painted carpet wins and the field stays flat.
           float macro = dot(diffuseColor.rgb, vec3(0.3333));

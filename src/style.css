@@ -74,7 +74,7 @@ body {
 }
 
 #game {
-  filter: saturate(0.78) brightness(1.34) contrast(1);
+  filter: saturate(0.75) brightness(1.34) contrast(1);
   position: absolute;
   inset: 0;
   width: 100%;
