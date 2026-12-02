@@ -244,7 +244,10 @@ export function upgradeDungeon(save: SaveData): boolean {
 
 // ——— Buildings ———
 export function realmCostMult(dungeon: number): number {
-  return Math.pow(1.7, dungeon - 1);
+  // The Donjon opens plots and relics; it must not make every purchase 70 %
+  // dearer overnight. A mild inflation keeps the early loop (a buy every few
+  // seconds) intact through the whole realm.
+  return Math.pow(1.08, dungeon - 1);
 }
 
 export function costForBuild(type: BuildingType, dungeon: number): number {

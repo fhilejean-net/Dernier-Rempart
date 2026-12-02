@@ -228,6 +228,17 @@ export function updateHero(g: Game, dt: number): void {
     for (const e of nearby) damageEnemy(g, e, h.damage * 1.6, false, 'skill');
   }
 
+  const aura = g.cardPower('aura');
+  if (aura > 0) {
+    g.auraTimer -= dt;
+    if (g.auraTimer <= 0) {
+      g.auraTimer = 0.55;
+      const near = g.spatial.query(h.x, h.y, 92);
+      for (const e of near) damageEnemy(g, e, h.damage * 0.16 * aura, false, 'skill');
+      spawnShock(g, h.x, h.y, 88, '#c78bff', 2, 0.3);
+    }
+  }
+
   // Regen and environmental healing.
   const regen = h.regen * (1 + g.buffPower('damage') * 0);
   if (h.hp > 0 && h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + regen * dt);
@@ -253,7 +264,7 @@ export function updateHero(g: Game, dt: number): void {
     }
   }
   if (!closest) return;
-  const rate = h.rate * (1 + heroBuff(g, 'rate')) * (g.frenzy > 0 ? 1.45 : 1);
+  const rate = h.rate * (1 + heroBuff(g, 'rate')) * (1 + 0.18 * g.cardPower('rate')) * (g.frenzy > 0 ? 1.45 : 1);
   h.attackCd = 1 / Math.max(0.2, rate);
   h.anim = 0.22;
   if (g.derived.id === 'knight') {
@@ -284,13 +295,13 @@ export function updateHero(g: Game, dt: number): void {
 }
 
 export function heroDamage(g: Game, mult = 1): number {
-  let dmg = g.hero.damage * mult * (1 + g.buffPower('damage') + heroBuff(g, 'damage')) * g.derived.skillDamage;
+  let dmg = g.hero.damage * mult * (1 + g.buffPower('damage') + heroBuff(g, 'damage')) * (1 + 0.25 * g.cardPower('damage')) * g.derived.skillDamage;
   if (Math.random() < g.hero.crit) dmg *= g.derived.critDamage;
   return dmg;
 }
 
 function hitByHero(g: Game, e: Enemy, mult: number): void {
-  let dmg = g.hero.damage * mult * (1 + g.buffPower('damage') + heroBuff(g, 'damage'));
+  let dmg = g.hero.damage * mult * (1 + g.buffPower('damage') + heroBuff(g, 'damage')) * (1 + 0.25 * g.cardPower('damage'));
   const crit = Math.random() < g.hero.crit;
   if (crit) dmg *= g.derived.critDamage;
   if (e.boss) dmg *= g.derived.bossMult;
@@ -303,6 +314,17 @@ function hitByHero(g: Game, e: Enemy, mult: number): void {
   e.kbx += (dx / d) * push;
   e.kby += (dy / d) * push;
   damageEnemy(g, e, dmg, crit, 'hero');
+  // Loot bursts out of the enemy on impact: the ad's constant micro-reward,
+  // and the reason the purse never sits still while the player is fighting.
+  if (Math.random() < 0.52) spawnCoinBurst(g, e.x, e.y, 1.2 + g.wave * 0.18, 1);
+  const chains = g.cardPower('lightning');
+  if (chains > 0) {
+    const near = g.spatial.query(e.x, e.y, 96).filter((o) => o !== e && o.alive);
+    for (const other of near.slice(0, 2)) {
+      spawnShock(g, other.x, other.y, 26, '#a9ecff', 2, 0.18);
+      damageEnemy(g, other, dmg * 0.55, false, 'skill');
+    }
+  }
 }
 
 export function damageEnemy(g: Game, e: Enemy, dmg: number, crit: boolean, source: 'hero' | 'tower' | 'soldier' | 'skill'): void {
@@ -894,7 +916,7 @@ function updateCoins(g: Game, dt: number): void {
       const dx = h.x - c.x;
       const dy = h.y - c.y;
       const d = Math.hypot(dx, dy);
-      const magnet = g.hero.magnet * (1 + g.buffPower('magnet') + (h.buffs?.magnet?.power ?? 0));
+      const magnet = g.hero.magnet * (1 + g.buffPower('magnet') + (h.buffs?.magnet?.power ?? 0)) * (1 + 0.9 * g.cardPower('magnet'));
       if (d < magnet) {
         const pull = 520 + (magnet - d) * 5;
         c.x += (dx / (d || 1)) * pull * dt;

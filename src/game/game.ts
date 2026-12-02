@@ -1,6 +1,8 @@
 import type {
   ActiveBuff,
   BuildingType,
+  CardId,
+  LevelCard,
   Coin,
   Enemy,
   FloatText,
@@ -30,11 +32,13 @@ import { buildSpawnQueue, generateWave, openingPace } from './waves';
 import { SpatialHash } from './spatial';
 import { makeGround } from '../render/ground';
 import type { DerivedHero } from './progress';
-import { updateWorld } from './world';
+import { damageEnemy, updateWorld } from './world';
 import { spawnCoinBurst, spawnParticle, spawnShock, spawnText } from './world';
 
 export interface WaveResult {
   wave: number;
+  kills: number;
+  record: boolean;
   reward: number;
   bonus: number;
   coinsCollected: number;
@@ -50,6 +54,8 @@ export interface GameHost {
   syncHud(): void;
   toast(message: string, kind?: 'info' | 'good' | 'bad' | 'gold'): void;
   showReward(result: WaveResult): void;
+  showWaveSummary(result: WaveResult): void;
+  showCards(cards: LevelCard[], pick: (id: CardId) => void): void;
   showDefeat(tip: string): void;
   showLevelUp(levels: number): void;
   showRelic(id: string): void;
@@ -125,6 +131,15 @@ export class Game {
   groundKey = '';
   paused = false;
   tutorialStep = 0;
+  /** Cards chosen this chapter: they last until the chapter ends. */
+  cards: CardId[] = [];
+  pendingCards: LevelCard[] | null = null;
+  cardDelay = 0;
+  summaryTimer = 0;
+  summary: WaveResult | null = null;
+  visibleSlots = new Set<string>();
+  dripTimer = 0;
+  auraTimer = 0;
   autosaveTimer = 0;
   achTimer = 0;
   spawnedTotal = 0;
@@ -263,6 +278,7 @@ export class Game {
       });
     }
     this.firstBuildDone = !!this.save.flags.firstBuild || Object.keys(this.save.buildings ?? {}).length > 0;
+    this.refreshVisibleSlots();
   }
 
   /**
@@ -274,7 +290,60 @@ export class Game {
     if (slot.unlock > this.save.dungeon) return false;
     if (slot.id === 's2' && this.save.stats.waves < 1) return false;
     if (slot.id === 's3' && this.save.stats.waves < 2) return false;
-    return true;
+    return this.visibleSlots.has(slot.id);
+  }
+
+  /**
+   * Progressive reveal: one new build circle per purchase, three at most.
+   * The ad never shows the whole base at once; every purchase uncovers the
+   * next opportunity, which is what keeps the thumb moving.
+   */
+  refreshVisibleSlots(): void {
+    const candidates: { slot: SlotRuntime; cost: number }[] = [];
+    for (const slot of this.slots) {
+      if (slot.task) {
+        // A site under construction keeps its ring: leaving must never erase
+        // the one action the player already paid for.
+        candidates.push({ slot, cost: 0 });
+        continue;
+      }
+      if (slot.unlock > this.save.dungeon) continue;
+      if (!slot.building && slot.id === 's2' && this.save.stats.waves < 1) continue;
+      if (!slot.building && slot.id === 's3' && this.save.stats.waves < 2) continue;
+      const action = this.circleAction(slot);
+      if (!action) continue;
+      candidates.push({ slot, cost: action.cost });
+    }
+    // The three cheapest actions stay on the map, so there is always a circle
+    // within reach of the current purse; buying one slides the next one in.
+    candidates.sort((a, b) => a.cost - b.cost);
+    this.visibleSlots = new Set(candidates.slice(0, 3).map((c) => c.slot.id));
+  }
+
+  /** Cheapest circle the player can pay for right now (nearest on a tie). */
+  guideTarget(): SlotRuntime | null {
+    let best: SlotRuntime | null = null;
+    let bestCost = Infinity;
+    let bestDist = Infinity;
+    for (const slot of this.slots) {
+      if (!this.isSlotUnlocked(slot)) continue;
+      if (slot.task) return slot;
+      const action = this.circleAction(slot);
+      if (!action || this.save.coins < action.cost) continue;
+      const d = Math.hypot(slot.x - this.hero.x, slot.y - this.hero.y);
+      if (action.cost < bestCost || (action.cost === bestCost && d < bestDist)) {
+        bestCost = action.cost;
+        bestDist = d;
+        best = slot;
+      }
+    }
+    return best;
+  }
+
+  cardPower(kind: CardId): number {
+    let n = 0;
+    for (const card of this.cards) if (card === kind) n += 1;
+    return n;
   }
 
   /** Cost and effect of the action offered by a plot, if any. */
@@ -354,6 +423,8 @@ export class Game {
   }
 
   startWave(): void {
+    // No dead beat at the bell: a coin is already on the grass.
+    this.dripTimer = Math.min(this.dripTimer, 0.4);
     if (this.phase !== 'prep') return;
     const bonus = Math.round(Math.max(0, this.prepLeft) * BALANCE.launchBonusPerSecond);
     if (bonus > 0) {
@@ -426,7 +497,6 @@ export class Game {
 
   completeWave(): void {
     if (this.phase !== 'wave') return;
-    this.phase = 'reward';
     const wave = this.wave;
     const firstClear = wave >= this.save.maxWave;
     const baseReward = this.plan.reward;
@@ -452,6 +522,8 @@ export class Game {
       relic = this.rollRelic(0.45 + this.derived.luck);
       if (relic) this.host.showRelic(relic);
     }
+    const nextChapter = chapterOf(wave + 1);
+    if (nextChapter !== chapterOf(wave)) this.cards = [];
     const unlocked = this.checkLevelAndUnlocks();
     if (unlocked) this.refreshDerived();
     this.checkAchievementsNow();
@@ -465,8 +537,10 @@ export class Game {
     }
     this.vibrate(40);
     this.saveNow();
-    this.host.showReward({
+    const result: WaveResult = {
       wave,
+      kills: this.killsWave,
+      record: this.killsWave > (this.save.flags.bestKills ?? 0),
       reward: baseReward,
       bonus: 0,
       coinsCollected: collected,
@@ -476,8 +550,62 @@ export class Game {
       crowns,
       firstClear,
       totalCoins: this.save.coins,
-    });
+    };
+    this.save.flags.bestKills = Math.max(Number(this.save.flags.bestKills ?? 0), this.killsWave);
+    // Three-second mini report, then the next prep opens on its own: no click
+    // between the player and the next purchase.
+    this.phase = 'summary';
+    this.summaryTimer = BALANCE.summarySeconds;
+    this.summary = result;
+    this.saveNow();
+    this.host.showWaveSummary(result);
     this.host.syncHud();
+  }
+
+  pickCard(id: CardId): void {
+    this.cards.push(id);
+    this.pendingCards = null;
+    this.paused = false;
+    const labels: Record<CardId, string> = {
+      damage: 'Dégâts +25 %',
+      rate: 'Cadence +18 %',
+      lightning: 'Éclair en chaîne',
+      aura: 'Aura tranchante',
+      magnet: 'Aimant à pièces',
+    };
+    this.host.toast(labels[id], 'good');
+    spawnText(this, this.hero.x, this.hero.y - 52, labels[id], '#9fe3ff', 18);
+    this.burst(this.hero.x, this.hero.y - 12, '#9fe3ff', 24);
+    audio.play('levelup');
+    this.host.syncHud();
+  }
+
+  openLevelCards(): void {
+    if (this.pendingCards) return;
+    const pool: LevelCard[] = [
+      { id: 'damage', name: { fr: 'Lame lourde', en: 'Heavy Blade' }, desc: { fr: '+25 % de dégâts jusqu’au prochain chapitre.', en: '+25 % damage until the next chapter.' }, icon: 'sword' },
+      { id: 'rate', name: { fr: 'Poigne vive', en: 'Quick Grip' }, desc: { fr: '+18 % de cadence d’attaque.', en: '+18 % attack speed.' }, icon: 'bolt' },
+      { id: 'lightning', name: { fr: 'Éclair en chaîne', en: 'Chain Lightning' }, desc: { fr: 'Chaque coup foudroie deux ennemis proches.', en: 'Every hit arcs to two nearby enemies.' }, icon: 'bolt' },
+      { id: 'aura', name: { fr: 'Aura tranchante', en: 'Razor Aura' }, desc: { fr: 'Les ennemis proches saignent en continu.', en: 'Nearby enemies bleed continuously.' }, icon: 'star' },
+      { id: 'magnet', name: { fr: 'Aimant à pièces', en: 'Coin Magnet' }, desc: { fr: 'Les pièces volent de deux fois plus loin.', en: 'Coins fly in from twice as far.' }, icon: 'coin' },
+    ];
+    // Three distinct choices, deterministic enough for the sim to auto-pick.
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    this.pendingCards = pool.slice(0, 3);
+    this.paused = true;
+    this.host.showCards(this.pendingCards, (id) => this.pickCard(id));
+  }
+
+  gainHeroLevels(levels: number): void {
+    if (levels <= 0) return;
+    if (this.phase === 'wave' || this.phase === 'prep') {
+      this.cardDelay = BALANCE.cardPauseSeconds;
+      return;
+    }
+    this.host.showLevelUp(levels);
   }
 
   rollRelic(chance: number): string | null {
@@ -590,7 +718,7 @@ export class Game {
   }
 
   nextWave(): void {
-    if (this.phase !== 'reward' && this.phase !== 'defeat') return;
+    if (this.phase !== 'reward' && this.phase !== 'summary' && this.phase !== 'defeat') return;
     this.wave = Math.max(1, this.save.currentWave);
     this.plan = generateWave(this.wave);
     this.host.closeModal();
@@ -737,6 +865,7 @@ export class Game {
     this.vibrate(15);
     this.shake = Math.max(this.shake, 3);
     this.refreshDerived();
+    this.refreshVisibleSlots();
     this.saveNow();
     this.advanceTutorial(5);
     if (!this.firstBuildDone) {
@@ -974,7 +1103,8 @@ export class Game {
 
   downHero(): void {
     if (this.downTimer > 0) return;
-    // The hero never dies for good: a three-second KO, then back to the keep.
+    // The hero never dies for good. The ad king is never out of the fight for
+    // long: a short last stand, then he erupts where he fell.
     this.downTimer = BALANCE.heroReviveSeconds;
     this.whirlTimer = 0;
     this.shield = 0;
@@ -985,11 +1115,23 @@ export class Game {
   }
 
   reviveHero(): void {
-    this.hero.hp = this.hero.maxHp * 0.6;
-    this.placeHeroAtGate();
+    // Last stand: back on his feet in place, at full health, with a shockwave
+    // that clears the pack. Death costs a beat, never the loop.
+    this.hero.hp = this.hero.maxHp;
+    this.invuln = Math.max(this.invuln, 2.2);
     this.downTimer = 0;
-    spawnText(this, this.hero.x, this.hero.y - 40, 'Relevé !', '#9fe3ff', 18);
-    this.burst(this.hero.x, this.hero.y, '#9fe3ff', 20);
+    const radius = 170;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.x - this.hero.x, e.y - this.hero.y) > radius) continue;
+      damageEnemy(this, e, this.hero.damage * 3.4, true, 'skill');
+    }
+    spawnShock(this, this.hero.x, this.hero.y, radius, '#9fe3ff', 8, 0.5);
+    spawnCoinBurst(this, this.hero.x, this.hero.y, 6 + this.wave, 4);
+    spawnText(this, this.hero.x, this.hero.y - 40, 'RELEVÉ !', '#9fe3ff', 22);
+    this.burst(this.hero.x, this.hero.y, '#9fe3ff', 32);
+    this.shake = Math.max(this.shake, 8);
+    audio.play('victory');
   }
 
   update(dtRaw: number): void {
@@ -997,6 +1139,12 @@ export class Game {
     if (!Number.isFinite(dtRaw) || dtRaw <= 0) return;
     const dt0 = Math.min(0.05, Math.max(0, dtRaw));
     this.totalPlaytime += dt0;
+    if (this.cardDelay > 0) {
+      // A real 0.5 s beat: the world stops, then three cards slide in.
+      this.cardDelay -= dt0;
+      if (this.cardDelay <= 0) this.openLevelCards();
+      return;
+    }
     if (this.hitstop > 0) {
       this.hitstop -= dt0;
       this.shake *= 0.9;
@@ -1049,6 +1197,12 @@ export class Game {
       this.updateParticlesOnly(dt);
       return;
     }
+    if (this.phase === 'summary') {
+      this.summaryTimer -= dt;
+      this.updateParticlesOnly(dt);
+      if (this.summaryTimer <= 0) this.nextWave();
+      return;
+    }
     if (this.phase === 'reward') {
       this.updateParticlesOnly(dt);
       return;
@@ -1059,6 +1213,7 @@ export class Game {
     updateWorld(this, dt);
     updateSkillEffects(this, dt);
     this.interactBuildings(dt);
+    this.updateCoinDrip(dt);
     this.updateEffects(dt);
     this.updateAutosave(dt);
     if (this.phase === 'wave') {
@@ -1082,6 +1237,22 @@ export class Game {
     }
     if (!Number.isFinite(this.hero.hp)) this.hero.hp = this.hero.maxHp;
     if (!Number.isFinite(this.donjonHp)) this.donjonHp = this.donjonMax;
+  }
+
+  /**
+   * Ambient loot. The ad always has a coin within a step, in prep as well as
+   * in a wave; a small pile near the king is the cheapest way to keep the
+   * hand busy without touching the economy curve.
+   */
+  updateCoinDrip(dt: number): void {
+    if (this.phase !== 'prep' && this.phase !== 'wave') return;
+    this.dripTimer -= dt;
+    if (this.dripTimer > 0) return;
+    this.dripTimer = this.phase === 'wave' ? BALANCE.coinDripSeconds : BALANCE.coinDripPrepSeconds;
+    const a = Math.random() * Math.PI * 2;
+    const r = 10 + Math.random() * 26;
+    const value = 2.5 + Math.random() * 4 + this.wave * 0.6;
+    spawnCoinBurst(this, this.hero.x + Math.cos(a) * r, this.hero.y + Math.sin(a) * r, value, 1);
   }
 
   updateSpawner(dt: number): void {
@@ -1195,7 +1366,7 @@ export class Game {
       this.hero.hp = this.hero.maxHp;
       audio.play('levelup');
       spawnText(this, this.hero.x, this.hero.y - 52, `NIVEAU ${this.save.hero.level} !`, '#9fe3ff', 22);
-      this.host.showLevelUp(res.levels);
+      this.gainHeroLevels(res.levels);
       this.host.refreshAll();
     }
     if (!this.reducedFx) {

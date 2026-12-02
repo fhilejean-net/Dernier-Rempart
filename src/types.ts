@@ -391,7 +391,16 @@ export interface ChestDrop {
   bob: number;
 }
 
-export type Phase = 'menu' | 'prep' | 'wave' | 'reward' | 'defeat' | 'victory';
+export type Phase = 'menu' | 'prep' | 'wave' | 'summary' | 'reward' | 'defeat' | 'victory';
+
+export type CardId = 'damage' | 'rate' | 'lightning' | 'aura' | 'magnet';
+
+export interface LevelCard {
+  id: CardId;
+  name: L10n;
+  desc: L10n;
+  icon: string;
+}
 
 export type BuffKind = 'damage' | 'coin' | 'speed' | 'magnet';
 

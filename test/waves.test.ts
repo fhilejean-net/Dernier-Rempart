@@ -48,12 +48,14 @@ describe('générateur de vagues', () => {
     expect(generateWave(21).directions).toHaveLength(4);
   });
 
-  it('démarre doucement : 3, 5 puis 8 ennemis sur une seule route', () => {
+  it('suit l’escalade de la pub : 3, 6, 12, 25 puis mini-boss + 40', () => {
     expect(generateWave(1).total).toBe(3);
-    expect(generateWave(2).total).toBe(5);
-    expect(generateWave(3).total).toBe(8);
-    expect(generateWave(5).total).toBe(15);
-    expect(generateWave(8).total).toBe(40);
+    expect(generateWave(2).total).toBe(6);
+    expect(generateWave(3).total).toBe(12);
+    expect(generateWave(4).total).toBe(25);
+    expect(generateWave(5).total).toBe(41);
+    expect(generateWave(5).isBoss).toBe(true);
+    expect(generateWave(8).total).toBe(80);
     for (const wave of [1, 2, 3, 4, 5]) {
       expect(generateWave(wave).groups.every((g) => g.direction === 0)).toBe(true);
     }
@@ -63,7 +65,7 @@ describe('générateur de vagues', () => {
     const horde = generateWave(48);
     expect(horde.special).toBe('horde');
     expect(horde.total).toBeGreaterThanOrEqual(200);
-    const fog = generateWave(8);
+    const fog = generateWave(9);
     expect(fog.special).toBe('fog');
     const storm = generateWave(35);
     expect(storm.special).toBe('storm');

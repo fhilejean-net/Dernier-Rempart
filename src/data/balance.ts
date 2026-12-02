@@ -2,10 +2,18 @@
 // can be re-balanced without touching the simulation code.
 
 export const BALANCE = {
-  /** Preparation time between waves once the run is going. */
-  prepSeconds: 38,
-  /** The very first preparation is deliberately calm: build, then fight. */
-  initialPrepSeconds: 60,
+  /** Preparation time between waves once the run is going. Short on purpose:
+   * the ad never lets the player stand idle, and a purchase is always close. */
+  prepSeconds: 20,
+  /** The opening is one build away from the first fight. */
+  initialPrepSeconds: 8,
+  /** Wave-end mini report, then the next prep starts on its own. */
+  summarySeconds: 3,
+  /** Frozen beat before the three level-up cards appear. */
+  cardPauseSeconds: 0.5,
+  /** Ambient coin drops near the hero, so there is always something to grab. */
+  coinDripSeconds: 0.72,
+  coinDripPrepSeconds: 3.2,
   /** Radius of a build circle in world units. */
   buildRadius: 54,
   /** Standstill required before coins start flying. */
@@ -24,7 +32,7 @@ export const BALANCE = {
   launchBonusPerSecond: 3,
   /** Coins kept on defeat (brief: 50%). */
   defeatKeep: 0.5,
-  heroReviveSeconds: 3,
+  heroReviveSeconds: 1.4,
   heroDownPenalty: 0.25,
   baseCoinValue: 1,
   maxRelicSlots: 6,

@@ -1,4 +1,4 @@
-import type { BuildingType, SaveData, SlotRuntime } from '../types';
+import type { BuildingType, CardId, LevelCard, SaveData, SlotRuntime } from '../types';
 import { icon, iconFor } from './icons';
 import type { Game, GameHost, WaveResult } from '../game/game';
 import type { Renderer } from '../render/renderer';
@@ -45,6 +45,7 @@ export class UI implements GameHost {
   private chapterEl!: HTMLElement;
   private waveEl!: HTMLElement;
   private objectiveEl!: HTMLElement;
+  private baseStatusEl!: HTMLElement;
   private objectiveLabel!: HTMLElement;
   private objectiveBar!: HTMLElement;
   private objectiveValue!: HTMLElement;
@@ -82,6 +83,7 @@ export class UI implements GameHost {
   private lastPortraitKey = '';
   private lastHp = -1;
   private lastCoins = -1;
+  private lastBaseKey = '';
   private lastCrowns = -1;
   private lastWave = -1;
   private lastObjective = '';
@@ -112,6 +114,7 @@ export class UI implements GameHost {
     this.chapterEl = get('chapter-name');
     this.waveEl = get('wave-label');
     this.objectiveEl = get('objective');
+    this.baseStatusEl = get('base-status');
     this.objectiveLabel = get('objective-label');
     this.objectiveBar = get('objective-bar');
     this.objectiveValue = get('objective-value');
@@ -217,6 +220,16 @@ export class UI implements GameHost {
     }
     // The old banner sat at "50 / 50" for minutes and looked finished. Show
     // the next goal only during preparation and only until it is reached.
+    const owned = g.slots.filter((slot) => slot.building);
+    const intact = owned.filter((slot) => slot.building && slot.building.hp >= slot.building.maxHp * 0.75).length;
+    const baseKey = `${owned.length}|${intact}`;
+    if (force || baseKey !== this.lastBaseKey) {
+      this.lastBaseKey = baseKey;
+      this.baseStatusEl.innerHTML = owned.length
+        ? `${icon('shield', 'ui-ico tiny')} Bâtiments : <b>${intact}/${owned.length}</b> intacts`
+        : '';
+      this.baseStatusEl.classList.toggle('warn', owned.length > 0 && intact < owned.length);
+    }
     const objectiveReached = obj.kind === 'done' || obj.current >= obj.target;
     this.objectiveEl.classList.toggle('hide', objectiveReached || g.phase !== 'prep' || this.modalKind !== 'none');
     const pct = Math.max(0, Math.min(1, g.hero.hp / Math.max(1, g.hero.maxHp)));
@@ -1095,6 +1108,46 @@ export class UI implements GameHost {
     this.autoTimer = 0;
     this.openModal('reward');
     this.renderModal();
+  }
+
+  /**
+   * Level-up cards. They live above the canvas rather than in the sheet
+   * system: the wave is frozen, and one tap resumes it with the power-up
+   * already applied.
+   */
+  showCards(cards: LevelCard[], choose: (id: CardId) => void): void {
+    const overlay = document.createElement('div');
+    overlay.className = 'overlay cards-overlay';
+    overlay.setAttribute('data-overlay', '1');
+    const buttons = cards
+      .map(
+        (card, i) => `<button class="level-card" data-card="${card.id}" style="--i:${i}">
+          <span class="level-card-ico">${icon(card.icon as never, 'ui-ico')}</span>
+          <span class="level-card-name">${esc(pick(card.name) as string)}</span>
+          <span class="level-card-desc">${esc(pick(card.desc) as string)}</span>
+          <span class="level-card-key">${i + 1}</span>
+        </button>`,
+      )
+      .join('');
+    overlay.innerHTML = `<div class="card-row" role="dialog" aria-modal="true" aria-label="${esc(t('hero.level', { n: this.save.hero.level }))}">${buttons}</div>`;
+    for (const btn of overlay.querySelectorAll<HTMLButtonElement>('[data-card]')) {
+      btn.addEventListener('click', () => {
+        overlay.remove();
+        choose(btn.dataset.card as CardId);
+      });
+    }
+    this.modalRoot.appendChild(overlay);
+    audio.play('levelup');
+  }
+
+  /** Three-second wave report, no click required. */
+  showWaveSummary(result: WaveResult): void {
+    const el = document.createElement('div');
+    el.className = 'wave-summary';
+    el.innerHTML = `<div class="ws-title">VAGUE ${result.wave} REPOUSSÉE</div>
+      <div class="ws-row"><span>${icon('skull', 'ui-ico tiny')} ${result.kills} tués</span><span>${icon('coin', 'ui-ico tiny')} +${fmt(result.reward + result.coinsCollected)}</span>${result.record ? '<span class="ws-record">RECORD</span>' : ''}</div>`;
+    document.getElementById('app')?.appendChild(el);
+    window.setTimeout(() => el.remove(), 2900);
   }
 
   showDefeat(tip: string): void {

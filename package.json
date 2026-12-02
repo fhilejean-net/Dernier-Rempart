@@ -16,7 +16,8 @@
     "check:i18n": "node scripts/check-i18n.mjs",
     "check": "npm run check:i18n && npm run test && npm run build",
     "balance": "vite-node scripts/balance-bot.ts",
-    "assets": "node scripts/build-assets.mjs"
+    "assets": "node scripts/build-assets.mjs",
+    "sim:flow": "vite-node scripts/sim-flow.ts"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",

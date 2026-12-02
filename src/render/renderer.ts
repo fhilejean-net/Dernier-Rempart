@@ -103,6 +103,8 @@ export class Renderer {
   private arrowEls: HTMLElement[] = [];
   private wavePhase = false;
   private guide: THREE.Group | null = null;
+  private guideThread: THREE.Line | null = null;
+  private guideRing: THREE.Mesh | null = null;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private motes: THREE.Points;
@@ -364,6 +366,25 @@ export class Renderer {
     guide.visible = false;
     this.scene.add(guide);
     this.guide = guide;
+    // A luminous thread on the grass, always pointing at the next circle the
+    // player can actually pay for. It is the ad's "follow me" cue and removes
+    // every "what do I do now" pause between two purchases.
+    const threadGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 1.4, 0), new THREE.Vector3(0, 1.4, 0)]);
+    this.guideThread = new THREE.Line(
+      threadGeo,
+      new THREE.LineBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }),
+    );
+    this.guideThread.visible = false;
+    this.guideThread.renderOrder = 6;
+    this.scene.add(this.guideThread);
+    this.guideRing = new THREE.Mesh(
+      new THREE.RingGeometry(15, 22, 36),
+      new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
+    );
+    this.guideRing.rotation.x = -Math.PI / 2;
+    this.guideRing.position.y = 1.1;
+    this.guideRing.visible = false;
+    this.scene.add(this.guideRing);
     this.vignette = document.getElementById('vignette');
     this.resize();
     this.scenery.whenReady(() => {
@@ -1077,23 +1098,31 @@ export class Renderer {
     this.canvas.style.opacity = '1';
   }
 
-  /** Ground arrow for the first build, visible until the first tower stands. */
+  /** Ground arrow for the first build, plus a living thread to the next buy. */
   private updateGuide(g: Game): void {
     const guide = this.guide;
+    const target: SlotRuntime | null = g.guideTarget();
+    if (this.guideThread && this.guideRing) {
+      if (target) {
+        const pos = (this.guideThread.geometry.getAttribute('position') as THREE.BufferAttribute);
+        pos.setXYZ(0, g.hero.x, 1.4, g.hero.y);
+        pos.setXYZ(1, target.x, 1.4, target.y);
+        pos.needsUpdate = true;
+        this.guideThread.visible = true;
+        (this.guideThread.material as THREE.LineBasicMaterial).opacity = 0.35 + Math.sin(this.time * 6) * 0.2;
+        this.guideRing.visible = true;
+        this.guideRing.position.set(target.x, 1.1, target.y);
+        this.guideRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.12);
+        (this.guideRing.material as THREE.MeshBasicMaterial).opacity = 0.35 + Math.sin(this.time * 4) * 0.18;
+      } else {
+        this.guideThread.visible = false;
+        this.guideRing.visible = false;
+      }
+    }
     if (!guide) return;
     if (g.tutorialStep >= 5 || g.save.flags.firstBuild) {
       guide.visible = false;
       return;
-    }
-    let target: SlotRuntime | null = null;
-    let best = Infinity;
-    for (const slot of g.slots) {
-      if (!g.isSlotUnlocked(slot) || slot.building || slot.kind === 'free') continue;
-      const d = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y);
-      if (d < best) {
-        best = d;
-        target = slot;
-      }
     }
     if (!target) {
       guide.visible = false;

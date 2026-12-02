@@ -532,9 +532,9 @@ export const SLOTS: SlotDef[] = [
   { id: 's8', nx: 0.192, ny: -0.442, unlock: 3, kind: 'wall' },
   { id: 's9', nx: -0.441, ny: 0.191, unlock: 3, kind: 'chapel' },
   // Donjon 4
-  { id: 's10', nx: 0.457, ny: 0.148, unlock: 4, kind: 'forge' },
-  { id: 's11', nx: 0.388, ny: -0.289, unlock: 4, kind: 'archers' },
-  { id: 's12', nx: 0.147, ny: 0.463, unlock: 4, kind: 'farm' },
+  { id: 's10', nx: 0.457, ny: 0.148, unlock: 3, kind: 'forge' },
+  { id: 's11', nx: 0.388, ny: -0.289, unlock: 2, kind: 'archers' },
+  { id: 's12', nx: 0.147, ny: 0.463, unlock: 2, kind: 'farm' },
   // Donjon 5
   { id: 's13', nx: -0.100, ny: 0.474, unlock: 5, kind: 'siege' },
   { id: 's14', nx: -0.553, ny: -0.038, unlock: 5, kind: 'mage' },
@@ -553,9 +553,11 @@ export const SLOTS: SlotDef[] = [
   { id: 's24', nx: 0.330, ny: 0.640, unlock: 8, kind: 'fountain' },
   { id: 's25', nx: -0.670, ny: -0.263, unlock: 8, kind: 'mine' },
   // Donjon 9
-  { id: 's26', nx: 0.640, ny: -0.331, unlock: 9, kind: 'flag' },
+  // Cheap, repeatable village dressing from the second realm on: the ad always
+  // has a 20-coin action within reach, even when every tower is maxed.
+  { id: 's26', nx: 0.330, ny: 0.040, unlock: 2, kind: 'flag' },
   { id: 's27', nx: -0.262, ny: 0.671, unlock: 9, kind: 'statue' },
-  { id: 's28', nx: 0.636, ny: 0.338, unlock: 9, kind: 'torch' },
+  { id: 's28', nx: -0.320, ny: 0.070, unlock: 2, kind: 'torch' },
   // Donjon 10
   { id: 's29', nx: -0.701, ny: 0.166, unlock: 10, kind: 'garden' },
   { id: 's30', nx: -0.262, ny: -0.670, unlock: 10, kind: 'archers' },

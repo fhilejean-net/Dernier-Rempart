@@ -21,7 +21,8 @@ export function threatBudget(wave: number): number {
 }
 
 export function waveReward(wave: number, boss: boolean): number {
-  const base = 65 * Math.pow(1.14, Math.max(0, wave - 1));
+  // Generous on purpose: a wave purse must buy the next thing immediately.
+  const base = 80 * Math.pow(1.18, Math.max(0, wave - 1));
   return Math.round(base * (boss ? 2.4 : 1));
 }
 
@@ -32,15 +33,17 @@ export function waveReward(wave: number, boss: boolean): number {
  * lands before the second chapter.
  */
 const SCRIPTED: Record<number, { enemy: string; count: number }[]> = {
+  // The ad's escalation, exactly: 3, 6, 12, 25, then a mini-boss and 40.
   1: [{ enemy: 'bandit', count: 3 }],
-  2: [{ enemy: 'bandit', count: 5 }],
-  3: [{ enemy: 'bandit', count: 5 }, { enemy: 'pillard', count: 3 }],
-  4: [{ enemy: 'bandit', count: 7 }, { enemy: 'pillard', count: 4 }],
-  5: [{ enemy: 'bandit', count: 9 }, { enemy: 'pillard', count: 4 }, { enemy: 'loup', count: 2 }],
-  6: [{ enemy: 'bandit', count: 11 }, { enemy: 'pillard', count: 5 }, { enemy: 'loup', count: 2 }],
-  7: [{ enemy: 'bandit', count: 13 }, { enemy: 'pillard', count: 7 }, { enemy: 'loup', count: 4 }],
-  8: [{ enemy: 'bandit', count: 40 }],
-  9: [{ enemy: 'bandit', count: 22 }, { enemy: 'pillard', count: 14 }, { enemy: 'loup', count: 6 }],
+  2: [{ enemy: 'bandit', count: 6 }],
+  3: [{ enemy: 'bandit', count: 8 }, { enemy: 'pillard', count: 4 }],
+  4: [{ enemy: 'bandit', count: 16 }, { enemy: 'pillard', count: 9 }],
+  5: [{ enemy: 'chef_bande', count: 1 }, { enemy: 'bandit', count: 40 }],
+  6: [{ enemy: 'bandit', count: 18 }, { enemy: 'pillard', count: 8 }, { enemy: 'loup', count: 3 }],
+  7: [{ enemy: 'bandit', count: 24 }, { enemy: 'pillard', count: 12 }, { enemy: 'loup', count: 6 }],
+  // The 5-minute mow-down: 64 low-HP bodies, in under 20 s of contact.
+  8: [{ enemy: 'bandit', count: 80 }],
+  9: [{ enemy: 'bandit', count: 28 }, { enemy: 'pillard', count: 18 }, { enemy: 'loup', count: 8 }],
 };
 
 /** Number of roads a wave uses. New roads are introduced slowly. */
@@ -59,6 +62,7 @@ export function generateWave(wave: number): WavePlan {
   const rand = hash(wave * 7919 + chapter * 104729);
   const local = ((wave - 1) % 10) + 1;
   const boss = isBossWave(wave);
+  const miniBoss = wave === 5;
   const special: WaveSpecial = CHAPTERS[chapter - 1].specials[local]?.special ?? null;
   const chDef = CHAPTERS[chapter - 1];
   const pool = [...chDef.pool];
@@ -127,7 +131,7 @@ export function generateWave(wave: number): WavePlan {
   return {
     index: wave,
     chapter,
-    isBoss: boss,
+    isBoss: boss || miniBoss,
     special,
     directions: [0, 1, 2, 3].slice(0, directions),
     groups,
@@ -167,13 +171,10 @@ export function isEliteWave(plan: WavePlan): boolean {
 
 /** Enemy walk speed multiplier during the opening waves. */
 export function openingPace(wave: number): number {
-  if (wave <= 1) return 0.26;
-  if (wave === 2) return 0.32;
-  if (wave === 3) return 0.38;
-  if (wave === 4) return 0.45;
-  if (wave === 5) return 0.52;
-  if (wave <= 8) return 0.66;
-  if (wave <= 10) return 0.82;
+  // The first kill has to land inside 25 s, so the opening waves march at a
+  // real pace instead of the old 26 % crawl.
+  if (wave <= 1) return 0.9;
+  if (wave === 2) return 0.95;
   return 1;
 }
 
@@ -190,8 +191,10 @@ export function buildSpawnQueue(plan: WavePlan): {
   let order = 0;
   // The opening waves walk in one at a time, visibly, instead of appearing as
   // a clump at the lane entrance.
-  const batchSize = plan.index <= 5 ? 1 : plan.index <= 8 ? 3 : 7;
-  const batchGap = plan.index <= 5 ? 2.2 : plan.index <= 8 ? 1.6 : 1.15;
+  // The opening waves walk in one at a time so each kill reads; the horde
+  // arrives as a wall of bodies, not a trickle.
+  const batchSize = plan.index <= 5 ? 1 : plan.index === 8 ? 10 : 3;
+  const batchGap = plan.index <= 5 ? 0.7 : plan.index === 8 ? 0.22 : 1.1;
   let batch = -1;
   for (const g of plan.groups) {
     for (let i = 0; i < g.count; i++) {

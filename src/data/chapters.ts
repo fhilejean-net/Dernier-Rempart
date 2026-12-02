@@ -37,7 +37,8 @@ export const CHAPTERS: ChapterDef[] = [
     },
     specials: {
       5: { special: 'horde', title: { fr: 'La ruée des pillards', en: 'The Raider Rush' } },
-      8: { special: 'fog', title: { fr: 'Nuit sans lune', en: 'Moonless Night' } },
+      8: { special: 'horde', title: { fr: 'La marée des pillards', en: 'The Raider Tide' } },
+      9: { special: 'fog', title: { fr: 'Nuit sans lune', en: 'Moonless Night' } },
     },
     intro: {
       fr: 'Les plaines du royaume sont envahies. Bâtissez, défendez, prospérez.',
