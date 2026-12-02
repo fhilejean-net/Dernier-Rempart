@@ -301,15 +301,15 @@ node scripts/measure-art.mjs
 
 ## 13. Mesures de la passe « vrais assets » (2 décembre 2026)
 
-Mêmes zones, même formule, capture `docs/screenshots/pass22-portrait.png`
+Mêmes zones, même formule, capture `docs/screenshots/pass24-portrait.png`
 (390 × 844, HUD exclu, y 100–520) :
 
 | Mesure | Pass11 | Pass22 | Cible | Verdict |
 |---|---|---|---|---|
-| Luminosité moyenne | 0,282 | **0,370** | 0,30 – 0,50 | ✅ |
-| Saturation moyenne | 0,458 | **0,327** | ≤ 0,35 | ✅ |
-| Teinte herbe | 136,6° | **103°** | 80 – 105° | ✅ |
-| Saturation herbe | 0,492 | **0,36** | 0,35 – 0,50 | ✅ |
+| Luminosité moyenne | 0,282 | **0,369** | 0,30 – 0,50 | ✅ |
+| Saturation moyenne | 0,458 | **0,335** | ≤ 0,35 | ✅ |
+| Teinte herbe | 136,6° | **96°** | 80 – 105° | ✅ |
+| Saturation herbe | 0,492 | **0,37** | 0,35 – 0,50 | ✅ |
 | Valeur herbe | 0,398 | **0,39** | 0,38 – 0,52 | ✅ |
 | Pixels presque noirs | 4,42 % | **< 1 %** (centre) | ≤ 1 % | ✅ |
 | Draw calls (scène) | — | **86** | ≤ 150 | ✅ |
@@ -323,7 +323,7 @@ si l'une des moyennes sort des plages.
 1. **Remplacement des modèles** : le kit KayKit remplace tous les bâtiments,
    tentes, props et arbres du bâti ; les personnages sont des glTF animés.
 2. **Texture de sol** : `aerial_grass_rock` (sec, H 48°) remplacé par une
-   Pelouse Poly Haven graduée à H 103° ; le shader ne mélange plus 45 % de
+   Pelouse Poly Haven graduée à H 96° ; le shader ne mélange plus 45 % de
    roche orange dans la prairie.
 3. **Cour** : le disque de terre de 162 unités (lu comme un cratère noir) est
    remplacé par une aire de gravier de 43 unités ; la prairie revient au pied

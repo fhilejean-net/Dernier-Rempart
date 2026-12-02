@@ -4,7 +4,7 @@
 
 Le rendu est un **diorama 3D semi-réaliste stylisé** dans Three.js : modèles glTF CC0 (château, tours, tentes, props, personnages, loup), sol PBR mélangé par splat map (herbe / terre / roche), golden hour avec ombres longues et lumière de contour froide, camp meublé autour du Donjon. La caméra est inclinée à 52° avec un FOV de 35° ; le roi à pied est un chevalier casqué, sans couronne flottante. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
 
-[![Le roi au portail, le Donjon et le camp](docs/screenshots/pass22-portrait.png)](docs/screenshots/pass22-portrait.png)
+[![Le roi au portail, le Donjon et le camp](docs/screenshots/pass24-portrait.png)](docs/screenshots/pass24-portrait.png)
 
 ## Lancer le jeu
 

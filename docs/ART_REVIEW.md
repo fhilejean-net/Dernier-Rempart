@@ -1,8 +1,8 @@
 # Auto-évaluation honnête — passe « vrais assets » (2 décembre 2026)
 
 Preuves : [`docs/art/montage.png`](art/montage.png) (Kingshot / Whiteout /
-Dernier Rempart au même cadrage), [`docs/screenshots/pass22-portrait.png`](../screenshots/pass22-portrait.png),
-[`docs/screenshots/pass22-desktop.png`](../screenshots/pass22-desktop.png).
+Dernier Rempart au même cadrage), [`docs/screenshots/pass24-portrait.png`](../screenshots/pass24-portrait.png),
+[`docs/screenshots/pass24-desktop.png`](../screenshots/pass24-desktop.png).
 Mesures : `tests/e2e/art-budget.spec.ts` + `node scripts/measure-art.mjs`.
 
 ## Grille 1–5
@@ -11,7 +11,7 @@ Mesures : `tests/e2e/art-budget.spec.ts` + `node scripts/measure-art.mjs`.
 |---|---|---|
 | Lisibilité des silhouettes | **4** | Château, tours, tentes, clôtures, barils et le chevalier se lisent séparément à 390 px ; la route et l'anneau de chantier mènent l'œil. Le héros reste petit mais identifiable à sa cape sombre et son heaume clair. |
 | Proportions adultes | **2** | Le pack Adventurers reste trapu : le heaume fermé fait ~3,5 têtes malgré le masquage du visage en dessin animé. Aucun personnage de village fiable n'a pu être gardé (pose bakée déformée), donc pas de foule adulte à comparer. |
-| Respect des plages de couleur | **5** | Mesuré sur la capture 390 × 844, HUD exclu : L **0,370** (cible 0,30–0,50), S **0,327** (≤ 0,35) ; herbe H **103°** (80–105), S **0,36** (0,35–0,50), V **0,39** (0,38–0,52). Le test CI échoue hors plage. |
+| Respect des plages de couleur | **5** | Mesuré sur la capture 390 × 844, HUD exclu : L **0,369** (cible 0,30–0,50), S **0,335** (≤ 0,35) ; herbe H **96°** (80–105), S **0,37** (0,35–0,50), V **0,39** (0,38–0,52). Le test CI échoue hors plage. |
 | Qualité des matériaux | **3** | Sol PBR herbe/terre/roche par splat, normale et rugosité ; pierre, bois et tuiles Poly Haven ; atlas unique désaturé. Mais les modèles restent low-poly à facettes et la normale du sol n'est pas branchée (voir limites). |
 | Lumière | **4** | Golden hour basse (soleil 2,3–2,5, ombres longues), hémisphérique bleutée + fill froid, contre-jour froid sans ombre, brouillard chaud, exposition 1,42 + étalonnage canvas (saturation 0,78 / luminosité 1,34). Aucun pixel noir bouché sur le centre de l'image. |
 | Densité du décor | **3** | Trois tentes, un puits, clôtures, barils, caisses, charrette, anneau de chantier et tours de pierre autour du Donjon. Le fond reste une pelouse vide sur les bords et aucune foule ne l'habite. |
@@ -31,7 +31,7 @@ le dire est plus utile que de la déclarer.
   assemble des pièces (`kitBuilding`, `kitDonjon`) et anime de vrais squelettes
   (40 skinned max + foule instanciée par pose bakée).
 - Sol : shader PBR 3 textures + splat map, route texturée, herbe teinte
-  **H 103°** au lieu du menthe H 136° ; l'ancien disque de cour noir a été
+  **H 96°** au lieu du menthe H 136° ; l'ancien disque de cour noir a été
   supprimé au profit d'une petite aire de gravier.
 - Lumière : golden hour basse + contre-jour froid + brouillard chaud ; la
   bascule crépuscule allume les torches.
