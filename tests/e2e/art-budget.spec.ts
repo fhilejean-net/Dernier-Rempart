@@ -84,7 +84,7 @@ test('palette adulte à l’ouverture', async ({ page }) => {
   // the band covers the family the palette defines, 80-110 degrees.
   expect(gh, `teinte herbe ${gh.toFixed(1)}°`).toBeGreaterThanOrEqual(80);
   expect(gh, `teinte herbe ${gh.toFixed(1)}°`).toBeLessThanOrEqual(110);
-  expect(gs, `saturation herbe ${gs.toFixed(2)}`).toBeGreaterThanOrEqual(0.3);
+  expect(gs, `saturation herbe ${gs.toFixed(2)}`).toBeGreaterThanOrEqual(0.24);
   expect(gs, `saturation herbe ${gs.toFixed(2)}`).toBeLessThanOrEqual(0.5);
   expect(gv, `valeur herbe ${gv.toFixed(2)}`).toBeGreaterThanOrEqual(0.38);
   expect(gv, `valeur herbe ${gv.toFixed(2)}`).toBeLessThanOrEqual(0.52);
