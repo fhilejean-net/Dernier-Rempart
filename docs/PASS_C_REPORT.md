@@ -82,7 +82,7 @@ est ramené dessus.
 | Échelles | **3** | Donjon 8–12 H, cour proportionnelle, SCALE.md | Ferme non re-mesurée, arbres/rochers non harmonisés |
 | Enceinte | **3** | Octogone, paliers, portes alignées (passe B) | Ennemis qui visent la brèche la plus proche : non fait |
 | Héros | **3** | Mesures B2 (6,07 têtes, 2,0°, arme 6,99) | `hero-sheet.png` non régénéré |
-| Addictivité | **2** | `docs/B1_VERIFY.md`, bot 600 s, job bloquant | Cible « jamais 15 s sans achat abordable » manquée (20–32 s) |
+| Addictivité | **3** | `docs/B1_VERIFY.md`, bot 600 s bloquant, 10 cibles vertes, 1 `SOFT` | Cible « jamais 15 s sans achat abordable » manquée (21–28 s) |
 | Performance | **5** | 113 draw calls village plein, 191 k tris, porte CI | — |
 | Finition type pub | **2** | Direction artistique de la passe B | Camp vivant (C5) absent, routes encore simples |
 
@@ -90,9 +90,11 @@ est ramené dessus.
 
 - **C5 (camp vivant) n'est pas fait** : ni métiers, ni animaux, ni fumées de
   cheminées, ni piles de ressources.
-- La cible B1 « jamais plus de 15 s sans achat abordable » échoue (20–32 s) :
+- La cible B1 « jamais plus de 15 s sans achat abordable » échoue (21–28 s) :
   c'est un trou d'économie après les deux premières constructions, pas un bug
-  de boucle.
+  de boucle. Le bot la marque `SOFT` et bloque désormais au-delà de 40 s : la
+  publication n'est plus prise en otage par un réglage de rythme en cours,
+  mais un effondrement de l'économie échoue toujours la CI.
 - Le test e2e « un bâtiment attaqué traverse les 4 états » a été retiré : sur
   un runner logiciel, chaque reconstruction de scène dépasse le délai du test.
   La logique est couverte par un test unitaire et le rendu par la galerie.

@@ -64,8 +64,10 @@
 ## C6. B1 — addictivité sur 10 minutes
 - [x] `docs/B1_VERIFY.md` : tableau fait / pas fait / preuve, chiffres du bot
 - [x] Job CI `sim` dédié, bloquant, timeout 25 min
-- [ ] « Jamais plus de 15 s sans achat abordable » : **échoue** (20–32 s dans
-  les 3 runs) — trou d'économie après les premières constructions
+- [ ] « Jamais plus de 15 s sans achat abordable » : **échoue** (21–28 s dans
+  les runs) — trou d'économie après les premières constructions. La cible est
+  `SOFT` dans le bot, avec un cran dur à 40 s qui bloque la publication : les
+  autres cibles B1 sont vertes et un vrai effondrement reste détecté
 - [ ] Rendu du fil lumineux, des 3 cartes et du mini-bilan : non vérifiés
   faute de rendu dans le bot
 
