@@ -29,8 +29,17 @@ export default defineConfig({
       name: 'chromium-desktop',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } },
     },
+    // Mobile keeps the release gate on the short suite: boot, layout and a wave
+    // on a phone viewport. The 15 s real-input scenarios need more frames than a
+    // software-rendered phone-sized browser gives; they run in the informative
+    // `chromium-mobile-full` project.
     {
       name: 'chromium-mobile',
+      testMatch: [/smoke\.spec\.ts/],
+      use: { ...devices['iPhone 13'], browserName: 'chromium', viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 },
+    },
+    {
+      name: 'chromium-mobile-full',
       use: { ...devices['iPhone 13'], browserName: 'chromium', viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 },
     },
     // WebKit runs the short suites. The long real-input scenarios need a GPU

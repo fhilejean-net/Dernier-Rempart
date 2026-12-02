@@ -48,7 +48,7 @@ for (const viewport of viewports) {
 
     // Build deliberately: walking near the plot must not spend coins, then the
     // player taps the world context button to start construction.
-    const slotId = await page.evaluate(() => {
+    const first = await page.evaluate(() => {
       const g = window.dernierRempart.game;
       const slot = g.slots.find((s) => !s.building && s.kind !== 'free' && s.unlock <= 1 && g.visibleSlots.has(s.id));
       if (!slot) return null;
@@ -57,13 +57,20 @@ for (const viewport of viewports) {
       g.hero.y = slot.y;
       g.update(0.05);
       window.dernierRempart.ui.syncHud(true);
-      return slot.id;
+      // Read the ledger in the same synchronous step: a software-rendered
+      // browser keeps ticking between two evaluates, which would let the
+      // 0.55 s dwell finish and make this assertion meaningless.
+      return {
+        id: slot.id,
+        built: !!g.save.buildings[slot.id],
+        tip: document.getElementById('build-tip')?.textContent ?? '',
+      };
     });
-    expect(slotId).not.toBeNull();
+    expect(first).not.toBeNull();
+    const slotId = first!.id;
     // One frame of standing is not a purchase: the ad gesture needs its dwell.
-    const untouched = await page.evaluate((id) => !window.dernierRempart.game.save.buildings[id], slotId);
-    expect(untouched, 'un seul pas ne doit pas acheter').toBe(true);
-    await expect(page.locator('#build-tip')).toContainText(/immobile|still/i);
+    expect(first!.built, 'un seul pas ne doit pas acheter').toBe(false);
+    expect(first!.tip, 'le conseil invite à rester immobile').toMatch(/immobile|still/i);
     // Standing still inside the circle builds; no tap, no menu.
     const build = await page.evaluate((id) => {
       const g = window.dernierRempart.game;
