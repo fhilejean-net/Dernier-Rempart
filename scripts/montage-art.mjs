@@ -16,11 +16,11 @@ const panels = [
 
 const W = 390;
 const H = 844;
-const LABEL = 46;
+const LABEL = 0;
 const GAP = 18;
 
 const prepared = [];
-for (const [file, label] of panels) {
+for (const [file] of panels) {
   if (!existsSync(file)) throw new Error(`montage: fichier absent ${file}`);
   const buf = await sharp(file)
     .resize(W, H, { fit: 'cover', position: 'attention' })
@@ -30,13 +30,6 @@ for (const [file, label] of panels) {
   })
     .composite([
       { input: buf, top: LABEL, left: 0 },
-      {
-        input: Buffer.from(
-          `<svg width="${W}" height="${LABEL}"><text x="16" y="31" font-family="Georgia, serif" font-size="19" fill="#e8d5ac">${label}</text></svg>`,
-        ),
-        top: 0,
-        left: 0,
-      },
     ])
     .png()
     .toBuffer();
