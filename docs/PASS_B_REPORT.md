@@ -13,7 +13,7 @@ Date : 2 décembre 2026 · URL : https://fhilejean-net.github.io/Dernier-Rempart
 | B5 — routes | **partiel** | courbes 5 points, camps ennemis aux origines, portes recalées · `map-overview.png` |
 | B6 — dégâts | **faible** | ruine + reconstruction à moitié prix, HUD « Bâtiments x/y », barres de PV des ennemis seulement |
 | B7 — foule/décor | **faible** | torches, bannières, feux, villageois bakés existants ; métiers/animaux/fumées absents |
-| B8 — livraison | **fait** | ce rapport, TODO honnête, CI + Pages au push |
+| B8 — livraison | **partiel** | ce rapport, TODO honnête, commits poussés ; CI/Pages non confirmés |
 
 ## Écarts et faiblesses (assumés)
 
@@ -38,6 +38,10 @@ Date : 2 décembre 2026 · URL : https://fhilejean-net.github.io/Dernier-Rempart
 ## Vérifications réellement lancées
 
 - `npm test` : 22/22 · `npm run check:i18n` : OK · `npm run build` : OK, `dist` 7,0 Mo.
+- Déploiement : le build publié sert encore `index-iWtmehND.js`, pas le hash local
+  `index--uV_wCd6.js` ; la publication du commit n'est pas confirmée. Le job
+  « Entrées réelles » du déploiement précédent (B1) a échoué, ce qui laisse le
+  workflow Pages rouge même quand l'étape Publier réussit.
 - `npm run sim:flow` sur 120 s après revert : 1ᵉʳ achat 2,8 s, 1ᵉʳe vague 6,5 s,
   **1ᵉʳ kill 12,3 s**, achat abordable 18,4 s, Donjon 2 à 115,5 s. Les cibles
   « fauche 60+ » et « vague 8 » ne peuvent se valider que sur 600 s : c'est le

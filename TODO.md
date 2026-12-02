@@ -86,8 +86,8 @@
 
 ## B8. Validation et livraison
 - [x] Grille 1-5 honnête + rapport final `docs/PASS_B_REPORT.md`
-- [ ] Redéploiement même URL : déclenché par le push, à confirmer sur Actions
-- [ ] CI verte (le job `sim:flow` 600 s est le juge de la boucle B1)
+- [ ] Redéploiement même URL : push fait, build publié non confirmé (hash différent)
+- [ ] CI verte : job `sim:flow` 600 s non attendu ; job live du déploiement précédent rouge
 - [x] Rapport final (URL, preuves, captures, faiblesses, fichiers manuels)
 
 
