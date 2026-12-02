@@ -16,7 +16,7 @@ import type {
   Soldier,
   WavePlan,
 } from '../types';
-import { BALANCE, clamp, dungeonCost, dungeonForTier, dungeonHp, dungeonName, fmt, tierCap } from '../data/balance';
+import { BALANCE, clamp, courtRadius, dungeonCost, dungeonForTier, dungeonHp, dungeonName, fmt, tierCap } from '../data/balance';
 import { BUILDINGS, buildingStats, canUpgrade, nextTierCost, SLOTS } from '../data/buildings';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { HEROES } from '../data/heroes';
@@ -91,6 +91,8 @@ export class Game {
   spatial = new SpatialHash(90);
 
   hero: RuntimeHero;
+  /** C2: shared cadence of the smoke emitters over damaged buildings. */
+  smokeTimer = 0;
   donjonHp = 1;
   donjonMax = 1;
   wave = 1;
@@ -253,16 +255,20 @@ export class Game {
     this.keepX = half + size * 0.07;
     this.keepY = half - size * 0.025;
     this.slots = [];
-    // Normalized slot coordinates map to this radius around the keep.
+    // Normalized slot coordinates map to this radius around the keep. The
+    // courtyard follows the Donjon footprint, so a taller keep pushes the
+    // plots out instead of being shrunk to avoid them.
     const spread = half * 0.82;
     const maxRadius = half * 0.72 - 78;
+    const court = courtRadius(this.save.dungeon);
     for (const def of SLOTS) {
       let rawX = def.nx * spread;
       let rawY = def.ny * spread;
-      const rawRadius = Math.hypot(rawX, rawY);
-      if (rawRadius > maxRadius) {
-        rawX = (rawX / rawRadius) * maxRadius;
-        rawY = (rawY / rawRadius) * maxRadius;
+      const rawRadius = Math.max(0.001, Math.hypot(rawX, rawY));
+      const radius = Math.min(maxRadius, Math.max(court, rawRadius));
+      if (radius !== rawRadius) {
+        rawX = (rawX / rawRadius) * radius;
+        rawY = (rawY / rawRadius) * radius;
       }
       this.slots.push({
         ...def,
@@ -351,7 +357,8 @@ export class Game {
     if (slot.task) return null;
     const b = slot.building;
     if (b && b.hp <= 0) {
-      return { type: b.type, upgrade: true, repair: true, cost: Math.round(costForBuild(b.type, this.save.dungeon) * 0.65) };
+      // A ruin is rebuilt at half price and keeps its tier (C2).
+      return { type: b.type, upgrade: true, repair: true, cost: Math.round(costForBuild(b.type, this.save.dungeon) * 0.5) };
     }
     if (b) {
       if (!canUpgrade(b.type, b.tier, this.save.dungeon)) return null;
@@ -788,7 +795,7 @@ export class Game {
     const repair = !!existing && existing.hp <= 0;
     if (upgrade && !existing) return false;
     const cost = repair
-      ? Math.round(costForBuild(type, this.save.dungeon) * 0.6)
+      ? Math.round(costForBuild(type, this.save.dungeon) * 0.5)
       : upgrade
         ? costForUpgrade(this.save, type, existing ? existing.tier : 1)
         : costForBuild(type, this.save.dungeon);

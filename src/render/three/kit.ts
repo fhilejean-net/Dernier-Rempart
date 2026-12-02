@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BuildingType } from '../../types';
+import { donjonFootprint, donjonHeight, HERO_HEIGHT } from '../../data/balance';
 import { ASSETS, kitAssembly, kitPart } from './assets';
 
 /**
@@ -33,7 +35,7 @@ const MODEL: Record<BuildingType, string> = {
 // One hero is 34 units (SCALE.md). Heights below are multiples of that
 // reference: a house is ~3 H, a chapel ~3.4 H, a barn ~2.9 H with a wide
 // footprint, city walls ~2.2 H. Normalising here keeps every plot coherent.
-const H = 34;
+const H = HERO_HEIGHT;
 const HEIGHT: Record<BuildingType, number> = {
   archers: H * 2.8,
   siege: H * 3.2,
@@ -116,6 +118,48 @@ function place(
   return group;
 }
 
+/**
+ * One draw call per material: every mesh of a static holder is baked into a
+ * single geometry. The kit shares one atlas, so a building drops from six
+ * calls (body, wing, walls, tower, banners) to one or two.
+ */
+export function collapse(holder: THREE.Group): void {
+  holder.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  holder.traverse((child) => {
+    if (child instanceof THREE.Mesh && !Array.isArray(child.material)) meshes.push(child);
+  });
+  if (meshes.length < 2) return;
+  const inv = new THREE.Matrix4().copy(holder.matrixWorld).invert();
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  for (const mesh of meshes) {
+    const material = mesh.material as THREE.Material;
+    // mergeGeometries refuses mixed indexed/non-indexed and mismatched
+    // attribute sets; normalise both before merging.
+    let geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    for (const name of Object.keys(geometry.attributes)) {
+      if (name !== 'position' && name !== 'normal' && name !== 'uv') geometry.deleteAttribute(name);
+    }
+    if (!geometry.attributes.uv) {
+      const count = geometry.attributes.position.count;
+      geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
+    const list = buckets.get(material) ?? [];
+    list.push(geometry);
+    buckets.set(material, list);
+  }
+  holder.clear();
+  for (const [material, list] of buckets) {
+    const merged = mergeGeometries(list, false);
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    holder.add(mesh);
+  }
+}
+
 function marking(group: THREE.Group): THREE.Group {
   group.traverse((child) => {
     if (child instanceof THREE.Mesh) {
@@ -131,34 +175,46 @@ function bannerBeside(root: THREE.Group, side: number, radius: number, height: n
   if (banner) root.add(banner);
 }
 
-/** One building at a given tier, composed for a distinct silhouette. */
+/**
+ * One building at a given tier, composed for a distinct silhouette.
+ *
+ * The body and the attachments live in two separate collapsed holders: one
+ * draw call each, and the attachments can be removed for the damage states
+ * without touching the standing structure.
+ */
 export function kitBuilding(type: BuildingType, tier: number, branch = 0): THREE.Group {
   const root = new THREE.Group();
+  const bodyHolder = new THREE.Group();
+  const detailHolder = new THREE.Group();
+  root.add(bodyHolder, detailHolder);
   const baseHeight = HEIGHT[type] ?? 44;
   const growth = GROWTH[Math.max(0, Math.min(GROWTH.length - 1, tier - 1))];
   const model = MODEL[type] ?? 'building_home_A_blue';
   const assembly = model.startsWith('building_lumbermill') || model.startsWith('building_tower') || model.startsWith('building_windmill') || model.startsWith('building_watermill');
   const body = place(model, baseHeight * growth, 0, 0, branch * 0.12, assembly);
-  if (body) root.add(body);
+  if (body) bodyHolder.add(body);
 
   // A second wing at tier 3, stone wall at 4, corner tower at 5: the plot reads
   // as a different building from across the field, not a recoloured copy.
   if (tier >= 3 && type !== 'flag' && type !== 'torch' && type !== 'garden') {
     const wing = place('building_home_B_blue', baseHeight * 0.42, -baseHeight * 0.42, baseHeight * 0.18, 0.5);
-    if (wing) root.add(wing);
+    if (wing) detailHolder.add(wing);
   }
-  if (tier >= 3) bannerBeside(root, 1, baseHeight * 0.46, baseHeight * 0.6);
+  if (tier >= 3) bannerBeside(detailHolder, 1, baseHeight * 0.46, baseHeight * 0.6);
   if (tier >= 4) {
     const wallA = place('wall_straight', baseHeight * 0.24, 0, baseHeight * 0.52, 0);
     const wallB = place('wall_straight', baseHeight * 0.24, 0, -baseHeight * 0.52, Math.PI);
-    if (wallA) root.add(wallA);
-    if (wallB) root.add(wallB);
+    if (wallA) detailHolder.add(wallA);
+    if (wallB) detailHolder.add(wallB);
   }
   if (tier >= 5) {
     const tower = place('building_tower_A_blue', baseHeight * 0.82, baseHeight * 0.5, -baseHeight * 0.42, 0.2, true);
-    if (tower) root.add(tower);
-    bannerBeside(root, -1, baseHeight * 0.48, baseHeight * 0.62);
+    if (tower) detailHolder.add(tower);
+    bannerBeside(detailHolder, -1, baseHeight * 0.48, baseHeight * 0.62);
   }
+  collapse(bodyHolder);
+  collapse(detailHolder);
+  root.userData.damage = { detail: detailHolder, body: bodyHolder };
   normalise(root, baseHeight * growth, FOOT[type] ?? 130);
   return marking(root);
 }
@@ -191,38 +247,43 @@ export function kitGhost(type: BuildingType): THREE.Group {
 /** The keep: ten levels of castle, towers, walls and banners. */
 export function kitDonjon(level: number): THREE.Group {
   const root = new THREE.Group();
+  const holder = new THREE.Group();
+  root.add(holder);
   const lv = Math.max(1, Math.min(10, level));
   const body = place('building_castle_blue', 132 + lv * 4.4, 0, 0, 0, true);
-  if (body) root.add(body);
+  if (body) holder.add(body);
   if (lv >= 2) {
     const towerA = place('building_tower_A_blue', 78 + lv * 3, -64, -28, 0.2, true);
     const towerB = place('building_tower_B_blue', 72 + lv * 2.8, 60, 30, -0.1, true);
-    if (towerA) root.add(towerA);
-    if (towerB) root.add(towerB);
+    if (towerA) holder.add(towerA);
+    if (towerB) holder.add(towerB);
   }
   if (lv >= 5) {
     const wallL = place('wall_straight', 26, -84, 44, Math.PI / 2);
     const wallR = place('wall_straight', 26, 84, 44, -Math.PI / 2);
-    if (wallL) root.add(wallL);
-    if (wallR) root.add(wallR);
+    if (wallL) holder.add(wallL);
+    if (wallR) holder.add(wallR);
   }
   if (lv >= 7) {
     const gate = place('wall_straight_gate', 32, 0, 88, 0, true);
-    if (gate) root.add(gate);
+    if (gate) holder.add(gate);
   }
   const banners = lv >= 9 ? 4 : lv >= 4 ? 2 : 1;
   for (let i = 0; i < banners; i++) {
     const angle = (i / banners) * Math.PI * 2 + 0.4;
     const banner = place(i % 2 === 0 ? 'flag_red' : 'flag_blue', 38 + lv * 1.8, Math.cos(angle) * 70, Math.sin(angle) * 70, angle);
-    if (banner) root.add(banner);
+    if (banner) holder.add(banner);
   }
+  collapse(holder);
   const bodyBox = new THREE.Box3().setFromObject(root);
   const bodyH = Math.max(1, bodyBox.getSize(new THREE.Vector3()).y);
-  const target = 190 + (lv - 1) * 6;
+  // The Donjon has to dominate the skyline: 8 H at level 1, 12 H at level 10.
+  const target = donjonHeight(lv);
   const sy = target / bodyH;
   const width = bodyBox.getSize(new THREE.Vector3()).x;
-  const sxz = Math.min(sy, 180 / Math.max(1, width));
+  const sxz = Math.min(sy, donjonFootprint(lv) / Math.max(1, width));
   root.scale.set(sxz, sy, sxz);
+  root.userData.donjon = { height: target, footprint: donjonFootprint(lv) };
   return marking(root);
 }
 

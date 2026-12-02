@@ -5,13 +5,13 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type { Game } from '../game/game';
 import type { Enemy, SlotRuntime } from '../types';
 import { BUILDINGS } from '../data/buildings';
-import { BALANCE } from '../data/balance';
+import { BALANCE, damageState, type DamageState } from '../data/balance';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { fmt } from '../data/balance';
 import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
 import { GeoBuilder, MAT, windUniform } from './three/materials';
-import { kitBuilding, kitDonjon, kitGhost, campProp } from './three/kit';
+import { kitBuilding, kitDonjon, kitGhost, campProp, collapse, kitMaterial } from './three/kit';
 import type { BuildingType } from '../types';
 import { EnemyViews, HeroView } from './three/actors';
 import { iconFor } from '../ui/icons';
@@ -114,6 +114,12 @@ export class Renderer {
   private arrowsRoot: HTMLElement;
   private vignette: HTMLElement | null;
   private slotLabels = new Map<string, HTMLElement>();
+  private damageAlerts = new Map<string, HTMLElement>();
+  readonly damageGallery = typeof location !== 'undefined' && new URLSearchParams(location.search).get('view') === 'damage';
+  private damageCells: { label: string; group: THREE.Group }[] = [];
+  private sootLight?: THREE.MeshStandardMaterial;
+  private sootHeavy?: THREE.MeshStandardMaterial;
+  private rubbleGeo?: THREE.BufferGeometry;
   private floatLabels: HTMLElement[] = [];
   private bossHud: HTMLElement | null;
   private bossHudName: HTMLElement | null;
@@ -650,6 +656,8 @@ export class Renderer {
       const prop = campProp(name, height, dx, dz, rot);
       if (prop) group.add(prop);
     }
+    // Keep, pavilions and stores all share the kit atlas: one geometry.
+    collapse(group);
     this.scene.add(group);
     this.donjonGroup = group;
     this.donjonLevel = g.save.dungeon;
@@ -689,6 +697,76 @@ export class Renderer {
     }
     this.scene.add(group);
     this.ramparts = group;
+  }
+
+  /**
+   * `?debug=gallery&view=damage`: the four damage states, three building types.
+   * Used by `tests/e2e/damage.spec.ts` and by the documentation capture.
+   */
+  private syncDamageGallery(): void {
+    if (!this.damageGallery || this.damageCells.length) return;
+    const states: DamageState[] = ['intact', 'damaged', 'critical', 'ruin'];
+    const types: BuildingType[] = ['archers', 'farm', 'tavern'];
+    const BASE = 820;
+    this.scene.fog = null;
+    types.forEach((type, row) => {
+      states.forEach((state, col) => {
+        // Tier 4 so every state has annexes to lose (banners, wing, walls).
+        const group = kitBuilding(type, 4);
+        group.position.set(-1110 + col * 220, BASE, -90 + row * 240);
+        group.rotation.y = 0.4;
+        this.applyDamageState(group, state);
+        this.scene.add(group);
+        const sprite = labelSprite(`${type} · ${state}`, 18);
+        sprite.position.set(group.position.x, BASE + 195, group.position.z);
+        this.scene.add(sprite);
+        this.damageCells.push({ label: `${type}:${state}`, group });
+      });
+    });
+  }
+
+  /** Test hook: rebuild the plots synchronously instead of on the next frame. */
+  forceSync(g: Game): void {
+    this.syncSlots(g);
+  }
+
+  /** Metrics of the damage gallery and of a live plot, for the e2e test. */
+  damageInfo(slotId?: string): { label: string; triangles: number; scaleY: number; tilt: number; detail: boolean; color: string }[] {
+    const cells = slotId
+      ? (() => {
+          const view = this.slotViews.get(slotId);
+          if (!view?.group) return [];
+          const b = view.group.userData.damage as { detail?: THREE.Group } | undefined;
+          return [{ label: slotId, group: view.group, detail: b?.detail }];
+        })()
+      : this.damageCells.map((cell) => ({
+          ...cell,
+          detail: (cell.group.userData.damage as { detail?: THREE.Group } | undefined)?.detail,
+        }));
+    return cells.map((cell) => {
+      let triangles = 0;
+      let color = '';
+      // Only what is actually drawn: a hidden annex holder contributes nothing.
+      const walk = (object: THREE.Object3D): void => {
+        if (!object.visible) return;
+        if (object instanceof THREE.Mesh) {
+          const geo = object.geometry as THREE.BufferGeometry;
+          triangles += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+          const material = object.material as THREE.MeshStandardMaterial;
+          if (!color && material?.color) color = material.color.getHexString();
+        }
+        for (const child of object.children) walk(child);
+      };
+      walk(cell.group);
+      return {
+        label: cell.label,
+        triangles: Math.round(triangles),
+        scaleY: Number(cell.group.scale.y.toFixed(3)),
+        tilt: Number(cell.group.rotation.z.toFixed(3)),
+        detail: (cell as { detail?: THREE.Group }).detail ? (cell as { detail?: THREE.Group }).detail!.visible : true,
+        color,
+      };
+    });
   }
 
   /** `?debug=gallery&view=scale`: buildings, hero and props on one line. */
@@ -738,7 +816,56 @@ export class Renderer {
 
   private slotKey(slot: SlotRuntime): string {
     const b = slot.building;
-    return b ? `${b.type}|${b.tier}|${b.branch}|${b.hp <= 0 ? 'ruin' : 'ok'}` : `empty|${slot.kind}|${slot.unlock}`;
+    // The damage state is part of the key: a building is rebuilt when it moves
+    // from intact to damaged to critical to ruin.
+    return b ? `${b.type}|${b.tier}|${b.branch}|${damageState(b.hp, b.maxHp)}` : `empty|${slot.kind}|${slot.unlock}`;
+  }
+
+  /** Sooted kit material: the atlas is kept, only the light it returns drops. */
+  private damageMaterial(state: DamageState): THREE.Material | null {
+    const base = kitMaterial();
+    if (!base) return null;
+    if (state === 'damaged') {
+      if (!this.sootLight) {
+        this.sootLight = (base as THREE.MeshStandardMaterial).clone();
+        this.sootLight.color.setHex(0xa9a294);
+        this.sootLight.roughness = 1;
+      }
+      return this.sootLight;
+    }
+    if (!this.sootHeavy) {
+      this.sootHeavy = (base as THREE.MeshStandardMaterial).clone();
+      this.sootHeavy.color.setHex(0x6a6156);
+      this.sootHeavy.roughness = 1;
+    }
+    return this.sootHeavy;
+  }
+
+  /**
+   * C2 — the four states, built from real geometry changes, not a tint:
+   * attachments disappear, the silhouette leans and drops, the material soots
+   * and a ruin keeps only a flat blackened plinth of rubble.
+   */
+  private applyDamageState(group: THREE.Group, state: DamageState): void {
+    const damage = group.userData.damage as { detail?: THREE.Group } | undefined;
+    if (damage?.detail) damage.detail.visible = state === 'intact' || state === 'damaged';
+    group.rotation.z = state === 'ruin' ? 0.17 : state === 'critical' ? 0.085 : state === 'damaged' ? 0.03 : 0;
+    if (state === 'ruin') group.scale.y *= 0.42;
+    else if (state === 'critical') group.scale.y *= 0.9;
+    if (state === 'intact') return;
+    const material = this.damageMaterial(state);
+    if (material) {
+      group.traverse((child) => {
+        if (child instanceof THREE.Mesh) child.material = material;
+      });
+    }
+    if (state === 'ruin') {
+      if (!this.rubbleGeo) this.rubbleGeo = new THREE.CylinderGeometry(34, 42, 7, 9);
+      const rubble = new THREE.Mesh(this.rubbleGeo, material ?? undefined);
+      rubble.position.y = 3;
+      rubble.receiveShadow = true;
+      group.add(rubble);
+    }
   }
 
   private syncSlots(g: Game): void {
@@ -761,7 +888,7 @@ export class Renderer {
           const group = kitBuilding(slot.building.type, slot.building.tier, slot.building.branch);
           group.position.set(slot.x, 0, slot.y);
           group.rotation.y = 0.08;
-          if (slot.building.hp <= 0) group.rotation.z = 0.12;
+          this.applyDamageState(group, damageState(slot.building.hp, slot.building.maxHp));
           this.scene.add(group);
           view.group = group;
         } else if (g.isSlotUnlocked(slot)) {
@@ -1006,7 +1133,14 @@ export class Renderer {
         const def = BUILDINGS[b.type];
         const name = pick({ fr: def.names.fr[Math.min(def.names.fr.length - 1, b.tier - 1)], en: def.names.en[Math.min(def.names.en.length - 1, b.tier - 1)] });
         const cost = action ? `<i class="coin-ico">◉</i> ${esc(fmt(action.cost))}` : esc(t('common.max'));
-        html = `<strong>${iconFor(def.icon)} ${esc(name)}</strong><span class="slot-cost">${cost}</span>`;
+        // C2: a floating health bar, only while the building is hurt, heated
+        // green → orange → red exactly like the state it stands for.
+        const state = damageState(b.hp, b.maxHp);
+        const bar = state === 'intact'
+          ? ''
+          : `<i class="slot-hp ${state}"><b style="width:${Math.max(3, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100)).toFixed(0)}%"></b></i>`;
+        const rebuild = action?.repair ? `<span class="slot-rebuild">${esc(t('slot.rebuild'))}</span>` : '';
+        html = `${bar}<strong>${iconFor(def.icon)} ${esc(name)}</strong><span class="slot-cost">${cost}</span>${rebuild}`;
         title = `${name} — ${pick(def.desc)}`;
       } else if (slot.kind !== 'free') {
         const def = BUILDINGS[slot.kind];
@@ -1019,8 +1153,9 @@ export class Renderer {
       }
       // innerHTML is expensive; only rewrite when the card actually changes.
       const signature = `${html}|${action && !affordable ? 'poor' : ''}|${slot.task ? 'task' : ''}|${slot.building ? 'owned' : ''}`;
-      if (this.slotLabelKeys.get(slot.id) !== signature) {
-        this.slotLabelKeys.set(slot.id, signature);
+      const hpSignature = slot.building ? `${Math.round((slot.building.hp / Math.max(1, slot.building.maxHp)) * 100)}` : '';
+      if (this.slotLabelKeys.get(slot.id) !== signature + hpSignature) {
+        this.slotLabelKeys.set(slot.id, signature + hpSignature);
         label.className = `world-label slot-label${action && !affordable ? ' poor' : ''}${slot.task ? ' building' : ''}${slot.building ? ' owned' : ''}`;
         label.innerHTML = html;
         label.title = title;
@@ -1033,12 +1168,60 @@ export class Renderer {
       label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
       label.style.opacity = p.visible && near && !inRing ? '1' : '0';
       label.style.pointerEvents = 'none';
+
+      // C2 — a hit building shakes, and a burning one keeps trembling so the
+      // eye finds it across a 200-enemy field.
+      const view = this.slotViews.get(slot.id);
+      const body = slot.building;
+      const state = body ? damageState(body.hp, body.maxHp) : 'intact';
+      if (view?.group) {
+        const flash = body?.flash ?? 0;
+        const burning = state === 'critical' || state === 'ruin';
+        const amp = flash * 9 + (burning ? 0.9 : 0);
+        if (flash > 0.01 || burning) {
+          view.group.position.x = slot.x + Math.sin(this.time * 46 + slot.pulse) * amp;
+          view.group.position.z = slot.y + Math.cos(this.time * 39 + slot.pulse) * amp;
+        } else {
+          view.group.position.x = slot.x;
+          view.group.position.z = slot.y;
+        }
+      }
+      // Off-screen `!` marker, pinned to the border in the building's direction.
+      let alert = this.damageAlerts.get(slot.id);
+      if (state !== 'intact' && body) {
+        if (!alert) {
+          alert = document.createElement('div');
+          alert.className = 'damage-alert';
+          alert.textContent = '!';
+          alert.style.opacity = '0';
+          this.arrowsRoot?.appendChild(alert);
+          this.damageAlerts.set(slot.id, alert);
+        }
+        const onScreen = p.visible && p.x > 26 && p.x < this.cssW - 26 && p.y > 26 && p.y < this.cssH - 26;
+        alert.classList.toggle('critical', state === 'critical' || state === 'ruin');
+        if (onScreen) {
+          alert.style.opacity = '0';
+        } else {
+          const cx = this.cssW / 2;
+          const cy = this.cssH / 2;
+          const dx = p.x - cx;
+          const dy = p.y - cy;
+          const edge = Math.min((cx - 30) / Math.max(1, Math.abs(dx)), (cy - 30) / Math.max(1, Math.abs(dy)));
+          alert.style.opacity = '1';
+          alert.style.transform = `translate(${cx + dx * edge}px, ${cy + dy * edge}px) translate(-50%, -50%)`;
+        }
+      } else if (alert) {
+        alert.remove();
+        this.damageAlerts.delete(slot.id);
+      }
     }
     for (const [id, label] of this.slotLabels) {
       if (!seen.has(id)) {
         label.remove();
         this.slotLabels.delete(id);
         this.slotLabelKeys.delete(id);
+        this.damageAlerts.get(id)?.remove();
+        this.damageAlerts.delete(id);
       }
     }
 
@@ -1150,6 +1333,7 @@ export class Renderer {
     this.syncDonjon(g);
     this.syncRamparts(g);
     this.syncGallery(g);
+    this.syncDamageGallery();
     this.syncSlots(g);
     this.heroView.update(g.hero, g.save, dt, g.frenzy);
     this.updateGuide(g);

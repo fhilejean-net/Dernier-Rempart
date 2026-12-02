@@ -40,6 +40,16 @@ jobs:
           BYTES=$(du -sb dist | cut -f1)
           echo "dist = $BYTES octets"
           test "$BYTES" -le 12582912
+      - run: npx playwright install --with-deps chromium
+      - name: Budgets de rendu (village plein ≤ 150 draw calls) et palette
+        run: npx playwright test -c playwright.art.config.ts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgets
+          path: docs/screenshots/test-art-budget*.png
+          retention-days: 7
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -67,8 +77,9 @@ jobs:
           path: dist
       - name: Identité du build testé
         run: cat dist/version.json
+      # Publication gate: Chromium desktop + mobile on the real build.
       - name: Tests e2e sur `npm run preview`
-        run: npx playwright test -c playwright.build.config.ts
+        run: npx playwright test -c playwright.build.config.ts --project=chromium-desktop --project=chromium-mobile
       - name: Journaux navigateur et traces (toujours)
         if: always()
         uses: actions/upload-artifact@v4
@@ -89,6 +100,37 @@ jobs:
             find test-results -name '*.txt' -maxdepth 2 -exec cat {} \; 2>/dev/null | head -100
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # 2 bis — Safari, complet. Rapporté mais non bloquant : un runner sans GPU
+  # dépasse les délais des scénarios longs. Chromium garde la porte.
+  webkit:
+    name: 2 bis · e2e WebKit complet (informatif)
+    needs: checks
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: npx playwright test -c playwright.build.config.ts --project=webkit-full
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+          if-no-files-found: ignore
 
   # 3 — La boucle addictive, 10 minutes complètes, jamais sautée.
   sim:

@@ -3,6 +3,7 @@ import type { Game } from './game';
 import { BUILDINGS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
 import { approachLanes } from '../data/lanes';
+import { laneTarget } from './lane-follow';
 import { audio } from '../core/audio';
 import { clamp, BALANCE } from '../data/balance';
 
@@ -362,6 +363,32 @@ export function damageBuilding(g: Game, slot: SlotRuntime, dmg: number): void {
   }
 }
 
+/**
+ * Smoke, flames and the occasional ember from a damaged building: the visible
+ * part of the damage states, driven by the same hp the renderer reads.
+ */
+export function smokeDamagedBuildings(g: Game, dt: number): void {
+  if (g.reducedFx) return;
+  g.smokeTimer = (g.smokeTimer ?? 0) - dt;
+  if (g.smokeTimer > 0) return;
+  g.smokeTimer = 0.22;
+  let emitters = 0;
+  for (const slot of g.slots) {
+    const b = slot.building;
+    if (!b || b.hp <= 0) continue;
+    const ratio = b.maxHp > 0 ? b.hp / b.maxHp : 1;
+    if (ratio >= 0.75) continue;
+    if (emitters >= 10) break;
+    emitters += 1;
+    const critical = ratio < 0.4;
+    // Grey column first; flames lick the roof once the building is critical.
+    spawnParticle(g, slot.x + (Math.random() - 0.5) * 26, slot.y - 6, (Math.random() - 0.5) * 16, -22 - Math.random() * 26, critical ? '#3a3630' : '#8d877c', 'smoke', 1.1 + Math.random() * 0.7, 8 + Math.random() * 7, -14);
+    if (critical && Math.random() < 0.85) {
+      spawnParticle(g, slot.x + (Math.random() - 0.5) * 30, slot.y - 4, (Math.random() - 0.5) * 26, -50 - Math.random() * 60, Math.random() < 0.5 ? '#ffb347' : '#ff7a2f', 'spark', 0.4 + Math.random() * 0.3, 5 + Math.random() * 4, 60);
+    }
+  }
+}
+
 export function damageDonjon(g: Game, dmg: number): void {
   // The keep cannot be hurt at all before wave 4. Clamping it at 1 HP kept it
   // alive but showed a terrifying "1 / 1200" and let wave 1 stall forever.
@@ -398,11 +425,22 @@ export function damageHero(g: Game, dmg: number): void {
 }
 
 function updateBuildings(g: Game, dt: number): void {
+  smokeDamagedBuildings(g, dt);
   for (let i = 0; i < g.slots.length; i++) {
     const slot = g.slots[i];
     const b = slot.building;
     if (!b || b.hp <= 0) continue;
     b.flash = Math.max(0, b.flash - dt * 3);
+    // C2 — between waves the villagers put the camp back up: the hp climbs and
+    // hammer sparks fly from the walls, so the repair is visible, not implicit.
+    if (g.phase !== 'wave' && b.hp < b.maxHp) {
+      b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.055 * dt);
+      b.repairTimer = (b.repairTimer ?? 0) + dt;
+      if (b.repairTimer >= 0.42) {
+        b.repairTimer = 0;
+        spawnParticle(g, slot.x + (Math.random() - 0.5) * 34, slot.y - 6, (Math.random() - 0.5) * 70, -40 - Math.random() * 50, Math.random() < 0.5 ? '#ffe08a' : '#ffcf6b', 'spark', 0.3, 2.6, 140);
+      }
+    }
     const def = BUILDINGS[b.type];
     const st = buildingStats(b.type, b.tier, b.branch);
     // production piles
@@ -607,22 +645,13 @@ function updateEnemies(g: Game, dt: number): void {
     let ty = donjonY;
     let targetSlot: SlotRuntime | null = null;
     let targetDonjon = true;
-    if (e.lane >= 0 && e.lane < lanes.length) {
-      const lane = lanes[e.lane];
-      const lastStep = lane.points.length - 2;
-      if (e.laneStep <= lastStep) {
-        let waypoint = lane.points[e.laneStep];
-        if (Math.hypot(waypoint.x - e.x, waypoint.y - e.y) < 42) {
-          e.laneStep += 1;
-          if (e.laneStep <= lastStep) waypoint = lane.points[e.laneStep];
-        }
-        if (e.laneStep <= lastStep) {
-          tx = waypoint.x;
-          ty = waypoint.y;
-          targetDonjon = false;
-          followingLane = true;
-        }
-      }
+    // Arc-length follow with stuck recovery (see game/lane-follow.ts).
+    const lanePoint = laneTarget(e, lanes, dt);
+    if (lanePoint) {
+      tx = lanePoint.x;
+      ty = lanePoint.y;
+      targetDonjon = false;
+      followingLane = true;
     }
 
     // Hero proximity overrides most targets once the lane has delivered the

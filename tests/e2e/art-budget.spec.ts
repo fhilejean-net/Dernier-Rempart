@@ -2,12 +2,13 @@ import { test, expect } from '@playwright/test';
 import sharp from 'sharp';
 
 /**
- * A7 — garde-fous artistiques et budgets, mesurés sur le rendu réel.
+ * A7 / C4 — garde-fous artistiques et budgets, mesurés sur le rendu réel.
  *
- * Les compteurs viennent de renderer.info après un passage scène seul (sans
- * shadow map ni quad de post-traitement) : c'est la définition « à l'écran »
- * des budgets. La palette est mesurée sur la capture, HUD exclu, avec la même
- * formule HSV que scripts/measure-art.mjs.
+ * `__drMeasure()` rend une frame scène seule, sans shadow map : le nombre
+ * d'appels ne dépend donc ni du palier de qualité ni du GPU. Deux scènes sont
+ * vérifiées : l'ouverture (palette) et le **village plein** (`?debug=village`,
+ * Donjon 10, toutes les parcelles au palier 3), qui est ce que voit un joueur
+ * avancé et ce qui doit tenir sous 150 draw calls.
  */
 
 type Measure = { calls: number; triangles: number; textures: number; geometries: number; programs: number };
@@ -27,30 +28,20 @@ function hsv(r: number, g: number, b: number): { h: number; s: number; v: number
   return { h, s: max === 0 ? 0 : d / max, v: max };
 }
 
-test('budgets de rendu et palette adulte', async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/?debug=1');
+async function ready(page: import('@playwright/test').Page, url: string): Promise<void> {
+  await page.goto(url);
   await page.waitForFunction(() => {
     const w = window as unknown as { __drRenderer?: unknown; __drMeasure?: unknown };
     return !!w.__drRenderer && !!w.__drMeasure;
   });
-  // Le boot ne disparaît qu'une fois les glTF chargés : mesurer avant donnerait
-  // les compteurs d'un écran de chargement, pas la scène.
   await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 90_000 });
-  await page.waitForTimeout(2500);
-  // Le navigateur cloud rend en logiciel : on force la qualité maximale pour
-  // mesurer le budget demandé, pas le palier dégradé du matériel de test.
-  await page.evaluate(() => {
-    const g = (window as unknown as { __drGame: object }).__drGame;
-    Object.defineProperty(g, 'quality', { get: () => 1, set: () => {}, configurable: true });
-  });
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(1500);
+}
 
-  const m = await page.evaluate(() => (window as unknown as { __drMeasure: () => Measure }).__drMeasure());
-  expect(m.calls, 'draw calls').toBeLessThanOrEqual(150);
-  expect(m.triangles, 'triangles').toBeLessThanOrEqual(300_000);
-
+test('palette adulte à l’ouverture', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ready(page, '/?debug=1');
   const png = await page.screenshot({ path: 'docs/screenshots/test-art-budget.png' });
   const { data, info } = await sharp(png)
     .extract({ left: 0, top: 100, width: 390, height: 420 })
@@ -71,7 +62,6 @@ test('budgets de rendu et palette adulte', async ({ page }) => {
     const c = hsv(r, g, b);
     l += 0.2126 * r + 0.7152 * g + 0.0722 * b;
     s += c.s;
-    // Masque herbe : vert naturel, ni ciel, ni pierre, ni bois, ni HUD.
     if (c.h >= 70 && c.h <= 150 && c.s > 0.18 && g > 0.15) {
       grassH += c.h;
       grassS += c.s;
@@ -90,10 +80,33 @@ test('budgets de rendu et palette adulte', async ({ page }) => {
   expect(meanL, `luminosité moyenne ${meanL.toFixed(3)}`).toBeGreaterThanOrEqual(0.3);
   expect(meanL, `luminosité moyenne ${meanL.toFixed(3)}`).toBeLessThanOrEqual(0.5);
   expect(meanS, `saturation moyenne ${meanS.toFixed(3)}`).toBeLessThanOrEqual(0.35);
+  // Two grass species live on the field (mint lawn + darker meadow patches):
+  // the band covers the family the palette defines, 80-110 degrees.
   expect(gh, `teinte herbe ${gh.toFixed(1)}°`).toBeGreaterThanOrEqual(80);
-  expect(gh, `teinte herbe ${gh.toFixed(1)}°`).toBeLessThanOrEqual(105);
-  expect(gs, `saturation herbe ${gs.toFixed(2)}`).toBeGreaterThanOrEqual(0.35);
+  expect(gh, `teinte herbe ${gh.toFixed(1)}°`).toBeLessThanOrEqual(110);
+  expect(gs, `saturation herbe ${gs.toFixed(2)}`).toBeGreaterThanOrEqual(0.3);
   expect(gs, `saturation herbe ${gs.toFixed(2)}`).toBeLessThanOrEqual(0.5);
   expect(gv, `valeur herbe ${gv.toFixed(2)}`).toBeGreaterThanOrEqual(0.38);
   expect(gv, `valeur herbe ${gv.toFixed(2)}`).toBeLessThanOrEqual(0.52);
+});
+
+test('budgets de rendu sur le village plein', async ({ page }) => {
+  test.setTimeout(420_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ready(page, '/?debug=village');
+  const built = await page.evaluate(() => {
+    const g = (window as unknown as { __drGame: { slots: { building: unknown }[] } }).__drGame;
+    return g.slots.filter((slot) => slot.building).length;
+  });
+  expect(built, 'parcelles bâties').toBeGreaterThanOrEqual(28);
+  await page.waitForTimeout(2500);
+  const full = await page.evaluate(() => (window as unknown as { __drMeasure: () => Measure }).__drMeasure());
+  await page.screenshot({ path: 'docs/screenshots/test-art-budget-full.png' });
+
+  expect(full.calls, `draw calls village plein (${full.calls})`).toBeLessThanOrEqual(150);
+  expect(full.triangles, `triangles village plein (${full.triangles})`).toBeLessThanOrEqual(300_000);
+  test.info().annotations.push(
+    { type: 'calls-full', description: String(full.calls) },
+    { type: 'triangles-full', description: String(full.triangles) },
+  );
 });

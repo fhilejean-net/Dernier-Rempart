@@ -1456,6 +1456,54 @@ textarea:focus-visible {
 }
 .slot-label.poor .slot-cost { color: #ffd2c8; }
 .slot-label.building .slot-cost { color: #b6ffd0; }
+/* C2 — floating health bar, only on hurt buildings, green → orange → red. */
+.slot-hp {
+  position: absolute;
+  top: -11px;
+  left: 4px;
+  right: 4px;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.slot-hp b { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7fe6a4, #a8e063); transition: width 0.15s linear; }
+.slot-hp.damaged b { background: linear-gradient(90deg, #ffc64d, #ff9f43); }
+.slot-hp.critical b, .slot-hp.ruin b { background: linear-gradient(90deg, #ff6b4a, #d63b26); }
+.slot-rebuild {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 229, 138, 0.18);
+  color: var(--gold-2) !important;
+  font-size: 0.58rem;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+/* C2 — the off-screen `!` that points at a building under attack. */
+.damage-alert {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 20px;
+  color: #fff;
+  background: radial-gradient(circle, #ff7a4a, #b3251a);
+  border: 2px solid #ffd9b0;
+  will-change: transform, opacity;
+  animation: damage-blink 0.85s ease-in-out infinite;
+}
+.damage-alert.critical { background: radial-gradient(circle, #ff3b1f, #7d0f06); }
+@keyframes damage-blink {
+  0%, 100% { box-shadow: 0 0 8px rgba(255, 90, 40, 0.35); }
+  50% { box-shadow: 0 0 18px rgba(255, 90, 40, 0.95); }
+}
 .slot-progress {
   display: block;
   width: 58px;

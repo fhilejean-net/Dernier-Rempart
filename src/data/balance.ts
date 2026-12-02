@@ -148,6 +148,40 @@ export function dungeonName(level: number): { fr: string; en: string } {
   return names[Math.max(0, Math.min(9, level - 1))];
 }
 
+/** The four readable damage states every fortification goes through. */
+export type DamageState = 'intact' | 'damaged' | 'critical' | 'ruin';
+
+export function damageState(hp: number, maxHp: number): DamageState {
+  if (hp <= 0) return 'ruin';
+  const ratio = maxHp > 0 ? hp / maxHp : 1;
+  if (ratio >= 0.75) return 'intact';
+  if (ratio >= 0.4) return 'damaged';
+  return 'critical';
+}
+
+/** One hero height in world units; SCALE.md and the renderer share it. */
+export const HERO_HEIGHT = 34;
+
+/** The Donjon dominates: 8 H at level 1, 12 H at level 10. */
+export function donjonHeight(level: number): number {
+  const lv = clamp(Math.round(level), 1, 10);
+  return Math.round(HERO_HEIGHT * (8 + (lv - 1) * (4 / 9)));
+}
+
+/** Largest horizontal dimension of the Donjon, in world units. */
+export function donjonFootprint(level: number): number {
+  const lv = clamp(Math.round(level), 1, 10);
+  return Math.round(180 + (lv - 1) * 8);
+}
+
+/**
+ * The courtyard radius follows the Donjon footprint: plots are pushed outside
+ * the keep instead of shrinking the keep to fit them.
+ */
+export function courtRadius(level: number): number {
+  return Math.round(donjonFootprint(level) / 2 + 62);
+}
+
 export function dungeonHp(level: number): number {
   return Math.round(1200 * Math.pow(1.75, level - 1));
 }

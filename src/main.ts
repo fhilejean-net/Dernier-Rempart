@@ -50,6 +50,9 @@ game.input.onTap = (clientX, clientY) => {
 // Exposed for the deployed-browser regression test and support diagnostics.
 (window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drGame = game;
 (window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drRenderer = renderer;
+// C2: the damage gallery and a live plot, read by tests/e2e/damage.spec.ts.
+(window as unknown as { __drDamage?: (slotId?: string) => unknown }).__drDamage = (slotId?: string) => renderer.damageInfo(slotId);
+(window as unknown as { __drSync?: () => void }).__drSync = () => renderer.forceSync(game);
 // The perf budget test reads real renderer.info counters through this.
 (window as unknown as { __drStats?: () => ReturnType<Renderer['stats']>; __drMeasure?: () => ReturnType<Renderer['stats']> }).__drStats = () => renderer.stats();
 (window as unknown as { __drMeasure?: () => ReturnType<Renderer['stats']> }).__drMeasure = () => renderer.measure();
@@ -72,6 +75,33 @@ persistSave(save);
   hash: BUILD_HASH,
   time: BUILD_TIME,
 };
+// `?debug=village`: the whole village at once, built before the first frame so
+// the perf budget test measures it deterministically.
+if (new URLSearchParams(location.search).get('debug') === 'village') {
+  game.save.coins = 1e12;
+  game.save.dungeon = 10;
+  for (const slot of game.slots) {
+    if (slot.kind === 'free') continue;
+    const state = {
+      type: slot.kind,
+      tier: 3,
+      branch: 0,
+      hp: 100,
+      maxHp: 100,
+      cooldown: 0,
+      prodTimer: 0,
+      flash: 0,
+      soldiers: 0,
+      soldierHp: 0,
+      soldierMaxHp: 0,
+      buffTimer: 0,
+    } as NonNullable<typeof slot.building>;
+    slot.building = state;
+    game.save.buildings[slot.id] = state;
+  }
+  game.refreshAll();
+}
+
 if (game.debug) {
   const fps = document.createElement('div');
   fps.id = 'debug-fps';

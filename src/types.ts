@@ -55,6 +55,8 @@ export interface BuildingState {
   soldierHp: number;
   soldierMaxHp: number;
   buffTimer: number;
+  /** C2: hammer cadence of the villagers repairing this building. */
+  repairTimer?: number;
 }
 
 export interface BuildTask {
@@ -273,6 +275,10 @@ export interface Enemy {
   attackCd: number;
   /** Short visible wind-up after a strike. */
   attackFlash: number;
+  /** C3: lane progress watchdog (seconds stuck, last position that moved). */
+  laneStuck?: number;
+  laneLastX?: number;
+  laneLastY?: number;
   hitFlash: number;
   slowT: number;
   slowPct: number;

@@ -32,6 +32,7 @@ const D: Record<string, [string, string]> = {
   'objective.upgrade': ['Améliorer : {name}', 'Upgrade: {name}'],
   'objective.done': ['Royaume prospère', 'Prosperous realm'],
   'slot.choose': ['Choisir', 'Choose'],
+  'slot.rebuild': ['Reconstruire', 'Rebuild'],
   'slot.destroyed': ['Détruit — reconstruire', 'Destroyed — rebuild'],
 
   // Icon-first captions: the opening must read without a wall of text.
