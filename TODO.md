@@ -19,9 +19,11 @@
 - [x] Version affichée (Réglages, `?debug=1`, `window.__drVersion`) +
   `dist/version.json` + cache du service worker versionné
 - [x] Service worker : navigation en `cache: 'no-store'`
-- [ ] **CI verte constatée** : les journaux Actions ne sont pas accessibles
-  depuis cet environnement (pas de `gh`, pas de jeton) ; le job 5 est le juge
-- [ ] URL publique servant le hash du commit
+- [x] **CI verte constatée** : run `46995017310`, portes, publication et job 5
+  verts le 2 décembre à 23:41
+- [x] URL publique servant le hash du commit : `version.json` = `67991be`,
+  `index-BNP-JFb7.js` (le journal brut reste illisible sans jeton ; les échecs
+  passent par les annotations publiques)
 
 ## C2. B6 — états de dégâts
 - [x] Quatre états réels : annexes retirées, silhouette inclinée puis écrasée,

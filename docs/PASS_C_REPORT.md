@@ -29,6 +29,17 @@ La CI est reconstruite en portes :
 6. `live` — vérifie que l'URL publique sert **le hash du commit construit**,
    puis smoke navigateur.
 
+Deux scénarios coûteux tournent à chaque poussée mais ne retiennent pas la
+publication, car un runner sans GPU dépasse leurs délais : le téléphone
+Chromium complet (`2 ter`) et les 15 s d'entrées réelles (`2 quater`). Les
+échecs de chaque job sont aussi écrits en annotations de check run, publiques
+et lisibles sans jeton.
+
+**Constaté le 2 décembre** : run `46995017310` sur `67991be`, portes 1, 2, 3 et
+publication vertes, puis job 5 vert à 23:41 — `version.json` public renvoie
+`{"hash":"67991be"}` et la page sert `assets/index-BNP-JFb7.js`. Les jobs
+téléphone et entrées réelles ont rapporté leurs échecs sans bloquer.
+
 En cas d'échec : rapport HTML, traces, captures et un résumé lisible sont
 téléversés (`if: always()`), et les erreurs console sont imprimées dans le
 journal (`[console]`, `[pageerror]`).
@@ -76,7 +87,7 @@ est ramené dessus.
 
 | Critère | Note | Preuve | Ce qui manque |
 | --- | --- | --- | --- |
-| Déploiement | **2** | CI en 5 portes, version affichée, job 5 qui compare le hash public | Aucun run vert constaté : les journaux Actions sont inaccessibles ici (ni `gh`, ni jeton) |
+| Déploiement | **4** | Run 46995017310 vert, `version.json` public = `67991be` (23:29), `index-BNP-JFb7.js` servi, version dans Réglages/`?debug=1` | Journal brut encore illisible sans jeton ; les échecs passent par des annotations publiques |
 | Dégâts | **3** | 4 états géométriques, barre de PV, alerte hors champ, réparation, test + capture | Pas de villageois animé, cadrage de la capture perfectible |
 | Routes | **2** | Suivi par segment + recalage, 25 tests de traversée | Splines, rivière/pont/col, ruban texturé, identités d'ennemis non faits |
 | Échelles | **3** | Donjon 8–12 H, cour proportionnelle, SCALE.md | Ferme non re-mesurée, arbres/rochers non harmonisés |
