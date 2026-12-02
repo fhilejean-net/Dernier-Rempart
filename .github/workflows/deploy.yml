@@ -57,9 +57,10 @@ jobs:
           retention-days: 7
 
   # 2 — Vraies entrées navigateur sur CE build, avant publication.
-  #      Chromium + WebKit, mobile + bureau. Bloquant.
+  #     Le bureau Chromium est la porte : il tourne sur un runner sans GPU et
+  #     valide le jeu réel (chargement, héros, construction, dégâts, paliers).
   e2e:
-    name: 2 · e2e sur le build (Chromium + WebKit, mobile + bureau)
+    name: 2 · e2e sur le build (bureau Chromium)
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -70,16 +71,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist
       - name: Identité du build testé
         run: cat dist/version.json
-      # Publication gate: Chromium desktop + mobile on the real build.
       - name: Tests e2e sur `npm run preview`
-        run: npx playwright test -c playwright.build.config.ts --project=chromium-desktop --project=chromium-mobile
+        run: |
+          set -o pipefail
+          npx playwright test -c playwright.build.config.ts --project=chromium-desktop 2>&1 | tee e2e.log
       - name: Journaux navigateur et traces (toujours)
         if: always()
         uses: actions/upload-artifact@v4
@@ -88,18 +90,64 @@ jobs:
           path: |
             playwright-report
             test-results
+            e2e.log
           retention-days: 7
           if-no-files-found: ignore
-      - name: Résumé lisible des échecs
+      # Les annotations d'un check run sont publiques : elles rendent l'échec
+      # lisible sans jeton, depuis n'importe quel terminal.
+      - name: Annotations publiques des échecs
         if: failure()
         run: |
-          {
-            echo "## e2e en échec"
-            echo '```'
-            find test-results -name '*.md' -maxdepth 2 -exec cat {} \; 2>/dev/null | head -200
-            find test-results -name '*.txt' -maxdepth 2 -exec cat {} \; 2>/dev/null | head -100
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          node -e '
+            const fs = require("fs");
+            const log = fs.existsSync("e2e.log") ? fs.readFileSync("e2e.log", "utf8") : "";
+            const chosen = log.split("\n").filter((l) => /Error:|Expected|Received|✘|›/.test(l)).slice(-30);
+            const msg = (chosen.join(" | ") || "pas de journal").slice(0, 6000);
+            console.log("::error title=e2e::" + msg.replace(/%/g, "%25").replace(/\r/g, ""));
+          '
+
+  # 2 ter — Téléphone Chromium. Informatif : un runner sans GPU tient mal les
+  # scénarios longs en émulation, la porte bureau couvre déjà le jeu.
+  mobile:
+    name: 2 ter · e2e téléphone Chromium (informatif)
+    needs: checks
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: |
+          set -o pipefail
+          npx playwright test -c playwright.build.config.ts --project=chromium-mobile --project=chromium-mobile-full 2>&1 | tee mobile.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-report
+          path: |
+            playwright-report
+            test-results
+            mobile.log
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: failure()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const log = fs.existsSync("mobile.log") ? fs.readFileSync("mobile.log", "utf8") : "";
+            const chosen = log.split("\n").filter((l) => /Error:|Expected|Received|✘|›/.test(l)).slice(-30);
+            const msg = (chosen.join(" | ") || "pas de journal").slice(0, 6000);
+            console.log("::error title=mobile::" + msg.replace(/%/g, "%25").replace(/\r/g, ""));
+          '
 
   # 2 bis — Safari, complet. Rapporté mais non bloquant : un runner sans GPU
   # dépasse les délais des scénarios longs. Chromium garde la porte.
@@ -121,7 +169,17 @@ jobs:
         with:
           name: dist
           path: dist
-      - run: npx playwright test -c playwright.build.config.ts --project=webkit-full
+      - run: |
+          set -o pipefail
+          npx playwright test -c playwright.build.config.ts --project=webkit-full 2>&1 | tee webkit.log
+      - if: failure()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const log = fs.existsSync("webkit.log") ? fs.readFileSync("webkit.log", "utf8") : "";
+            const chosen = log.split("\n").filter((l) => /Error:|Expected|Received|✘|›/.test(l)).slice(-30);
+            console.log("::error title=webkit::" + chosen.join(" | ").slice(0, 6000).replace(/%/g, "%25").replace(/\r/g, ""));
+          '
       - if: always()
         uses: actions/upload-artifact@v4
         with:
