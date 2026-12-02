@@ -8,9 +8,28 @@ import { dailySeed } from './data/balance';
 import { setLang, t } from './data/i18n';
 import { audio } from './core/audio';
 import { installGlobalErrorHandlers, reportRuntimeError } from './core/fatal';
+import { loadAssets } from './render/three/assets';
 
 // Install before anything else so startup and loop failures are readable.
 installGlobalErrorHandlers();
+
+// The real glTF kit and cast load before the first frame: the old code-built
+// models are gone, so there is nothing to show until the assets are in memory.
+const boot = document.getElementById('boot');
+const bootBar = document.getElementById('boot-bar');
+const bootText = document.getElementById('boot-text');
+try {
+  await loadAssets((ratio) => {
+    if (bootBar) bootBar.style.width = `${Math.round(ratio * 100)}%`;
+    if (bootText) bootText.textContent = ratio < 0.35 ? 'Ouverture des coffres…' : ratio < 0.8 ? 'Armement de la garde…' : 'Dressement du camp…';
+  });
+} catch (error) {
+  reportRuntimeError('assets', error);
+  if (bootText) bootText.textContent = 'Chargement impossible — recharge la page.';
+  throw error;
+}
+boot?.classList.add('done');
+window.setTimeout(() => boot?.remove(), 600);
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const app = document.getElementById('app') as HTMLElement;
@@ -30,6 +49,9 @@ game.input.onTap = (clientX, clientY) => {
 // Exposed for the deployed-browser regression test and support diagnostics.
 (window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drGame = game;
 (window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drRenderer = renderer;
+// The perf budget test reads real renderer.info counters through this.
+(window as unknown as { __drStats?: () => ReturnType<Renderer['stats']>; __drMeasure?: () => ReturnType<Renderer['stats']> }).__drStats = () => renderer.stats();
+(window as unknown as { __drMeasure?: () => ReturnType<Renderer['stats']> }).__drMeasure = () => renderer.measure();
 audio.setMuted(!save.settings.sound);
 
 // Offline production, capped at 8 h. Credited once on load.
@@ -193,7 +215,8 @@ function frame(now: number): void {
       if (game.debug) {
         const el = document.getElementById('debug-fps');
         if (el) {
-          el.textContent = `${fps.toFixed(0)} FPS · ${game.enemies.length} ennemis · ${game.coins.length} pièces · ${game.particles.length} particules · zoom ${renderer.zoom.toFixed(2)} · vague ${game.wave} · ${game.phase}`;
+          const s = renderer.measure();
+          el.textContent = `${fps.toFixed(0)} FPS · ${s.calls} appels · ${Math.round(s.triangles / 1000)}k tris · ${s.textures} tex · ${game.enemies.length} ennemis · vague ${game.wave} · ${game.phase}`;
         }
       }
       if (game.save.settings.quality === 'auto') game.applySettings();

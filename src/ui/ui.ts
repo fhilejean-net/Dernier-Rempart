@@ -1,4 +1,5 @@
 import type { BuildingType, SaveData, SlotRuntime } from '../types';
+import { icon, iconFor } from './icons';
 import type { Game, GameHost, WaveResult } from '../game/game';
 import type { Renderer } from '../render/renderer';
 import { BALANCE, dungeonCost, dungeonForTier, dungeonHp, fmt, tierCap } from '../data/balance';
@@ -201,7 +202,7 @@ export class UI implements GameHost {
     if (force || g.wave !== this.lastWave) {
       const ch = CHAPTERS[chapterOf(g.wave) - 1];
       this.chapterEl.textContent = pick(ch.name);
-      this.waveEl.textContent = `${t('hud.wave', { n: g.wave })}${g.plan?.isBoss ? ' ☠' : ''}`;
+      this.waveEl.innerHTML = `${esc(t('hud.wave', { n: g.wave }))}${g.plan?.isBoss ? ` <span class="hud-boss">${icon('skull', 'ui-ico tiny')}</span>` : ''}`;
       this.lastWave = g.wave;
       (document.body.dataset.chapter = String(chapterOf(g.wave)));
     }
@@ -244,18 +245,18 @@ export class UI implements GameHost {
     if (g.phase === 'prep') {
       const bonus = Math.round(Math.max(0, g.prepLeft) * BALANCE.launchBonusPerSecond);
       this.launchTitle.textContent = t('hud.launch');
-      this.launchSub.textContent = `${Math.ceil(g.prepLeft)} s${bonus > 0 ? ` · +${fmt(bonus)} ◉` : ''}`;
+      this.launchSub.innerHTML = `${Math.ceil(g.prepLeft)} s${bonus > 0 ? ` · +${fmt(bonus)} ${icon('coin', 'ui-ico tiny')}` : ''}`;
       this.launchBtn.disabled = false;
       this.launchBtn.classList.remove('disabled');
     } else if (g.phase === 'wave') {
       this.launchTitle.textContent = t('hud.wave', { n: g.wave });
       const remaining = g.enemies.length + Math.max(0, g.spawnQueue.length - g.spawnIndex);
-      this.launchSub.textContent = `${remaining} ☠`;
+      this.launchSub.innerHTML = `${remaining} ${icon('skull', 'ui-ico tiny')}`;
       this.launchBtn.disabled = true;
       this.launchBtn.classList.add('disabled');
     } else {
       this.launchTitle.textContent = t('hud.launch');
-      this.launchSub.textContent = g.phase === 'reward' ? '✓' : '…';
+      this.launchSub.innerHTML = g.phase === 'reward' ? icon('check', 'ui-ico tiny') : '…';
       this.launchBtn.disabled = true;
       this.launchBtn.classList.add('disabled');
     }
@@ -290,17 +291,17 @@ export class UI implements GameHost {
     // The dodge lives in the same block as the skills so it is always in
     // reach of the thumb, even before the first skill unlocks.
     const dodge = `<button class="skill-btn dodge-btn" data-action="dodge" aria-label="${esc(t('hud.dodge'))}">
-        <span class="skill-ico">💨</span><span class="dodge-label">${esc(t('hud.dodge'))}</span>
+        <span class="skill-ico">${icon('dash')}</span><span class="dodge-label">${esc(t('hud.dodge'))}</span>
         <span class="skill-cd-mask"></span><span class="skill-cd"></span>
       </button>`;
     if (!skills.length) {
-      this.skillsEl.innerHTML = `${dodge}<span class="skills-locked" title="${esc(t('hero.skillUnlock', { n: 2 }))}">✦ ${t('hud.level', { n: 2 })}</span>`;
+      this.skillsEl.innerHTML = `${dodge}<span class="skills-locked" title="${esc(t('hero.skillUnlock', { n: 2 }))}">${icon('spark', 'ui-ico tiny')} ${t('hud.level', { n: 2 })}</span>`;
       return;
     }
     this.skillsEl.innerHTML = dodge + skills
       .map(
         (s, i) => `<button class="skill-btn" data-action="skill" data-arg="${i}" aria-label="${esc(pick(s.name))}">
-          <span class="skill-ico">${s.icon}</span>
+          <span class="skill-ico">${iconFor(s.icon)}</span>
           <span class="skill-cd-mask"></span>
           <span class="skill-cd"></span>
           <span class="skill-key">${i + 1}</span>
@@ -371,7 +372,7 @@ export class UI implements GameHost {
         en: def.names.en[Math.min(def.names.en.length - 1, Math.max(0, tier - 1))],
       });
       desc = this.save.settings.confirmBuy ? t('build.confirmDesc') : t('build.stand');
-      label = this.save.settings.confirmBuy ? t('build.confirm') : `◉ ${fmt(offer.cost)}`;
+      label = this.save.settings.confirmBuy ? t('build.confirm') : `${icon('coin', 'ui-ico tiny')} ${fmt(offer.cost)}`;
     } else {
       const b = slot.building;
       title = b
@@ -400,7 +401,7 @@ export class UI implements GameHost {
     const key = `tut.${['move', 'launch', 'kill', 'coin', 'build'][Math.min(4, step)]}`;
     const text = t(key);
     if (text !== this.tutorialText) {
-      this.tutorialEl.innerHTML = `<span class="tut-mark">✦</span><span>${esc(text)}</span>`;
+      this.tutorialEl.innerHTML = `<span class="tut-mark">${icon('spark')}</span><span>${esc(text)}</span>`;
       this.tutorialText = text;
     }
     this.tutorialEl.classList.add('show');
@@ -428,7 +429,7 @@ export class UI implements GameHost {
     }
     const combo = g.combo;
     if (combo >= 3 && g.phase === 'wave') {
-      const bonus = combo >= 10 ? ` <i class="combo-bonus">+${Math.round(Math.min(0.5, (combo - 4) * 0.01) * 100)} % ◉</i>` : '';
+      const bonus = combo >= 10 ? ` <i class="combo-bonus">+${Math.round(Math.min(0.5, (combo - 4) * 0.01) * 100)} % ${icon('coin', 'ui-ico tiny')}</i>` : '';
       const frenzy = g.frenzy > 0 ? ` <i class="combo-frenzy">${pick({ fr: 'FRÉNÉSIE', en: 'FRENZY' })} ${Math.ceil(g.frenzy)}s</i>` : '';
       this.comboEl.innerHTML = `×${combo}${bonus}${frenzy}`;
       this.comboEl.classList.add('show');
@@ -466,11 +467,11 @@ export class UI implements GameHost {
       if (stats.soldiers > 0) rows.push(`<div><span>${t('info.soldiers')}</span><strong>${stats.soldiers}</strong></div>`);
       if (stats.aura > 0) rows.push(`<div><span>${t('info.aura')}</span><strong>+${Math.round(stats.aura * 100)} %</strong></div>`);
     } else {
-      rows.push(`<div><span>${t('info.newBuild')}</span><strong>◉ ${fmt(action?.cost ?? 0)}</strong></div>`);
+      rows.push(`<div><span>${t('info.newBuild')}</span><strong>${icon('coin', 'ui-ico tiny')} ${fmt(action?.cost ?? 0)}</strong></div>`);
     }
-    if (next) rows.push(`<div><span>${t('info.upgradeTo', { n: tier + 1 })}</span><strong>${action ? `◉ ${fmt(action.cost)}` : t('common.max')}</strong></div>`);
+    if (next) rows.push(`<div><span>${t('info.upgradeTo', { n: tier + 1 })}</span><strong>${action ? `${icon('coin', 'ui-ico tiny')} ${fmt(action.cost)}` : t('common.max')}</strong></div>`);
     return `<div class="overlay" data-overlay="1"><div class="sheet small info-sheet" role="dialog" aria-modal="true">
-      <div class="sheet-head"><div><h2>${def.icon} ${esc(name)}</h2><small>${t('common.tier', { n: Math.max(1, tier) })} · ${esc(t(def.cat === 'defense' ? 'build.role.defense' : def.cat === 'economy' ? 'build.role.economy' : def.cat === 'support' ? 'build.role.support' : 'build.role.deco'))}</small></div><button class="icon-btn close" data-action="close">✕</button></div>
+      <div class="sheet-head"><div><h2>${iconFor(def.icon)} ${esc(name)}</h2><small>${t('common.tier', { n: Math.max(1, tier) })} · ${esc(t(def.cat === 'defense' ? 'build.role.defense' : def.cat === 'economy' ? 'build.role.economy' : def.cat === 'support' ? 'build.role.support' : 'build.role.deco'))}</small></div><button class="icon-btn close" data-action="close">${icon('close')}</button></div>
       <div class="sheet-body">
         <p class="muted">${esc(pick(def.desc))}</p>
         <div class="reward-rows">${rows.join('')}</div>
@@ -579,19 +580,19 @@ export class UI implements GameHost {
       html = `<div class="overlay" data-overlay="1"><div class="sheet" role="dialog" aria-modal="true" aria-label="${t('menu.title')}">
         <div class="sheet-head"><div><h2>${t('menu.title')}</h2><small>${pick(CHAPTERS[chapterOf(g.wave) - 1].name)} · ${t('hud.wave', { n: g.wave })}</small></div>
         <div class="sheet-currencies">${this.currencyPills()}</div>
-        <button class="icon-btn close" data-action="close" aria-label="${t('common.close')}">✕</button></div>
+        <button class="icon-btn close" data-action="close" aria-label="${t('common.close')}">${icon('close')}</button></div>
         ${this.tabsBar()}
         <div class="sheet-body">${body}</div>
       </div></div>`;
     } else if (this.modalKind === 'pause') {
       const pause = `<div class="overlay" data-overlay="1"><div class="sheet small" role="dialog" aria-modal="true">
-        <div class="sheet-head"><h2>${t('common.pause')}</h2><button class="icon-btn close" data-action="close">✕</button></div>
+        <div class="sheet-head"><h2>${t('common.pause')}</h2><button class="icon-btn close" data-action="close">${icon('close')}</button></div>
         <div class="sheet-body pause-body">
           <p class="muted">${t('common.pauseDesc')}</p>
           <button class="btn gold" data-action="resume">${t('common.resume')}</button>
-          <button class="btn" data-action="kingdom">♜ ${t('menu.title')}</button>
-          <button class="btn ghost" data-action="options">⚙ ${t('common.options')}</button>
-          <button class="btn ghost" data-action="fullscreen">⛶ ${t('opt.fullscreen')}</button>
+          <button class="btn" data-action="kingdom">${icon('tower')} ${t('menu.title')}</button>
+          <button class="btn ghost" data-action="options">${icon('gear')} ${t('common.options')}</button>
+          <button class="btn ghost" data-action="fullscreen">${icon('expand')} ${t('opt.fullscreen')}</button>
         </div>
       </div></div>`;
       html = pause;
@@ -615,7 +616,7 @@ export class UI implements GameHost {
   }
 
   private currencyPills(): string {
-    return `<span class="pill"><span class="coin-ico">◉</span>${fmt(this.save.coins)}</span><span class="pill crowns"><span class="crown-ico">♛</span>${fmt(this.save.crowns)}</span>`;
+    return `<span class="pill"><span class="coin-ico">${icon('coin')}</span>${fmt(this.save.coins)}</span><span class="pill crowns"><span class="crown-ico">${icon('crown')}</span>${fmt(this.save.crowns)}</span>`;
   }
 
   private rewardModal(): string {
@@ -624,14 +625,14 @@ export class UI implements GameHost {
     const relic = r.relic ? RELICS.find((x) => x.id === r.relic) : null;
     const rank = r.relic ? this.save.relics[r.relic] ?? 1 : 0;
     return `<div class="overlay reward" data-overlay="1"><div class="sheet small reward-sheet" role="dialog" aria-modal="true">
-      <div class="reward-burst">✦</div>
+      <div class="reward-burst">${icon('spark')}</div>
       <h2>${t('reward.title', { n: r.wave })}</h2>
       ${r.firstClear ? `<p class="reward-first">${t('reward.first')}</p>` : ''}
       <div class="reward-rows">
-        <div><span>${t('reward.loot')}</span><strong>+${fmt(r.reward)} ◉</strong></div>
-        <div><span>${t('reward.collected')}</span><strong>+${fmt(r.coinsCollected)} ◉</strong></div>
-        ${r.boss ? `<div><span>☠ ${t('camp.boss')}</span><strong>+${r.crowns} ♛</strong></div>` : ''}
-        ${r.chest ? `<div class="reward-chest"><span>🎁 ${t('reward.chest')}</span><strong>${relic ? `${relic.icon} ${esc(pick(relic.name))}` : t('toast.noRelic')}</strong></div>` : ''}
+        <div><span>${t('reward.loot')}</span><strong>+${fmt(r.reward)} ${icon('coin', 'ui-ico tiny')}</strong></div>
+        <div><span>${t('reward.collected')}</span><strong>+${fmt(r.coinsCollected)} ${icon('coin', 'ui-ico tiny')}</strong></div>
+        ${r.boss ? `<div><span>${icon('skull', 'ui-ico tiny')} ${t('camp.boss')}</span><strong>+${r.crowns} ${icon('crown', 'ui-ico tiny')}</strong></div>` : ''}
+        ${r.chest ? `<div class="reward-chest"><span>${icon('gift', 'ui-ico tiny')} ${t('reward.chest')}</span><strong>${relic ? `${iconFor(relic.icon, 'ui-ico tiny')} ${esc(pick(relic.name))}` : t('toast.noRelic')}</strong></div>` : ''}
         ${relic ? `<div><span>${t('relics.rank', { n: rank })}</span><strong>${esc(pick(relic.desc))}</strong></div>` : ''}
       </div>
       <div class="reward-actions">
@@ -644,12 +645,12 @@ export class UI implements GameHost {
 
   private defeatModal(): string {
     return `<div class="overlay defeat" data-overlay="1"><div class="sheet small defeat-sheet" role="dialog" aria-modal="true">
-      <div class="defeat-icon">☠</div>
+      <div class="defeat-icon">${icon('skull')}</div>
       <h2>${t('defeat.title')}</h2>
       <p class="muted">${t('defeat.keep')} ${t('defeat.repaired')}</p>
       <div class="tip-card"><strong>${t('defeat.tipTitle')}</strong><p>${esc(this.defeatTip)}</p></div>
       <div class="reward-actions">
-        <button class="btn gold big" data-action="retry">${t('defeat.retry')} ↻</button>
+        <button class="btn gold big" data-action="retry">${t('defeat.retry')} ${icon('refresh')}</button>
         <button class="btn ghost" data-action="kingdom">${t('defeat.kingdom')}</button>
       </div>
     </div></div>`;
@@ -661,7 +662,7 @@ export class UI implements GameHost {
     const hours = Math.floor(off.seconds / 3600);
     const minutes = Math.floor((off.seconds % 3600) / 60);
     return `<div class="overlay" data-overlay="1"><div class="sheet small" role="dialog" aria-modal="true">
-      <div class="offline-icon">⏳</div>
+      <div class="offline-icon">${icon('hourglass')}</div>
       <h2>${t('offline.title')}</h2>
       <p>${t('offline.desc', { n: `<strong>${fmt(off.coins)}</strong>`, t: `${hours} h ${minutes} min` })}</p>
       <p class="muted">${t('offline.cap')}</p>
@@ -680,16 +681,16 @@ export class UI implements GameHost {
         const cost = Math.round(def.baseCost * Math.pow(1.7, this.save.dungeon - 1));
         const can = this.save.coins >= cost;
         return `<button class="build-option ${can ? '' : 'poor'}" data-action="build" data-arg="${type}">
-          <span class="build-icon">${def.icon}</span>
+          <span class="build-icon">${iconFor(def.icon)}</span>
           <span class="build-name">${esc(pick({ fr: def.names.fr[0], en: def.names.en[0] }))}</span>
           <span class="build-role">${esc(def.cat === 'defense' ? t('build.role.defense') : def.cat === 'economy' ? t('build.role.economy') : def.cat === 'support' ? t('build.role.support') : t('build.role.deco'))}</span>
           <span class="build-desc">${esc(pick(def.desc))}</span>
-          <span class="build-cost">◉ ${fmt(cost)}</span>
+          <span class="build-cost">${icon('coin', 'ui-ico tiny')} ${fmt(cost)}</span>
         </button>`;
       })
       .join('');
     return `<div class="overlay build" data-overlay="1"><div class="sheet radial-sheet" role="dialog" aria-modal="true">
-      <div class="sheet-head"><h2>${t('radial.title')}</h2><button class="icon-btn close" data-action="close">✕</button></div>
+      <div class="sheet-head"><h2>${t('radial.title')}</h2><button class="icon-btn close" data-action="close">${icon('close')}</button></div>
       <p class="muted">${t('radial.upgrade')}</p>
       <div class="build-grid">${options}</div>
     </div></div>`;
@@ -704,7 +705,7 @@ export class UI implements GameHost {
     const branches = (def.branches ?? [])
       .map(
         (b, i) => `<button class="branch-option" data-action="branch" data-arg="${i}">
-          <span class="branch-icon">${b.icon}</span>
+          <span class="branch-icon">${iconFor(b.icon)}</span>
           <strong>${esc(pick(b.name))}</strong>
           <small>${esc(pick(b.desc))}</small>
         </button>`,
@@ -883,7 +884,7 @@ export class UI implements GameHost {
         const res = claimQuest(this.save, arg);
         if (res.coins || res.crowns) {
           audio.play('coinBig');
-          this.toast(`+${fmt(res.coins)} ◉${res.crowns ? ` · +${res.crowns} ♛` : ''}`, 'gold');
+          this.toast(`+${fmt(res.coins)} ${icon('coin', 'ui-ico tiny')}${res.crowns ? ` · +${res.crowns} ${icon('crown', 'ui-ico tiny')}` : ''}`, 'gold');
         }
         this.saveNowSafe();
         this.renderModal();
@@ -894,7 +895,7 @@ export class UI implements GameHost {
         const reward = claimDaily(this.save, dailyToday());
         if (reward > 0) {
           audio.play('chest');
-          this.toast(`+${fmt(reward)} ◉`, 'gold');
+          this.toast(`+${fmt(reward)} ${icon('coin', 'ui-ico tiny')}`, 'gold');
         }
         this.saveNowSafe();
         this.renderModal();
@@ -1084,7 +1085,7 @@ export class UI implements GameHost {
 
   // ————— GameHost implementation —————
   toast(message: string, kind: 'info' | 'good' | 'bad' | 'gold' = 'info'): void {
-    this.toastEl.textContent = message;
+    this.toastEl.innerHTML = message;
     this.toastEl.className = `toast show ${kind}`;
     this.toastTimer = 2.8;
   }
@@ -1104,7 +1105,7 @@ export class UI implements GameHost {
 
   showLevelUp(levels: number): void {
     const hero = pick(HEROES[this.save.hero.id].name);
-    this.toast(`★ ${hero} · ${t('hero.level', { n: this.save.hero.level })}${levels > 1 ? ` (+${levels})` : ''} · ${t('hero.points', { n: this.save.hero.level })}`, 'gold');
+    this.toast(`${icon('star', 'ui-ico tiny')} ${hero} · ${t('hero.level', { n: this.save.hero.level })}${levels > 1 ? ` (+${levels})` : ''} · ${t('hero.points', { n: this.save.hero.level })}`, 'gold');
     document.body.classList.remove('level-flash');
     void document.body.offsetWidth;
     document.body.classList.add('level-flash');

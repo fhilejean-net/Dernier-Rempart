@@ -2,9 +2,9 @@
 
 **Dernier Rempart** est un jeu web médiéval original de **tycoon + défense de vagues**, jouable au clavier et au tactile. On déplace un héros, on ramasse les pièces tombées au sol, on bâtit un royaume en restant debout sur les emplacements, puis on repousse des vagues toujours plus nombreuses — dix vagues par chapitre, un boss à la dixième.
 
-Le rendu est un **diorama 3D low-poly** dans Three.js : prairie vert profond, bois sombre, chemins de sable, chantiers en pointillés blancs, camp meublé de rondins et de clôtures, foule de villageois instanciée avec bulles et ombres douces. La caméra est inclinée à 52° avec un FOV de 35° ; le roi à pied mesure une tête de plus qu'un pillard pour rester lisible au milieu de la horde sans écraser le décor. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
+Le rendu est un **diorama 3D semi-réaliste stylisé** dans Three.js : modèles glTF CC0 (château, tours, tentes, props, personnages, loup), sol PBR mélangé par splat map (herbe / terre / roche), golden hour avec ombres longues et lumière de contour froide, camp meublé autour du Donjon. La caméra est inclinée à 52° avec un FOV de 35° ; le roi à pied est un chevalier casqué, sans couronne flottante. Les effets sonores et la musique évolutive sont synthétisés avec WebAudio, sans fichier audio.
 
-[![Le roi au portail, le Donjon et le camp](docs/screenshots/pass11-portrait.png)](docs/screenshots/pass11-portrait.png)
+[![Le roi au portail, le Donjon et le camp](docs/screenshots/pass22-portrait.png)](docs/screenshots/pass22-portrait.png)
 
 ## Lancer le jeu
 
@@ -25,6 +25,7 @@ npm run preview     # sert dist/ localement
 npm test            # tests Vitest (économie, donjon, vagues, sauvegarde, i18n)
 npm run check:i18n  # vérifie que chaque clé t('...') existe en FR et EN
 npm run test:e2e    # smoke Playwright (nécessite npx playwright install chromium)
+npx playwright test tests/e2e/art-budget.spec.ts  # budgets A7 + garde-fous palette
 npm run test:live   # entrées réelles contre l'URL publiée (Chromium + WebKit, mobile + desktop)
 npm run check       # i18n + tests + build
 npm run balance     # campagne accélérée du bot d'équilibrage (temps, or, paliers)

@@ -1,0 +1,387 @@
+{
+  "target": {
+    "grass": {
+      "h": [
+        80,
+        105
+      ],
+      "s": [
+        0.35,
+        0.5
+      ],
+      "v": [
+        0.38,
+        0.52
+      ]
+    },
+    "earth": {
+      "h": [
+        25,
+        35
+      ],
+      "s": [
+        0.25,
+        0.4
+      ]
+    },
+    "stoneS": 0.12,
+    "imageS": 0.35,
+    "imageL": [
+      0.3,
+      0.5
+    ]
+  },
+  "shots": [
+    {
+      "id": "kingshot",
+      "title": "REFERENCE KINGSHOT",
+      "path": "docs/art/reference-kingshot.jpg",
+      "palette": [
+        {
+          "hex": "#219d64",
+          "share": 0.2433063973063973,
+          "h": 152.5,
+          "s": 0.649,
+          "l": 0.373
+        },
+        {
+          "hex": "#71767f",
+          "share": 0.23985858585858585,
+          "h": 219.3,
+          "s": 0.056,
+          "l": 0.47
+        },
+        {
+          "hex": "#c2b196",
+          "share": 0.18333333333333332,
+          "h": 35.8,
+          "s": 0.265,
+          "l": 0.676
+        },
+        {
+          "hex": "#3cac76",
+          "share": 0.1595959595959596,
+          "h": 151.1,
+          "s": 0.481,
+          "l": 0.456
+        },
+        {
+          "hex": "#265d51",
+          "share": 0.08925925925925926,
+          "h": 166.7,
+          "s": 0.422,
+          "l": 0.256
+        },
+        {
+          "hex": "#412f28",
+          "share": 0.08464646464646465,
+          "h": 18,
+          "s": 0.237,
+          "l": 0.205
+        }
+      ],
+      "imageMeanS": 0.409,
+      "imageMeanL": 0.443,
+      "darkShare": 0.0078,
+      "ground": {
+        "meanH": 118.4,
+        "meanS": 0.581,
+        "meanL": 0.45,
+        "meanV": 0.623,
+        "inGrassShare": 0,
+        "box": {
+          "x": 300,
+          "y": 2050,
+          "w": 240,
+          "h": 200,
+          "kind": "herbe"
+        },
+        "kind": "herbe"
+      },
+      "hero": {
+        "heightPx": 145,
+        "imageHeightPx": 2603,
+        "heightPct": 5.57,
+        "widthPx": 108,
+        "box": {
+          "x": 597,
+          "y": 1300,
+          "w": 108,
+          "h": 145,
+          "label": "roi monté, centre"
+        }
+      },
+      "camera": {
+        "ellipse": null,
+        "pitchDeg": null,
+        "note": "pas de repère circulaire fiable"
+      },
+      "shadow": {
+        "directionDeg": 9,
+        "objectHeightPx": 124,
+        "shadowLengthPx": 86,
+        "lengthRatio": 0.69,
+        "points": {
+          "top": [
+            751,
+            659
+          ],
+          "base": [
+            751,
+            783
+          ],
+          "tip": [
+            836,
+            796
+          ]
+        },
+        "softnessPx": 91.1
+      },
+      "props": {
+        "count": 44,
+        "method": "silhouettes distinctes dans la zone de jeu : 1 donjon, 9 maisons, 2 tours d'archers, 1 moulin, 1 engin de siège, 2 tours de muraille, 1 porte, 10 arbres, 8 caisses/tonneaux, 6 rochers, 2 charrettes, 1 héros ; les pieux répétés comptent pour 1"
+      },
+      "units": 45,
+      "source": "App Store creative, Kingshot 1.14.28 (Century Games)",
+      "notes": "Le héros est monté et très petit : la composition vend l'armée et le camp, pas le personnage."
+    },
+    {
+      "id": "whiteout",
+      "title": "REFERENCE WHITEOUT",
+      "path": "docs/art/reference-whiteout.jpg",
+      "palette": [
+        {
+          "hex": "#d8dce9",
+          "share": 0.5578738317757009,
+          "h": 225.4,
+          "s": 0.287,
+          "l": 0.881
+        },
+        {
+          "hex": "#ac7d7d",
+          "share": 0.14786604361370717,
+          "h": 359.7,
+          "s": 0.221,
+          "l": 0.582
+        },
+        {
+          "hex": "#71444f",
+          "share": 0.12728971962616822,
+          "h": 344.4,
+          "s": 0.253,
+          "l": 0.354
+        },
+        {
+          "hex": "#c6c5d7",
+          "share": 0.08562305295950155,
+          "h": 240.9,
+          "s": 0.175,
+          "l": 0.808
+        },
+        {
+          "hex": "#a9a2b6",
+          "share": 0.062320872274143305,
+          "h": 262.4,
+          "s": 0.124,
+          "l": 0.674
+        },
+        {
+          "hex": "#fdfcf7",
+          "share": 0.019026479750778817,
+          "h": 51.3,
+          "s": 0.666,
+          "l": 0.981
+        }
+      ],
+      "imageMeanS": 0.293,
+      "imageMeanL": 0.75,
+      "darkShare": 0,
+      "ground": {
+        "meanH": 222.7,
+        "meanS": 0.294,
+        "meanL": 0.88,
+        "meanV": 0.915,
+        "inGrassShare": 0,
+        "box": {
+          "x": 160,
+          "y": 1500,
+          "w": 320,
+          "h": 260,
+          "kind": "neige"
+        },
+        "kind": "neige"
+      },
+      "hero": {
+        "heightPx": 140,
+        "imageHeightPx": 2133,
+        "heightPct": 6.56,
+        "widthPx": 72,
+        "box": {
+          "x": 468,
+          "y": 728,
+          "w": 72,
+          "h": 140,
+          "label": "soldat rouge au centre"
+        }
+      },
+      "camera": {
+        "ellipse": {
+          "x": 70,
+          "y": 650,
+          "w": 1055,
+          "h": 820,
+          "label": "palissade circulaire"
+        },
+        "ratio": 0.777,
+        "pitchDeg": 51
+      },
+      "shadow": {
+        "directionDeg": 164,
+        "objectHeightPx": 170,
+        "shadowLengthPx": 214,
+        "lengthRatio": 1.26,
+        "points": {
+          "top": [
+            905,
+            790
+          ],
+          "base": [
+            905,
+            960
+          ],
+          "tip": [
+            700,
+            1020
+          ]
+        },
+        "softnessPx": 118.7
+      },
+      "props": {
+        "count": 21,
+        "method": "1 cabane, 1 palissade (comptée 1), 1 feu de camp, 4 sapins, 5 soldats, 1 ours, 6 rochers/monticules, 2 foyers sur la palissade"
+      },
+      "units": 6,
+      "source": "App Store creative, Whiteout Survival 1.34.16 (Century Games)",
+      "notes": "Palette neige : la référence n'est pas une référence de vert, mais de contraste chaud/froid et de lumière."
+    },
+    {
+      "id": "ours",
+      "title": "NOTRE JEU - MAINTENANT",
+      "path": "docs/screenshots/pass11-portrait.png",
+      "palette": [
+        {
+          "hex": "#165d39",
+          "share": 0.323511445473251,
+          "h": 149.6,
+          "s": 0.612,
+          "l": 0.225
+        },
+        {
+          "hex": "#29673a",
+          "share": 0.1635963220164609,
+          "h": 136.7,
+          "s": 0.428,
+          "l": 0.283
+        },
+        {
+          "hex": "#19140c",
+          "share": 0.1563625257201646,
+          "h": 36.7,
+          "s": 0.347,
+          "l": 0.073
+        },
+        {
+          "hex": "#a29e7a",
+          "share": 0.14498135288065844,
+          "h": 53.5,
+          "s": 0.18,
+          "l": 0.557
+        },
+        {
+          "hex": "#767454",
+          "share": 0.12419624485596707,
+          "h": 56.1,
+          "s": 0.166,
+          "l": 0.397
+        },
+        {
+          "hex": "#45301d",
+          "share": 0.08735210905349794,
+          "h": 28.4,
+          "s": 0.403,
+          "l": 0.193
+        }
+      ],
+      "imageMeanS": 0.458,
+      "imageMeanL": 0.282,
+      "darkShare": 0.0442,
+      "ground": {
+        "meanH": 136.6,
+        "meanS": 0.492,
+        "meanL": 0.269,
+        "meanV": 0.398,
+        "inGrassShare": 0,
+        "box": {
+          "x": 55,
+          "y": 945,
+          "w": 210,
+          "h": 210,
+          "kind": "herbe"
+        },
+        "kind": "herbe"
+      },
+      "hero": {
+        "heightPx": 130,
+        "imageHeightPx": 1554,
+        "heightPct": 8.37,
+        "widthPx": 100,
+        "box": {
+          "x": 385,
+          "y": 700,
+          "w": 100,
+          "h": 130,
+          "label": "roi à pied"
+        }
+      },
+      "camera": {
+        "ellipse": {
+          "x": 345,
+          "y": 770,
+          "w": 400,
+          "h": 315,
+          "label": "anneau de construction"
+        },
+        "ratio": 0.787,
+        "pitchDeg": 52
+      },
+      "shadow": {
+        "directionDeg": 152,
+        "objectHeightPx": 230,
+        "shadowLengthPx": 170,
+        "lengthRatio": 0.74,
+        "points": {
+          "top": [
+            620,
+            700
+          ],
+          "base": [
+            620,
+            930
+          ],
+          "tip": [
+            470,
+            1010
+          ]
+        },
+        "softnessPx": 49.3
+      },
+      "props": {
+        "count": 37,
+        "method": "1 donjon, 1 tour de guet, 1 palissade, 1 porte, 1 charrette, 3 tonneaux, 4 caisses, 6 villageois, 8 arbres, 6 rochers, 3 tentes, 1 anneau de chantier, 1 puits"
+      },
+      "units": 7,
+      "source": "Capture 864x1554, build pass11 (index-HtpdH_cR.js)",
+      "notes": "Notre roi occupe une part d'écran 1,5 à 2,3 fois plus grande que dans les références."
+    }
+  ]
+}

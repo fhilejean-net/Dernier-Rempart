@@ -157,6 +157,58 @@ export function makeMeadowTexture(chapter: number, seed = 1, size = 2048): THREE
 
 
 /**
+ * Low-frequency splat mask for the PBR ground: red = worn dirt, green = rock.
+ * Broad soft blobs only, so it never reads as a repeating pattern; the shader
+ * samples it with the macro map's UVs.
+ */
+export function makeSplatTexture(seed = 1, size = 512): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, size, size);
+  const rand = hash(seed * 6151 + 17);
+  // Dirt: a handful of broad patches, denser toward the middle band where the
+  // camp and its roads sit.
+  for (let i = 0; i < 26; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = size * (0.05 + rand() * 0.11);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const strength = 0.35 + rand() * 0.45;
+    g.addColorStop(0, `rgba(255,0,0,${strength})`);
+    g.addColorStop(1, 'rgba(255,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Rock: sparse, mostly near the edge of the field.
+  for (let i = 0; i < 16; i++) {
+    const angle = rand() * Math.PI * 2;
+    const radius = size * (0.3 + rand() * 0.2);
+    const x = size / 2 + Math.cos(angle) * radius;
+    const y = size / 2 + Math.sin(angle) * radius;
+    const r = size * (0.03 + rand() * 0.07);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(0,255,0,${0.25 + rand() * 0.4})`);
+    g.addColorStop(1, 'rgba(0,255,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
  * Seamless grey-green grain multiplied over the meadow shader. The painted
  * texture carries the large shapes; this tile carries the blade-level detail
  * that would need a 8k canvas otherwise. Wrap-safe by construction.

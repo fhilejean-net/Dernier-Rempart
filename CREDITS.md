@@ -24,3 +24,30 @@
 ## Remerciements
 
 Merci aux communautés open source de TypeScript, Vite, Vitest et Playwright. Le jeu ne dépend d'aucun service payant, d'aucun compte et d'aucune connexion réseau après le premier chargement.
+
+## Passe direction artistique (2 décembre 2026)
+
+Les modèles de bâtiments, de props et de personnages ne sont plus générés en
+code ni empruntés au Nature Kit pour le bâti.
+
+| Pack | Auteur | Licence | Fichiers | Usage |
+|---|---|---|---|---|
+| **KayKit — Medieval Hexagon Pack** | Kay Lousberg (KayKit) | **CC0 1.0** — <https://kaylousberg.itch.io/medieval-hexagon-pack> | `assets-src/kaykit/kit/`, compilé en `public/models/kaykit/kit.glb` (933 Ko, 1 atlas 1K) | château, tours, murailles, maisons, tentes, barils, caisses, clôtures, arbres, rochers, bannières |
+| **KayKit — Adventurers** | Kay Lousberg | **CC0 1.0** — <https://kaylousberg.itch.io/adventurers> | `assets-src/kaykit/characters/`, compilé en `knight.glb`, `rogue*.glb`, `barbarian.glb`, `mage.glb` | héros (chevalier), bandits, brigands, brutes, maîtres |
+| **KayKit — Skeletons** | Kay Lousberg | **CC0 1.0** — <https://kaylousberg.itch.io/skeletons> | `skeleton_*.glb` | squelettes, nécromanciens, spectres |
+| **Quaternius — Wolf** | Quaternius | **CC0 1.0** — <https://quaternius.com/> | `assets-src/quaternius/Wolf.glb` → `wolf.glb` | loups, araignées, dragons (recyclage assumé, voir limites) |
+| **Poly Haven** | Poly Haven | **CC0 1.0** — <https://polyhaven.com/> | `public/textures/{grass,mud,rockface}-{diff,nor,rough}.webp` | herbe, terre, roche (PBR, 1K, WebP) |
+| **Cinzel** | Natanael Gama | **SIL Open Font License 1.1** | `public/fonts/Cinzel-*.ttf`, `src/ui/fonts/` | titres et interface |
+| **Three.js** | three.js authors | MIT | dépendance npm | rendu |
+
+Compilation reproductible : `npm run assets` (`scripts/build-assets.mjs`) —
+fusion des scènes, suppression des peaux/accessors orphelins, meshopt,
+atlas unique, désaturation du kit (0,45 / 0,9) et des personnages (0,72 / 0,92).
+
+### Références visuelles
+
+Les deux visuels fournis par le client n'étant plus dans le dépôt, les visuels
+officiels App Store de **Kingshot 1.14.28** et **Whiteout Survival 1.34.16**
+(Century Games) ont été récupérés via l'API publique iTunes pour la fiche
+`docs/ART_BIBLE.md`. Ils ne sont pas redistribués dans le jeu : uniquement des
+captures de comparaison dans `docs/art/`.

@@ -1,4 +1,5 @@
 import type { Game } from '../game/game';
+import { icon, iconFor } from './icons';
 import type { BuildingType, SaveData, StatKey } from '../types';
 import { BUILDINGS, BUILDING_ORDER, buildingStats, canUpgrade } from '../data/buildings';
 import { BALANCE, dungeonCost, dungeonForTier, dungeonName, dungeonWaveReq, fmt, heroXpForLevel, relicSlotsForDungeon, tierCap } from '../data/balance';
@@ -29,11 +30,11 @@ function bar(value: number, max: number, color = 'gold'): string {
 }
 
 function coin(n: number): string {
-  return `<span class="inline-coin">◉ ${fmt(n)}</span>`;
+  return `<span class="inline-coin">${icon('coin', 'ui-ico tiny')} ${fmt(n)}</span>`;
 }
 
 function crown(n: number): string {
-  return `<span class="inline-crown">♛ ${fmt(n)}</span>`;
+  return `<span class="inline-crown">${icon('crown', 'ui-ico tiny')} ${fmt(n)}</span>`;
 }
 
 function spriteCanvas(type: BuildingType, tier: number, cls = 'b-sprite'): string {
@@ -134,12 +135,12 @@ function buildingDetail(g: Game, type: BuildingType): string {
         ${spriteCanvas(type, tier, 'tier-sprite')}
         <div class="tier-name">${esc(pick({ fr: def.names.fr[tier - 1], en: def.names.en[tier - 1] }))}</div>
         <div class="tier-stats">
-          ${st.damage > 0 ? `<span>⚔ ${fmt(st.damage)}</span>` : ''}
-          ${st.hp > 0 ? `<span>❤ ${fmt(st.hp)}</span>` : ''}
-          ${st.production > 0 ? `<span>◉ ${fmt(st.production)}/min</span>` : ''}
-          ${st.aura > 0 ? `<span>✦ +${Math.round(st.aura * 100)} %</span>` : ''}
-          ${st.heal > 0 ? `<span>✚ ${(st.heal * 100).toFixed(1)} %/s</span>` : ''}
-          ${st.soldiers > 0 ? `<span>⚔ ${st.soldiers}</span>` : ''}
+          ${st.damage > 0 ? `<span>${icon('swords', 'ui-ico tiny')} ${fmt(st.damage)}</span>` : ''}
+          ${st.hp > 0 ? `<span>${icon('heart', 'ui-ico tiny')} ${fmt(st.hp)}</span>` : ''}
+          ${st.production > 0 ? `<span>${icon('coin', 'ui-ico tiny')} ${fmt(st.production)}/min</span>` : ''}
+          ${st.aura > 0 ? `<span>${icon('spark', 'ui-ico tiny')} +${Math.round(st.aura * 100)} %</span>` : ''}
+          ${st.heal > 0 ? `<span>${icon('heal', 'ui-ico tiny')} ${(st.heal * 100).toFixed(1)} %/s</span>` : ''}
+          ${st.soldiers > 0 ? `<span>${icon('swords', 'ui-ico tiny')} ${st.soldiers}</span>` : ''}
         </div>
         ${tier > cap ? `<span class="lock-hint">${esc(t('build.needDungeon', { n: dungeonForTier(tier) }))}</span>` : ''}
       </div>`;
@@ -148,7 +149,7 @@ function buildingDetail(g: Game, type: BuildingType): string {
   const branches = def.branches
     ? `<div class="branch-preview"><h4>${t('base.branches')}</h4>${def.branches
         .map(
-          (b) => `<div class="branch-chip"><span>${b.icon}</span><div><strong>${esc(pick(b.name))}</strong><small>${esc(pick(b.desc))}</small></div></div>`,
+          (b) => `<div class="branch-chip"><span>${iconFor(b.icon)}</span><div><strong>${esc(pick(b.name))}</strong><small>${esc(pick(b.desc))}</small></div></div>`,
         )
         .join('')}</div>`
     : '';
@@ -174,7 +175,7 @@ export function heroPanel(g: Game): string {
   const skillRows = SKILLS.filter((s) => s.hero === save.hero.id)
     .map(
       (s) => `<div class="skill-row ${save.hero.level >= s.unlockLevel ? '' : 'locked'}">
-        <span class="skill-icon">${s.icon}</span>
+        <span class="skill-icon">${iconFor(s.icon)}</span>
         <div><strong>${esc(pick(s.name))}</strong><small>${esc(pick(s.desc))}</small></div>
         <span class="skill-meta">${save.hero.level >= s.unlockLevel ? `${s.cooldown}s` : t('hero.skillUnlock', { n: s.unlockLevel })}</span>
       </div>`,
@@ -201,7 +202,7 @@ export function heroPanel(g: Game): string {
     const cost = heroStatUpgradeCost(s.key, lvl);
     const can = lvl < BALANCE.maxStatLevel;
     return `<div class="stat-row">
-      <span class="stat-icon">${s.icon}</span>
+      <span class="stat-icon">${iconFor(s.icon)}</span>
       <div class="stat-main">
         <div class="stat-label"><strong>${esc(pick(s.name))}</strong><span>${lvl} / ${BALANCE.maxStatLevel}</span></div>
         ${bar(lvl, BALANCE.maxStatLevel)}
@@ -219,7 +220,7 @@ export function heroPanel(g: Game): string {
     const max = tier >= BALANCE.maxEquipTier;
     const name = tier > 0 ? pick({ fr: e.tiers.fr[tier - 1], en: e.tiers.en[tier - 1] }) : e.slot === 'mount' ? t('common.free') : '—';
     return `<div class="equip-row">
-      <span class="equip-icon">${e.icon}</span>
+      <span class="equip-icon">${iconFor(e.icon)}</span>
       <div class="equip-main">
         <div class="stat-label"><strong>${esc(pick(e.name))}</strong><span>${esc(name)}</span></div>
         ${bar(tier, BALANCE.maxEquipTier)}
@@ -237,13 +238,13 @@ export function heroPanel(g: Game): string {
         const rank = save.hero.talents[n.id] ?? 0;
         const can = points > 0 && rank < n.maxRank;
         return `<button class="talent-node ${rank > 0 ? 'ranked' : ''}" data-action="talent" data-arg="${n.id}" ${can ? '' : 'disabled'}>
-          <span class="talent-icon">${n.icon}</span>
+          <span class="talent-icon">${iconFor(n.icon)}</span>
           <span class="talent-info"><strong>${esc(pick(n.name))}</strong><small>${esc(pick(n.desc))}</small></span>
           <span class="talent-rank">${rank}/${n.maxRank}</span>
         </button>`;
       })
       .join('');
-    return `<div class="talent-col"><h4>${branch.icon} ${esc(pick(branch.name))}</h4>${nodes}</div>`;
+    return `<div class="talent-col"><h4>${iconFor(branch.icon)} ${esc(pick(branch.name))}</h4>${nodes}</div>`;
   }).join('');
 
   return `<div class="panel">
@@ -278,7 +279,7 @@ export function relicsPanel(g: Game): string {
       if (!relic) return `<button class="relic-slot empty" data-action="relic-unequip" data-arg="${i}"><span>+</span><small>${t('relics.slotEmpty')}</small></button>`;
       const rank = save.relics[relic.id] ?? 1;
       return `<button class="relic-slot filled" style="--rarity:${RARITY[relic.rarity].color}" data-action="relic-unequip" data-arg="${i}">
-        <span class="relic-icon">${relic.icon}</span>
+        <span class="relic-icon">${iconFor(relic.icon)}</span>
         <strong>${esc(pick(relic.name))}</strong>
         <small>${t('relics.rank', { n: rank })}</small>
       </button>`;
@@ -298,7 +299,7 @@ export function relicsPanel(g: Game): string {
       </div>`;
     }
     return `<button class="relic-card" style="--rarity:${color}" data-action="${isEquipped ? 'relic-unequip-id' : 'relic-equip'}" data-arg="${r.id}">
-      <span class="relic-icon">${r.icon}</span>
+      <span class="relic-icon">${iconFor(r.icon)}</span>
       <strong>${esc(pick(r.name))}</strong>
       <small>${esc(pick(r.desc))}</small>
       <span class="relic-rank">${t('relics.rank', { n: rank })}</span>
@@ -330,7 +331,7 @@ export function campaignPanel(g: Game): string {
         const boss = wave % 10 === 0;
         const current = wave === g.wave;
         return `<button class="wave-chip ${boss ? 'boss' : ''} ${locked ? 'locked' : ''} ${current ? 'current' : ''}" data-action="wave" data-arg="${wave}" ${locked ? 'disabled' : ''}>
-          <span>${wave}</span>${boss ? '<small>☠</small>' : locked ? '<small>🔒</small>' : ''}
+          <span>${wave}</span>${boss ? '<small>' + icon('skull', 'ui-ico tiny') + '</small>' : locked ? '<small>' + icon('lock', 'ui-ico tiny') + '</small>' : ''}
         </button>`;
       })
       .join('');
@@ -338,7 +339,7 @@ export function campaignPanel(g: Game): string {
     return `<section class="card chapter-card ${unlocked ? '' : 'locked'}">
       <div class="chapter-head">
         <div><h3>${t('camp.chapter', { n: ch.index })} · ${esc(pick(ch.name))}</h3><p class="muted">${esc(pick(ch.subtitle))}</p></div>
-        <span class="boss-badge" title="${esc(pick(CHAPTERS[ch.index - 1].name))}">☠</span>
+        <span class="boss-badge" title="${esc(pick(CHAPTERS[ch.index - 1].name))}">${icon('skull')}</span>
       </div>
       <div class="wave-grid">${waves}</div>
       <small class="chapter-note">${esc(t('camp.bossDesc'))}</small>
@@ -349,7 +350,7 @@ export function campaignPanel(g: Game): string {
       <div><span>${t('camp.best', { n: save.stats.bestWave })}</span><strong>${t('camp.score', { n: save.stats.bestWave })}</strong></div>
       <div class="campaign-actions">
         <button class="btn gold" data-action="wave" data-arg="${Math.min(save.maxWave, g.wave)}">${t('camp.play')}</button>
-        <button class="btn ghost" data-action="tab" data-arg="crowns">♛ ${t('crown.title')}</button>
+        <button class="btn ghost" data-action="tab" data-arg="crowns">${icon('crown')} ${t('crown.title')}</button>
       </div>
     </section>
     ${chapters}
@@ -399,12 +400,12 @@ export function achievementsPanel(g: Game): string {
     const value = achievementValue(save, a.stat);
     const progress = Math.min(1, value / a.goal);
     return `<div class="ach-card ${done ? 'done' : ''}">
-      <span class="ach-icon">${a.icon}</span>
+      <span class="ach-icon">${iconFor(a.icon)}</span>
       <div class="ach-info">
         <strong>${esc(pick(a.name))}</strong>
         <small>${esc(pick(a.desc))}</small>
         ${bar(value, a.goal, done ? 'good' : 'gold')}
-        <span class="ach-meta">${done ? '✓' : t('ach.progress', { a: fmt(value), b: fmt(a.goal) })} · ${t('ach.reward', { n: fmt(a.reward) })}</span>
+        <span class="ach-meta">${done ? icon('check', 'ui-ico tiny') : t('ach.progress', { a: fmt(value), b: fmt(a.goal) })} · ${t('ach.reward', { n: fmt(a.reward) })}</span>
       </div>
     </div>`;
   }).join('');
@@ -424,7 +425,7 @@ export function crownPanel(g: Game): string {
     const max = lvl >= up.max;
     const cost = crownUpgradeCost(up.id, lvl);
     return `<div class="crown-upgrade">
-      <span class="crown-icon">${up.icon}</span>
+      <span class="crown-icon">${iconFor(up.icon)}</span>
       <div class="crown-info"><strong>${esc(pick(up.name))}</strong><small>${esc(pick(up.desc))}</small>
       <div class="rank-pips">${Array.from({ length: up.max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div></div>
       <button class="btn small ${!max && save.crowns >= cost ? 'gold' : ''}" data-action="crown-buy" data-arg="${up.id}" ${max ? 'disabled' : ''}>
@@ -444,13 +445,13 @@ export function crownPanel(g: Game): string {
   }).join('');
   return `<div class="panel">
     <section class="card crown-hero">
-      <div class="crown-big">♛</div>
+      <div class="crown-big">${icon('crown')}</div>
       <div>
         <h3>${t('crown.title')} · ${t('crown.count', { n: save.prestige.count })}</h3>
         <p class="muted">${esc(t('crown.desc'))}</p>
         <p class="muted">${esc(t('crown.keepHero'))}</p>
         <div class="crown-actions">
-          <span class="inline-crown">♛ ${fmt(save.crowns)}</span>
+          <span class="inline-crown">${icon('crown', 'ui-ico tiny')} ${fmt(save.crowns)}</span>
           <button class="btn gold" data-action="prestige" ${can ? '' : 'disabled'}>
             ${t('crown.do')} · ${t('crown.available', { n: crowns })}
           </button>
@@ -469,7 +470,7 @@ export function optionsPanel(g: Game, save: SaveData, today: string): string {
   const stat = save.stats;
   const heroUnlock = Object.values(HEROES)
     .filter((h) => h.unlockWave > 0)
-    .map((h) => `${esc(pick(h.name))}: ${save.hero.unlocked.includes(h.id) ? '✓' : `vague ${h.unlockWave}`}`)
+    .map((h) => `${esc(pick(h.name))}: ${save.hero.unlocked.includes(h.id) ? icon('check', 'ui-ico tiny') : `vague ${h.unlockWave}`}`)
     .join(' · ');
   return `<div class="panel">
     <section class="card">
@@ -489,7 +490,7 @@ export function optionsPanel(g: Game, save: SaveData, today: string): string {
           <button class="${s.quality === 'low' ? 'on' : ''}" data-action="quality" data-arg="low">${t('opt.qualityLow')}</button>
         </div>
       </div>
-      <button class="btn ghost" data-action="fullscreen">⛶ ${t('opt.fullscreen')}</button>
+      <button class="btn ghost" data-action="fullscreen">${icon('expand')} ${t('opt.fullscreen')}</button>
       <p class="muted">${esc(t('opt.about'))}</p>
       <p class="muted">${esc(t('opt.privacy'))}</p>
     </section>

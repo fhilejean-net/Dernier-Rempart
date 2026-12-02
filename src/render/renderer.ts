@@ -11,9 +11,9 @@ import { fmt } from '../data/balance';
 import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
 import { GeoBuilder, MAT, windUniform } from './three/materials';
-import { buildingModel, donjonModel, ghostModel } from './three/buildings3d';
-import { EnemyViews } from './three/characters3d';
-import { HeroView } from './three/hero3d';
+import { kitBuilding, kitDonjon, kitGhost, campProp } from './three/kit';
+import { EnemyViews, HeroView } from './three/actors';
+import { iconFor } from '../ui/icons';
 import { Scenery } from './three/scenery';
 import { rampartModel } from './three/ramparts';
 
@@ -56,6 +56,7 @@ export class Renderer {
 
   private sun: THREE.DirectionalLight;
   private fill: THREE.DirectionalLight;
+  private rim: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private ambient: THREE.AmbientLight;
   private sunDisc: THREE.Mesh;
@@ -100,12 +101,7 @@ export class Renderer {
   private lastProjectileCount = -1;
   private lastParticleCount = -1;
   private arrowEls: HTMLElement[] = [];
-  // White speech bubbles above the villagers, the Whiteout-style detail that
-  // makes a crowd read as alive instead of as scenery.
-  private bubbles: HTMLElement[] = [];
-  private bubbleWho: number[] = [];
-  private bubbleUntil: number[] = [];
-  private bubbleNext = 0;
+  private wavePhase = false;
   private guide: THREE.Group | null = null;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
@@ -127,7 +123,10 @@ export class Renderer {
     // The meadow used to clip to a neon green under a 1.18 exposure + 2.6 sun.
     // The ad-bright 1.06 then pushed the painted greens into a toy palette;
     // a slightly underexposed key lets the ground keep its depth.
-    this.renderer.toneMappingExposure = 0.93;
+    // Golden hour: a slightly underexposed key keeps the olive grass deep and
+    // lets the warm sun and the cool fill do the contrast work.
+    this.renderer.toneMappingExposure = 1.42;
+    this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // near = 20 instead of 1: the diorama is never closer than ~400 units, and
@@ -135,38 +134,41 @@ export class Renderer {
     this.camera = new THREE.PerspectiveCamera(35, 1, 20, 6000);
     this.camera.position.set(450, 700, 1000);
 
-    // Overcast sage sky: the bleached cyan matched the toy palette.
-    this.scene.background = new THREE.Color(0x8fa79b);
-    // A soft cool haze only reaches the far hills; the battlefield itself stays
-    // crisp instead of being desaturated by fog.
-    this.scene.fog = new THREE.Fog(0xc2d0c2, 1800, 4200);
+    // Golden-hour haze: warm at the horizon, cool olive in the far hills.
+    this.scene.background = new THREE.Color(0x6d7f80);
+    this.scene.fog = new THREE.Fog(0xc2b294, 620, 2600);
 
-    // Even bounce light: a cooler sky fill and a grass bounce that no longer
-    // glows, so the shaded sides of the palisade keep their shape without the
-    // whole frame lifting into pastel.
-    this.hemi = new THREE.HemisphereLight(0xd3dbd4, 0x6d8560, 0.62);
+    // A cool sky fill against a warm key is what gives the reference art its
+    // blue shadow sides; the old neutral hemisphere flattened everything.
+    this.hemi = new THREE.HemisphereLight(0x9db4cf, 0x584d3a, 0.9);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0xd9d3c3, 0.15);
+    this.ambient = new THREE.AmbientLight(0x4c5666, 0.26);
     this.scene.add(this.ambient);
-    this.sun = new THREE.DirectionalLight(0xffe9cc, 1.5);
+    this.sun = new THREE.DirectionalLight(0xffc48c, 2.45);
     this.sun.castShadow = true;
-    // Softer than the old near-black shadows: the references sit their props
-    // on a gentle contact shadow, they do not cut them out of the ground.
-    this.sun.shadow.intensity = 0.64;
+    // Long, soft shadows: the key sits low, and the fill keeps them blue
+    // instead of black. A 2048 map over the bailey is enough at this angle.
+    this.sun.shadow.intensity = 0.72;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.camera.left = -460;
-    this.sun.shadow.camera.right = 460;
-    this.sun.shadow.camera.top = 460;
-    this.sun.shadow.camera.bottom = -460;
+    this.sun.shadow.camera.left = -520;
+    this.sun.shadow.camera.right = 520;
+    this.sun.shadow.camera.top = 520;
+    this.sun.shadow.camera.bottom = -520;
     this.sun.shadow.camera.near = 1;
-    this.sun.shadow.camera.far = 1600;
-    this.sun.shadow.bias = -0.00012;
-    this.sun.shadow.normalBias = 1.2;
+    this.sun.shadow.camera.far = 1900;
+    this.sun.shadow.bias = -0.00014;
+    this.sun.shadow.normalBias = 1.4;
     this.scene.add(this.sun, this.sun.target);
-    this.fill = new THREE.DirectionalLight(0x9aaec4, 0.3);
-    this.fill.position.set(-400, 250, -300);
+    this.fill = new THREE.DirectionalLight(0x6f93c4, 0.5);
+    this.fill.position.set(-420, 210, -280);
     this.scene.add(this.fill);
-    this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(34, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffefc3, fog: false }));
+    // Cool counter-key from behind the subject. No shadows: it only separates
+    // silhouettes from the grass, which is what makes the reference stills read.
+    this.rim = new THREE.DirectionalLight(0x9db9dd, 0.8);
+    this.rim.castShadow = false;
+    this.scene.add(this.rim);
+    this.scene.add(this.rim.target);
+    this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(36, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffd6a0, fog: false }));
     this.scene.add(this.sunDisc);
 
     // A real gradient sky instead of a flat clear colour. It costs one draw
@@ -177,9 +179,9 @@ export class Renderer {
       depthTest: false,
       fog: false,
       uniforms: {
-        uTop: { value: new THREE.Color(0x5d8b9c) },
-        uHorizon: { value: new THREE.Color(0xd2dccf) },
-        uWarm: { value: new THREE.Color(0xe6cfaa) },
+        uTop: { value: new THREE.Color(0x314f63) },
+        uHorizon: { value: new THREE.Color(0xe2b183) },
+        uWarm: { value: new THREE.Color(0xffd39b) },
       },
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uWarm; varying vec3 vDir;
@@ -187,8 +189,10 @@ export class Renderer {
           float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
           vec3 col = mix(uHorizon, uTop, smoothstep(0.42, 0.86, h));
           float sun = pow(max(0.0, dot(normalize(vDir), normalize(vec3(0.45, 0.4, -0.8)))), 7.0);
-          col += uWarm * sun * 0.14;
-          gl_FragColor = vec4(col, 1.0);
+          col += uWarm * sun * 0.28;
+          // 8-bit dithering against the gradient banding the old sky showed.
+          float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+          gl_FragColor = vec4(col + dither / 255.0, 1.0);
         }`,
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 14), skyMat);
@@ -312,16 +316,6 @@ export class Renderer {
     }
 
     this.labelsRoot = document.getElementById('world-labels') as HTMLElement;
-    if (this.labelsRoot) {
-      for (let i = 0; i < 6; i++) {
-        const el = document.createElement('div');
-        el.className = 'villager-bubble';
-        this.labelsRoot.appendChild(el);
-        this.bubbles.push(el);
-        this.bubbleWho.push(-1);
-        this.bubbleUntil.push(0);
-      }
-    }
     this.arrowsRoot = document.getElementById('wave-arrows') as HTMLElement;
     this.bossHud = document.getElementById('boss-hud');
     this.bossHudName = document.getElementById('boss-name');
@@ -363,7 +357,7 @@ export class Renderer {
     shape.lineTo(-9, 4);
     shape.lineTo(-22, 4);
     shape.closePath();
-    const guideMesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
+    const guideMesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xd8b26a, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
     guideMesh.rotation.x = -Math.PI / 2;
     guideMesh.position.y = 0.8;
     guide.add(guideMesh);
@@ -505,8 +499,10 @@ export class Renderer {
     // and the incoming road all fit on screen at once.
     // Tighter than the old 430/620: the references sell their art with big,
     // close silhouettes, and the extra units of field only diluted ours.
-    const targetWidth = portrait ? 352 : 458;
-    const targetHeight = portrait ? 442 : 382 + g.save.dungeon * 8;
+    // The hero must occupy ~6.5% of the screen height, as in the references:
+    // a 32-unit knight in a 470-unit frame, not the old 47-unit hero at 8.4%.
+    const targetWidth = portrait ? 372 : 492;
+    const targetHeight = portrait ? 470 : 424 + g.save.dungeon * 7;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const distH = targetWidth / (2 * tan * aspect);
     const distV = targetHeight / (2 * tan);
@@ -534,7 +530,9 @@ export class Renderer {
       fog.far = distance * 4.4;
     }
     this.sun.target.position.set(this.camX, 0, this.camY);
-    this.sun.position.set(this.camX + 280, 520, this.camY + 230);
+    // Low key from the left: long shadows across the grass, warm rim on the
+    // west faces and blue shadow sides.
+    this.sun.position.set(this.camX - 430, 300, this.camY + 250);
   }
 
   /**
@@ -544,18 +542,25 @@ export class Renderer {
    */
   private updateDayNight(_g: Game): void {
     const drift = Math.sin(this.time * 0.012) * 0.5 + 0.5;
-    // Late-afternoon key, not a midday ad shot: lower intensity and a nearly
-    // neutral sun colour leave the greens deep instead of lit to pastel.
-    this.sun.intensity = 1.46 + drift * 0.1;
-    this.sun.color.setHSL(0.1, 0.22, 0.72 + drift * 0.02);
-    this.hemi.intensity = 0.62 + drift * 0.04;
-    this.hemi.color.setHex(0xd3dbd4);
-    this.ambient.intensity = 0.15 + drift * 0.015;
-    this.fill.intensity = 0.3;
-    this.fill.color.setHex(0x9aaec4);
-    this.sunDisc.position.set(this.camX + 900, 760, this.camY - 900);
+    // Preparation is golden hour. A wave tips the same scene into dusk: the
+    // key drops, the blue fill rises, and the torches carry the camp. Enemies
+    // keep a warm rim so the horde stays readable against the dark grass.
+    const dusk = this.wavePhase ? 1 : 0;
+    this.sun.intensity = (2.3 + drift * 0.18) * (1 - dusk * 0.45);
+    this.sun.color.setHSL(0.078, 0.56 - dusk * 0.18, 0.64 - dusk * 0.05);
+    this.hemi.intensity = 0.98 + drift * 0.05 + dusk * 0.08;
+    this.hemi.color.setHex(dusk ? 0x6b86ab : 0x8ea6c2);
+    this.hemi.groundColor.setHex(dusk ? 0x2e3a44 : 0x4a4131);
+    this.ambient.intensity = 0.3 + drift * 0.015 + dusk * 0.05;
+    this.fill.intensity = 0.5 + dusk * 0.55;
+    this.fill.color.setHex(dusk ? 0x6f8fc9 : 0x6f93c4);
+    this.rim.position.set(this.camX + 240, 260, this.camY - 430);
+    this.rim.target.position.set(this.camX, 18, this.camY);
+    this.rim.intensity = 0.62 + dusk * 0.5;
+    this.sunDisc.position.set(this.camX - 1400, 520, this.camY + 800);
+    const flicker = 0.82 + Math.sin(this.time * 9.1) * 0.1 + Math.sin(this.time * 23.7) * 0.06;
     this.torchLights.forEach((light) => {
-      light.intensity = 0;
+      light.intensity = dusk * 260 * flicker;
     });
     // No vignette: on the saturated mint field the 8-bit falloff showed as a
     // brown horizontal band across the HUD line, and the ads have clean edges.
@@ -568,9 +573,32 @@ export class Renderer {
       this.scene.remove(this.donjonGroup);
       this.donjonGroup = null;
     }
-    const group = donjonModel(g.save.dungeon);
+    const group = kitDonjon(g.save.dungeon);
     group.position.set(g.keepX, 0, g.keepY);
     group.rotation.y = -0.1;
+    // Real kit props packed around the keep: pavilions, stores and a well fill
+    // the courtyard the way the reference ads do instead of leaving a lawn.
+    const campSpots: [string, number, number, number, number][] = [
+      ['tent', 40, -58, 46, 0.5],
+      ['tent', 36, 62, 54, -0.4],
+      ['tent', 38, -66, -52, 2.4],
+      ['barrel', 7, 34, 40, 0],
+      ['tent', 34, 96, -46, 1.2],
+      ['fence_wood_straight', 13, -34, 74, 0],
+      ['fence_wood_straight', 13, 34, 80, 0],
+      ['fence_wood_straight', 13, -96, 12, Math.PI / 2],
+      ['crate_A_big', 8, -84, 18, 0.3],
+      ['crate_A_big', 8, 42, 34, 0.4],
+      ['crate_B_small', 5, 47, 43, -0.3],
+      ['barrel', 7, -36, 39, 0],
+      ['building_well_blue', 22, -46, -38, 0.2],
+      ['flag_red', 36, 52, -34, 0.1],
+      ['crate_long_A', 7, -45, 56, 1.1],
+    ];
+    for (const [name, height, dx, dz, rot] of campSpots) {
+      const prop = campProp(name, height, dx, dz, rot);
+      if (prop) group.add(prop);
+    }
     this.scene.add(group);
     this.donjonGroup = group;
     this.donjonLevel = g.save.dungeon;
@@ -611,7 +639,7 @@ export class Renderer {
         view.ghost = null;
         view.key = key;
         if (slot.building) {
-          const group = buildingModel(slot.building.type, slot.building.tier, slot.building.branch);
+          const group = kitBuilding(slot.building.type, slot.building.tier, slot.building.branch);
           group.position.set(slot.x, 0, slot.y);
           group.rotation.y = 0.08;
           if (slot.building.hp <= 0) group.rotation.z = 0.12;
@@ -619,7 +647,7 @@ export class Renderer {
           view.group = group;
         } else if (g.isSlotUnlocked(slot)) {
           if (slot.kind !== 'free') {
-            const ghost = ghostModel(slot.kind);
+            const ghost = kitGhost(slot.kind);
             ghost.position.set(slot.x, 0, slot.y);
             this.scene.add(ghost);
             view.ghost = ghost;
@@ -637,7 +665,10 @@ export class Renderer {
         ring.rotation.x = -Math.PI / 2;
         ring.position.set(slot.x, 0.35, slot.y);
         this.scene.add(ring);
-        const glow = new THREE.Mesh(new THREE.CircleGeometry(radius - 3, 48), MAT.ringSoft.clone());
+        const glow = new THREE.Mesh(
+          new THREE.CircleGeometry(radius - 3, 48),
+          new THREE.MeshBasicMaterial({ color: 0xffd7a0, transparent: true, opacity: 0.05, depthWrite: false, toneMapped: false }),
+        );
         glow.rotation.x = -Math.PI / 2;
         glow.position.set(slot.x, 0.28, slot.y);
         this.scene.add(glow);
@@ -667,7 +698,7 @@ export class Renderer {
         const active = !!slot.task;
         (view.ring.material as THREE.MeshBasicMaterial).opacity = active ? 0.98 : nearby ? 0.9 : 0.66;
         (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color);
-        (view.glow!.material as THREE.MeshBasicMaterial).opacity = active ? 0.16 : nearby ? 0.09 : 0.05;
+        (view.glow!.material as THREE.MeshBasicMaterial).opacity = active ? 0.1 : nearby ? 0.045 : 0.025;
         (view.glow!.material as THREE.MeshBasicMaterial).color.setHex(color);
       }
       if (view.ghost) {
@@ -832,45 +863,6 @@ export class Renderer {
     };
   }
 
-  private updateVillagerBubbles(): void {
-    if (!this.bubbles.length) return;
-    const spots = this.scenery.villagerSpots;
-    if (!spots.length) return;
-    // Only emoji that every phone font ships: a missing glyph rendered as a
-    // grey placeholder pin above a villager.
-    const emoji = ['😄', '😀', '🙂', '❤️', '💬', '🍞'];
-    if (this.time > this.bubbleNext) {
-      this.bubbleNext = this.time + 2.4 + Math.random() * 1.8;
-      const count = 2 + Math.floor(Math.random() * 2);
-      for (let n = 0; n < count; n++) {
-        const slot = Math.floor(Math.random() * this.bubbles.length);
-        let who = Math.floor(Math.random() * spots.length);
-        // One bubble per villager: two slots used to pick the same person and
-        // the two pills stacked into a single blob.
-        for (let guard = 0; guard < 6 && this.bubbleWho.includes(who); guard++) who = Math.floor(Math.random() * spots.length);
-        this.bubbleWho[slot] = who;
-        this.bubbleUntil[slot] = this.time + 2.6 + Math.random() * 1.4;
-        this.bubbles[slot].textContent = emoji[Math.floor(Math.random() * emoji.length)];
-      }
-    }
-    for (let i = 0; i < this.bubbles.length; i++) {
-      const el = this.bubbles[i];
-      const who = this.bubbleWho[i];
-      const spot = who >= 0 ? spots[who] : undefined;
-      if (!spot || this.time > this.bubbleUntil[i]) {
-        el.style.opacity = '0';
-        continue;
-      }
-      const p = this.project(spot.x, spot.z, 36);
-      if (!p.visible) {
-        el.style.opacity = '0';
-        continue;
-      }
-      el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
-      el.style.opacity = '1';
-    }
-  }
-
   private updateLabels(g: Game): void {
     const seen = new Set<string>();
     for (const slot of g.slots) {
@@ -895,13 +887,13 @@ export class Renderer {
         const def = BUILDINGS[b.type];
         const name = pick({ fr: def.names.fr[Math.min(def.names.fr.length - 1, b.tier - 1)], en: def.names.en[Math.min(def.names.en.length - 1, b.tier - 1)] });
         const cost = action ? `<i class="coin-ico">◉</i> ${esc(fmt(action.cost))}` : esc(t('common.max'));
-        html = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost">${cost}</span>`;
+        html = `<strong>${iconFor(def.icon)} ${esc(name)}</strong><span class="slot-cost">${cost}</span>`;
         title = `${name} — ${pick(def.desc)}`;
       } else if (slot.kind !== 'free') {
         const def = BUILDINGS[slot.kind];
         const name = pick({ fr: def.names.fr[0], en: def.names.en[0] });
         const cost = costForBuild(slot.kind, g.save.dungeon);
-        html = `<strong>${def.icon} ${esc(name)}</strong><span class="slot-cost"><i class="coin-ico">◉</i> ${esc(fmt(cost))}</span>`;
+        html = `<strong>${iconFor(def.icon)} ${esc(name)}</strong><span class="slot-cost"><i class="coin-ico">◉</i> ${esc(fmt(cost))}</span>`;
         title = pick(def.desc);
       } else {
         html = `<strong>${esc(t('slot.choose'))}</strong>`;
@@ -963,7 +955,7 @@ export class Renderer {
       el.className = `wave-arrow dir-${i}`;
       const count = g.plan?.groups.filter((group) => group.direction === i).reduce((sum, group) => sum + group.count, 0) ?? 0;
       const glyph = ['↑', '→', '↓', '←'][i];
-      el.innerHTML = `<span class="arrow-glyph">${glyph}</span><span>${count} ⚔</span>`;
+      el.innerHTML = `<span class="arrow-glyph">${glyph}</span><span>${count} ${iconFor('⚔️')}</span>`;
       el.title = t(directionNames[i]);
     });
   }
@@ -1029,8 +1021,11 @@ export class Renderer {
     this.time += dt;
     this.setQuality(g);
     this.scenery.rebuild(g.worldSize, g.save.dungeon, chapterOf(g.wave), g.keepX, g.keepY);
-    this.scenery.updateVillagers(this.time, g.keepX, g.keepY);
-    this.updateVillagerBubbles();
+    // Villageois désactivés : la pose bakée du pack se déforme à cette échelle
+    // (silhouette en tonneau). Les tentes, caisses et clôtures portent le camp
+    // tant qu'un personnage de village propre n'est pas intégré.
+    this.scenery.hideVillagers();
+    this.wavePhase = g.phase === 'wave';
     this.chapter = chapterOf(g.wave);
     this.worldSize = g.worldSize;
     this.syncDonjon(g);
@@ -1073,8 +1068,10 @@ export class Renderer {
     });
     this.updateLabels(g);
     if (this.composer && this.quality >= 0.9) {
+      this.renderer.info.reset();
       this.composer.render(dt);
     } else {
+      this.renderer.info.reset();
       this.renderer.render(this.scene, this.camera);
     }
     this.canvas.style.opacity = '1';
@@ -1135,6 +1132,34 @@ export class Renderer {
       }
     }
     return best;
+  }
+
+  /** Real renderer counters, for the ?debug=1 overlay and the perf budget test. */
+  stats(): { calls: number; triangles: number; textures: number; geometries: number; programs: number } {
+    const info = this.renderer.info;
+    return {
+      calls: info.render.calls,
+      triangles: info.render.triangles,
+      textures: info.memory.textures,
+      geometries: info.memory.geometries,
+      programs: info.programs?.length ?? 0,
+    };
+  }
+
+  /**
+   * Scene-pass counters only: no shadow map, no post quad. This is what
+   * "on screen" budgets mean, and it stays stable whatever quality the device
+   * negotiated. Draws one extra unbuffered frame, so call it from tests only.
+   */
+  measure(): { calls: number; triangles: number; textures: number; geometries: number; programs: number } {
+    const shadow = this.renderer.shadowMap.enabled;
+    this.renderer.shadowMap.enabled = false;
+    this.renderer.info.autoReset = true;
+    this.renderer.render(this.scene, this.camera);
+    const stats = this.stats();
+    this.renderer.info.autoReset = false;
+    this.renderer.shadowMap.enabled = shadow;
+    return stats;
   }
 
   worldToScreen(x: number, y: number): { x: number; y: number } {

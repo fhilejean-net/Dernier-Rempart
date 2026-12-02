@@ -164,3 +164,71 @@ Détail des choix : [DESIGN.md](DESIGN.md). Preuves : [docs/screenshots/](docs/s
 - [x] **Détails** : pièces `#e8b64a` et émission 0,38, poussière dorée plus rare et plus neutre, anneau du roi `#dcb56a` à 0,50.
 - [x] Vérifié : `npx tsc --noEmit`, `npm test` (22/22), `npm run build`, `check:i18n`, captures `pass11-portrait.png`, `pass11-desktop.png` (1280×720) et `pass11-fight.png` (roi contre pillards) regardées.
 - [ ] FPS téléphone réel, audio et scintillement filmé : toujours non mesurables ici. Aucun coût ajouté : mêmes meshes, mêmes lumières, aucune ombre supplémentaire.
+
+## T15. Vrais assets, palette mesurée et budgets (2 décembre 2026)
+
+Passes A0–A8 demandées par le client. Rapport honnête :
+[`docs/ART_REVIEW.md`](docs/ART_REVIEW.md).
+
+### A0 — fiche de style
+- [x] `docs/ART_BIBLE.md` : cadrage, échelles, k-means, ombres, listes
+  « à reproduire / à ne pas reproduire »
+- [x] `scripts/measure-art.mjs` + `docs/art/measurements.json`
+- [x] `docs/art/montage.png` régénéré avec la capture pass22
+- [x] Mesures de la passe : L 0,370 · S 0,327 · herbe H 103° S 0,36 V 0,39
+
+### A1 — vrais assets 3D
+- [x] KayKit Medieval Hexagon (kit unique, atlas 1K, meshopt) :
+  château, tours, murailles, maisons, tentes, barils, caisses, clôtures,
+  arbres, rochers, bannières
+- [x] KayKit Adventurers + Skeletons, Quaternius Wolf
+- [x] `scripts/build-assets.mjs` reproductible, `public/models/kaykit/` 2,26 Mo
+- [x] Licences dans CREDITS.md (CC0 / OFL)
+- [x] Donjon : 10 paliers par échelle + tours + murailles + porte + bannières
+- [ ] Arbres/rochers encore Kenney (deuxième style)
+
+### A2 — héros et ennemis
+- [x] Chevalier à pied casqué (visage cartoon masqué), cape sombre, épée
+- [x] 20 types d'ennemis mappés sur 4 corps + loup, teintes par archétype
+- [x] 40 skinned max + foule instanciée par pose bakée
+- [x] Clips repos / marche / course / attaque / mort / KO
+- [ ] Proportions adultes : le pack reste trapu (heaume ~3,5 têtes)
+- [ ] Araignées/dragons mappés sur le loup, à remplacer par de vrais modèles
+
+### A3 — monde et lumière
+- [x] Sol PBR 3 textures + splat map + routes texturées (herbe H 103°)
+- [x] Golden hour basse, ombres longues, contre-jour froid, brouillard chaud
+- [x] Une seule ombre (soleil), 4 torches ponctuelles au crépuscule
+- [x] Dithering, tone mapping ACES, étalonnage canvas fixe
+- [ ] Normale/rugosité du sol non branchées (feuilles absentes)
+- [ ] Profondeur de champ et collines de fond
+
+### A4 — camp vivant (partiel)
+- [x] 3 tentes, puits, clôtures, barils, caisses, charrette autour du Donjon
+- [x] Torches, bannières, feux de camp (scenery), anneau et flèche d'objectif
+- [ ] Villageois par métier : pose bakée déformée → foule désactivée
+- [ ] Fumée de cheminée, animaux, piles de ressources qui grossissent
+
+### A5 — UI sobre
+- [x] Bois / cuir / parchemin / or mat, Cinzel OFL embarquée
+- [x] 43 icônes SVG, emoji retirés de `ui.ts` / `panels.ts`
+- [x] Plots lisibles : pointillés blancs, prix, nom, état
+- [ ] Portraits de HUD encore illustratifs (à remplacer par des bustes SVG)
+
+### A6 — fun (déjà en place, non rejoué ici)
+- [x] Esquive, frénésie, combo, hit-stop, knockback, poussière/étincelles
+- [ ] Rejouer 15 minutes et corriger les moments ennuyeux (non fait cette passe)
+
+### A7 — performance
+- [x] `__drMeasure()` scène seule + overlay `?debug=1` avec FPS/calls/tris
+- [x] Test `tests/e2e/art-budget.spec.ts` : ≤ 150 calls, ≤ 300 k tris,
+  palette et poids `dist/` ≤ 12 Mo ; branché dans GitHub Actions
+- [x] Mesuré : **86 calls · 177 957 tris · 38 textures · dist 6,7 Mo**
+- [ ] FPS téléphone réel (rendu cloud logiciel non représentatif)
+
+### A8 — validation
+- [x] Captures portrait 390 × 844 et bureau 1280 × 720 (pass22)
+- [x] Montage avec les deux références
+- [x] Grille 1–5 honnête (moyenne 3,1 ; 3 critères sous 4)
+- [x] README, CREDITS, ART_BIBLE, ART_REVIEW, TODO à jour
+- [ ] Redéploiement + CI verte : déclenchés par le push, à vérifier ensuite

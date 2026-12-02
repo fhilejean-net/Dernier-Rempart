@@ -15,11 +15,16 @@
     "icons": "node scripts/gen-icons.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check": "npm run check:i18n && npm run test && npm run build",
-    "balance": "vite-node scripts/balance-bot.ts"
+    "balance": "vite-node scripts/balance-bot.ts",
+    "assets": "node scripts/build-assets.mjs"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.55.0",
     "@types/node": "^24.3.0",
+    "meshoptimizer": "^0.22.0",
     "sharp": "^0.34.5",
     "typescript": "^5.9.2",
     "vite": "^7.1.3",

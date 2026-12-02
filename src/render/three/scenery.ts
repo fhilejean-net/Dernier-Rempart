@@ -4,7 +4,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
 import { approachLanes, distanceToLanes } from '../../data/lanes';
 import { SLOTS } from '../../data/buildings';
-import { makeGrassDetailTexture, makeMeadowTexture } from './groundTexture';
+import { makeGrassDetailTexture, makeMeadowTexture, makeSplatTexture } from './groundTexture';
+import { ASSETS } from './assets';
+import { bakeCrowd } from './actors';
 
 type ModelName = 'tree_default' | 'tree_detailed' | 'tree_cone' | 'tree_oak' | 'rock_largeA' | 'rock_largeC' | 'rock_smallA' | 'plant_bushDetailed' | 'grass' | 'stump_round';
 type LoadedModel = { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] };
@@ -80,6 +82,7 @@ export class Scenery {
   private ground: THREE.Group | null = null;
   private groundMap: THREE.Texture | null = null;
   private groundDetail: THREE.Texture | null = null;
+  private groundSplat: THREE.Texture | null = null;
   private models = new Map<ModelName, LoadedModel>();
   private ready = false;
   private worldSize = 900;
@@ -91,6 +94,7 @@ export class Scenery {
   private villagerQuat = new THREE.Quaternion();
   private villagerPos = new THREE.Vector3();
   private villagerScale = new THREE.Vector3(1, 1, 1);
+  private villagerScaleBase = 1;
   /** World positions of the crowd, for the speech bubbles. */
   villagerSpots: { x: number; z: number }[] = [];
   private dungeon = 1;
@@ -161,36 +165,27 @@ export class Scenery {
     this.buildFlowers(worldSize, dungeon, chapter);
   }
 
+  /** Hide the baked crowd until a clean villager rig is integrated. */
+  hideVillagers(): void {
+    if (this.villagers) this.villagers.visible = false;
+  }
+
   /** Villagers looping the fort: pure costume, no gameplay weight. */
   updateVillagers(time: number, cx: number, cz: number): void {
     if (!this.villagers) {
-      const part = (geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry => {
-        const flat = geo.toNonIndexed();
-        const count = flat.getAttribute('position').count;
-        const colors = new Float32Array(count * 3);
-        const c = new THREE.Color(hex);
-        for (let i = 0; i < colors.length; i += 3) {
-          colors[i] = c.r;
-          colors[i + 1] = c.g;
-          colors[i + 2] = c.b;
-        }
-        flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        flat.deleteAttribute('uv');
-        return flat;
-      };
-      const parts = [
-        part(new THREE.BoxGeometry(6.4, 8, 5).translate(0, 5.4, 0), 0x3f6fae),
-        part(new THREE.BoxGeometry(2.2, 5.4, 2.2).translate(-4.4, 6, 0), 0x3f6fae),
-        part(new THREE.BoxGeometry(2.2, 5.4, 2.2).translate(4.4, 6, 0), 0x3f6fae),
-        part(new THREE.BoxGeometry(2.4, 4, 2.4).translate(-1.8, 2, 0), 0x3a2c22),
-        part(new THREE.BoxGeometry(2.4, 4, 2.4).translate(1.8, 2, 0), 0x3a2c22),
-        part(new THREE.SphereGeometry(3.2, 8, 6).translate(0, 12.6, 0), 0xe8b48a),
-        part(new THREE.ConeGeometry(4, 3.4, 8).translate(0, 15.9, 0), 0xd9b26a),
-      ];
-      const geo = mergeGeometries(parts, false);
-      if (!geo) return;
-      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
-      const mesh = new THREE.InstancedMesh(geo, mat, 14);
+      // Real cooked-pose peasants instead of blue boxes with straw hats: the
+      // crowd is one baked skinned geometry, so it stays at one draw call.
+      const crowd = bakeCrowd('rogue_hooded') ?? bakeCrowd('rogue');
+      let mesh: THREE.InstancedMesh | null = null;
+      if (crowd) {
+        mesh = new THREE.InstancedMesh(crowd.geometry, crowd.material, 14);
+        this.villagerScaleBase = 27 / Math.max(0.1, crowd.height);
+      } else {
+        const geo = new THREE.BoxGeometry(7, 16, 5).translate(0, 8, 0);
+        const mat = new THREE.MeshStandardMaterial({ color: 0x4a4438, roughness: 0.95 });
+        mesh = new THREE.InstancedMesh(geo, mat, 14);
+        this.villagerScaleBase = 1;
+      }
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
@@ -229,7 +224,7 @@ export class Scenery {
       // Adults, not dolls: at 0.64 a villager stood knee-high to the fence and
       // read as a toy next to the king. 1.25 keeps them clearly smaller than a
       // raider while still reading as people at the gate.
-      const scale = 1.25 + (i % 4) * 0.06;
+      const scale = this.villagerScaleBase * (0.94 + (i % 4) * 0.03);
       this.villagerScale.set(scale, scale, scale);
       this.villagerMatrix.compose(this.villagerPos, this.villagerQuat, this.villagerScale);
       mesh.setMatrixAt(i, this.villagerMatrix);
@@ -282,38 +277,64 @@ export class Scenery {
     this.groundDetail?.dispose();
     const detail = makeGrassDetailTexture();
     this.groundDetail = detail;
-    const grassMat = new THREE.MeshStandardMaterial({ map: meadow, color: 0xffffff, roughness: 0.98, metalness: 0 });
+    const splat = makeSplatTexture(size * 13 + dungeon * 37 + chapter * 7);
+    this.groundSplat?.dispose();
+    this.groundSplat = splat;
+    const ground = ASSETS.ground;
+    // PBR detail over the painted macro map: real grass blades, mud and rock
+    // sampled in world space, so the field has actual material at the hero's
+    // feet instead of one flat painted carpet.
+    const grassMat = new THREE.MeshStandardMaterial({
+      map: meadow,
+      color: 0xffffff,
+      roughness: 0.96,
+      metalness: 0,
+      normalMap: ground.grassNormal ?? undefined,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: ground.grassRough ?? undefined,
+    });
+    if (ground.grassNormal) ground.grassNormal.repeat.set(34, 34);
+    if (ground.grassRough) ground.grassRough.repeat.set(34, 34);
+    if (ground.grass) ground.grass.repeat.set(1, 1);
+    if (ground.dirt) ground.dirt.repeat.set(1, 1);
+    if (ground.rock) ground.rock.repeat.set(1, 1);
     // Multiply a tiny tiling grass grain over the painted field: blade detail
     // at the hero's feet without repeating the large shapes. Two coprime
     // scales hide the tile, and a distance fade stops the grain from aliasing
     // into shimmer on the far meadow.
     grassMat.onBeforeCompile = (shader) => {
       shader.uniforms.grassDetail = { value: detail };
+      shader.uniforms.uGrass = { value: ground.grass ?? detail };
+      shader.uniforms.uMud = { value: ground.dirt ?? detail };
+      shader.uniforms.uRock = { value: ground.rock ?? detail };
+      shader.uniforms.uSplat = { value: splat };
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying float vGroundDist;')
-        .replace('#include <fog_vertex>', '#include <fog_vertex>\nvGroundDist = - mvPosition.z;');
+        .replace('#include <common>', '#include <common>\nvarying float vGroundDist;\nvarying vec2 vGroundXZ;')
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\nvGroundDist = - mvPosition.z;\nvGroundXZ = (modelMatrix * vec4(position, 1.0)).xz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D grassDetail;\nvarying float vGroundDist;')
+        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D grassDetail;\nuniform sampler2D uGrass;\nuniform sampler2D uMud;\nuniform sampler2D uRock;\nuniform sampler2D uSplat;\nvarying float vGroundDist;\nvarying vec2 vGroundXZ;')
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
-          float grainA = dot(texture2D(grassDetail, vMapUv * 41.0).rgb, vec3(0.3333));
-          float grainB = dot(texture2D(grassDetail, vMapUv * 67.0 + vec2(0.37, 0.71)).rgb, vec3(0.3333));
-          float grain = (grainA + grainB) * 0.5;
-          float grainFade = 1.0 - smoothstep(500.0, 1200.0, vGroundDist);
-          diffuseColor.rgb *= 1.0 + (grain * 1.3 - 1.0) * 0.15 * grainFade;
-          // Broad tonal drift. The painted 2048 texture carries every shape,
-          // but under the sun it still read as one flat green sheet; this
-          // interference pattern gives sun-bleached and shaded patches with
-          // no extra texture sample and no draw call.
-          float mottleA = sin(vMapUv.x * 23.0 + 1.7) * cos(vMapUv.y * 17.0 - 0.4);
-          float mottleB = sin(vMapUv.x * 61.0 - 2.3) * cos(vMapUv.y * 43.0 + 1.1);
-          float mottle = clamp(mottleA * 0.04 + mottleB * 0.018, -0.055, 0.055);
-          diffuseColor.rgb *= 1.0 + mottle;
-          diffuseColor.rgb += vec3(0.03, 0.024, -0.01) * smoothstep(0.35, 0.9, mottleA);`,
+          vec2 worldUv = vGroundXZ;
+          // Two coprime scales: blade-level detail up close, no readable tile.
+          vec3 grassA = texture2D(uGrass, worldUv / 37.0).rgb;
+          vec3 grassB = texture2D(uGrass, worldUv / 12.5).rgb;
+          vec3 grass = mix(grassA, grassB, 0.34);
+          // The macro map is now only a tonal mask: the PBR grass carries the
+          // colour, otherwise the painted carpet wins and the field stays flat.
+          float macro = dot(diffuseColor.rgb, vec3(0.3333));
+          diffuseColor.rgb = grass * (0.72 + macro * 0.6);
+          // Worn earth only where the splat mask says so, and never strong
+          // enough to turn the whole meadow into a dirt lot.
+          float dirt = smoothstep(0.58, 0.95, texture2D(uSplat, vMapUv).r);
+          vec3 mud = texture2D(uMud, worldUv / 61.0).rgb;
+          diffuseColor.rgb = mix(diffuseColor.rgb, mud * 0.62, dirt * 0.4);
+          float grainFade = 1.0 - smoothstep(600.0, 1500.0, vGroundDist);
+          diffuseColor.rgb *= 1.0 + (texture2D(grassDetail, vMapUv * 53.0).r - 0.5) * 0.12 * grainFade;`,
         );
     };
-    grassMat.customProgramCacheKey = () => 'meadow-detail';
+    grassMat.customProgramCacheKey = () => 'pbr-meadow';
     const terrain = new THREE.Mesh(new THREE.PlaneGeometry(size + 760, size + 760, 1, 1), grassMat);
     terrain.rotation.x = -Math.PI / 2;
     terrain.position.set(size / 2, -0.25, size / 2);
@@ -328,8 +349,24 @@ export class Scenery {
     // field pop instead of reading as a brown-grey military map.
     // Dusty sand, not cream: the cream paths were the brightest thing on the
     // field and pushed the whole frame towards the storybook palette.
-    const earthMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xb6a07a, roughness: 1, metalness: 0 }), 5);
-    const roadMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xd2c1a0, roughness: 0.96, metalness: 0 }), 6);
+    const earthMat = groundLayer(
+      new THREE.MeshStandardMaterial({ color: 0x8a7355, roughness: 1, metalness: 0, map: ground.dirt ?? undefined }),
+      5,
+    );
+    const roadMat = groundLayer(
+      new THREE.MeshStandardMaterial({
+        color: 0xc9b28a,
+        roughness: 0.94,
+        metalness: 0,
+        map: ground.dirt ?? undefined,
+        normalMap: ground.dirtNormal ?? undefined,
+        normalScale: new THREE.Vector2(0.7, 0.7),
+        roughnessMap: ground.dirtRough ?? undefined,
+      }),
+      6,
+    );
+    if (roadMat.map) roadMat.map.repeat.set(0.055, 0.055);
+    if (roadMat.normalMap) roadMat.normalMap.repeat.set(0.055, 0.055);
     for (const lane of lanes) {
       const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 34, 0.5), earthMat);
       shoulder.receiveShadow = true;
@@ -395,14 +432,22 @@ export class Scenery {
       g.add(road);
     }
 
-    // Packed-earth apron under the keep. The Donjon model already brings its
-    // own paved courtyard; a large cobbled disc here made a beige ring around
-    // the camp that read as a moat of sand. Keep it small and earthy instead.
-    const plazaR = 78 + dungeon * 3;
-    const plazaGeo = this.scaleUv(new THREE.CircleGeometry(plazaR, 40), (plazaR * 2) / 44);
-    const plaza = new THREE.Mesh(plazaGeo, earthMat);
+    // Tight gravel yard under the keep only: a wide disc read as a black
+    // crater at the game camera and hid the grass that gives the camp scale.
+    const plazaR = 42 + dungeon * 1.5;
+    const plazaGeo = this.scaleUv(new THREE.CircleGeometry(plazaR, 32), (plazaR * 2) / 44);
+    const yardMat = new THREE.MeshStandardMaterial({
+      color: 0xa8916c,
+      roughness: 1,
+      metalness: 0,
+      map: ground.dirt ?? undefined,
+      normalMap: ground.dirtNormal ?? undefined,
+      roughnessMap: ground.dirtRough ?? undefined,
+    });
+    if (yardMat.map) yardMat.map.repeat.set(0.09, 0.09);
+    const plaza = new THREE.Mesh(plazaGeo, groundLayer(yardMat, 5));
     plaza.rotation.x = -Math.PI / 2;
-    plaza.scale.set(1.08, 0.82, 1);
+    plaza.scale.set(1.05, 0.9, 1);
     plaza.position.set(this.keepX, 0.12, this.keepY);
     plaza.receiveShadow = true;
     g.add(plaza);
