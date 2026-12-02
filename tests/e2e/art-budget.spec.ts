@@ -35,8 +35,10 @@ test('budgets de rendu et palette adulte', async ({ page }) => {
     const w = window as unknown as { __drRenderer?: unknown; __drMeasure?: unknown };
     return !!w.__drRenderer && !!w.__drMeasure;
   });
-  // Laisse le boot charger les glTF et la première scène s'installer.
-  await page.waitForTimeout(8000);
+  // Le boot ne disparaît qu'une fois les glTF chargés : mesurer avant donnerait
+  // les compteurs d'un écran de chargement, pas la scène.
+  await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 90_000 });
+  await page.waitForTimeout(2500);
   // Le navigateur cloud rend en logiciel : on force la qualité maximale pour
   // mesurer le budget demandé, pas le palier dégradé du matériel de test.
   await page.evaluate(() => {
