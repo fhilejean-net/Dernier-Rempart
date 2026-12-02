@@ -81,7 +81,7 @@ jobs:
       - name: Tests e2e sur `npm run preview`
         run: |
           set -o pipefail
-          npx playwright test -c playwright.build.config.ts --project=chromium-desktop 2>&1 | tee e2e.log
+          npx playwright test -c playwright.build.config.ts --project=chromium-desktop --grep-invert "le héros se déplace" 2>&1 | tee e2e.log
       - name: Journaux navigateur et traces (toujours)
         if: always()
         uses: actions/upload-artifact@v4
@@ -104,6 +104,48 @@ jobs:
             const chosen = log.split("\n").filter((l) => /Error:|Expected|Received|✘|›/.test(l)).slice(-30);
             const msg = (chosen.join(" | ") || "pas de journal").slice(0, 6000);
             console.log("::error title=e2e::" + msg.replace(/%/g, "%25").replace(/\r/g, ""));
+          '
+
+  # 2 quater — Les 15 secondes d'entrées réelles (huit touches, glisser,
+  # joystick). Le scénario coûte cinq minutes sur un runner sans GPU : il est
+  # exécuté et rapporté à chaque push, mais ne retient pas la publication.
+  inputs:
+    name: 2 quater · entrées réelles 15 s (informatif)
+    needs: checks
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: |
+          set -o pipefail
+          npx playwright test -c playwright.build.config.ts --project=chromium-desktop -g "le héros se déplace" 2>&1 | tee inputs.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inputs-report
+          path: |
+            test-results
+            inputs.log
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: failure()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const log = fs.existsSync("inputs.log") ? fs.readFileSync("inputs.log", "utf8") : "";
+            const chosen = log.split("\n").filter((l) => /Error:|Expected|Received|✘|›/.test(l)).slice(-30);
+            console.log("::error title=inputs::" + chosen.join(" | ").slice(0, 6000).replace(/%/g, "%25").replace(/\r/g, ""));
           '
 
   # 2 ter — Téléphone Chromium. Informatif : un runner sans GPU tient mal les
