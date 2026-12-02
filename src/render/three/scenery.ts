@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { normalizeForMerge } from './materials';
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
 import { approachLanes, distanceToLanes } from '../../data/lanes';
 import { SLOTS } from '../../data/buildings';
@@ -54,7 +55,7 @@ function prepareModel(object: THREE.Object3D): LoadedModel {
   const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
   object.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
-    const geometry = child.geometry.clone();
+    const geometry = normalizeForMerge(child.geometry);
     geometry.applyMatrix4(child.matrixWorld);
     const material = Array.isArray(child.material) ? child.material[0] : child.material;
     const list = groups.get(material) ?? [];

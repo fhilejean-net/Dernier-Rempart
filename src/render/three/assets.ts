@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { floatAttribute } from './materials';
 
 /**
  * Real CC0 assets replace the code-built primitives.
@@ -203,14 +204,31 @@ function mergeSkinned(root: THREE.Group): void {
   for (const mesh of meshes) {
     const geometry = mesh.geometry.clone();
     const count = geometry.getAttribute('position').count;
-    if (!geometry.getAttribute('uv')) geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-    if (!geometry.getAttribute('skinIndex')) {
+    const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
+    if (!uv) geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    else if (!(uv.array instanceof Float32Array)) geometry.setAttribute('uv', floatAttribute(uv));
+    const normal = geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
+    if (normal && !(normal.array instanceof Float32Array)) geometry.setAttribute('normal', floatAttribute(normal));
+    const skinIndex = geometry.getAttribute('skinIndex') as THREE.BufferAttribute | undefined;
+    if (!skinIndex) {
       geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(count * 4), 4));
+    } else if (!(skinIndex.array instanceof Uint16Array)) {
+      const packed = new Uint16Array(count * 4);
+      for (let i = 0; i < count; i++) for (let c = 0; c < 4; c++) packed[i * 4 + c] = skinIndex.getComponent(i, c);
+      geometry.setAttribute('skinIndex', new THREE.BufferAttribute(packed, 4));
     }
-    if (!geometry.getAttribute('skinWeight')) {
+    const skinWeight = geometry.getAttribute('skinWeight') as THREE.BufferAttribute | undefined;
+    if (!skinWeight) {
       const weights = new Float32Array(count * 4);
       for (let i = 0; i < count; i++) weights[i * 4] = 1;
       geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+    } else if (!(skinWeight.array instanceof Float32Array)) {
+      geometry.setAttribute('skinWeight', floatAttribute(skinWeight));
+    }
+    // Extra streams (tangents, colours) differ between the pack's meshes and
+    // would make the merge fail on an attribute the material never reads.
+    for (const name of Object.keys(geometry.attributes)) {
+      if (!['position', 'normal', 'uv', 'skinIndex', 'skinWeight'].includes(name)) geometry.deleteAttribute(name);
     }
     // The exporter keeps every mesh in bind space with an identity node.
     geometries.push(geometry);
