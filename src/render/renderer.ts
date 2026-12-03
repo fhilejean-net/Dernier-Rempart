@@ -12,8 +12,10 @@ import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
 import { GeoBuilder, MAT, windUniform } from './three/materials';
 import { GROWTH, KIT_FOOT, KIT_HEIGHT, kitBuilding, kitDonjon, kitGhost, campProp, collapse, kitMaterial } from './three/kit';
+import { buildPit, buildTrainingGround } from './three/zones';
+import { trainingUnlocked, pitUnlocked, trainingUpgradePoint, pitUpgradePoint, trainingUpgradeCost, pitUpgradeCost, upgradeTraining, upgradePit } from '../game/field-zones';
 import { geometryIssues, geometryProfile } from './three/merge';
-import { auditIssues, auditScene, type AuditReport } from './scene-audit';
+import { auditIssues, auditScene, framingIssues, type AuditReport } from './scene-audit';
 import { fitDistance } from './camera-frame';
 import type { BuildingType } from '../types';
 import { EnemyViews, HeroView } from './three/actors';
@@ -120,6 +122,14 @@ export class Renderer {
   private donjonKeepX = 0;
   private donjonKeepY = 0;
   private ramparts: THREE.Group | null = null;
+  private trainingGroup: THREE.Group | null = null;
+  private trainingLevel = 0;
+  private trainingAnimated: THREE.Object3D[] = [];
+  private pitGroup: THREE.Group | null = null;
+  private pitLevel = 0;
+  private pitAnimated: THREE.Object3D[] = [];
+  private upgradeRings: THREE.Mesh[] = [];
+  private trainingZoom = 1;
   private galleryKey = '';
   readonly gallery = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === 'gallery';
   private rampartKey = '';
@@ -141,6 +151,12 @@ export class Renderer {
   private slotLabels = new Map<string, HTMLElement>();
   private damageAlerts = new Map<string, HTMLElement>();
   readonly damageGallery = typeof location !== 'undefined' && new URLSearchParams(location.search).get('view') === 'damage';
+  /** E3: one building, one tier, neutral studio background, fixed camera. */
+  readonly tierGallery = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === 'tiers';
+  private tierScene: THREE.Scene | null = null;
+  private tierCamera: THREE.PerspectiveCamera | null = null;
+  private tierType: BuildingType = 'archers';
+  private tierNumber = 1;
   private damageCells: { label: string; group: THREE.Group }[] = [];
   private sootLight?: THREE.MeshStandardMaterial;
   private sootHeavy?: THREE.MeshStandardMaterial;
@@ -321,7 +337,8 @@ export class Renderer {
     }
 
     this.scenery = new Scenery(this.scene);
-    this.heroView.group.userData.scaleAudit = 'hero';
+    if (this.tierGallery) this.buildTierStudio();
+    // HeroView tags its visual child; the group also carries the ground ring.
     this.scene.add(this.heroView.group);
 
     // Wheel / pinch zoom between 0.7 and 1.4, remembered.
@@ -548,6 +565,10 @@ export class Renderer {
     this.renderer.setSize(this.cssW, this.cssH, false);
     this.camera.aspect = this.cssW / this.cssH;
     this.camera.updateProjectionMatrix();
+    if (this.tierCamera) {
+      this.tierCamera.aspect = this.cssW / this.cssH;
+      this.tierCamera.updateProjectionMatrix();
+    }
     this.composer?.setSize(this.cssW, this.cssH);
     this.composer?.setPixelRatio(this.dpr * renderScale);
     this.particleMat.uniforms.uPixelRatio.value = this.dpr * renderScale;
@@ -616,11 +637,19 @@ export class Renderer {
     // the tallest building stays under 45 % of the frame. The old 424×492
     // frame at 35° filled the screen with two houses; these numbers roughly
     // double the visible ground (verified by test/camera.test.ts).
-    const targetWidth = portrait ? 540 : 760;
-    const targetHeight = portrait ? 690 : 660 + g.save.dungeon * 8;
+    // E1 — contain framing. The vertical target is fixed (640 units) on every
+    // landscape screen, so an ultra-wide monitor reveals more ground instead
+    // of enlarging the hero. The Donjon no longer inflates the target with its
+    // level: a taller keep must stay inside the same diorama.
+    const targetWidth = portrait ? 360 : 760;
+    const targetHeight = portrait ? 700 : 640;
     // User zoom 0.7–1.4 multiplies the fitted distance.
     this.zoomFactor += (this.zoomTarget - this.zoomFactor) * Math.min(1, dt * 9);
-    const distance = fitDistance({ fov: this.camera.fov, aspect, targetWidth, targetHeight, zoom: this.zoomFactor });
+    let distance = fitDistance({ fov: this.camera.fov, aspect, targetWidth, targetHeight, zoom: this.zoomFactor });
+    // E6.2 — a light push-in while the king trains, eased both ways.
+    const wantZoom = g.zones?.training.active ? 1.15 : 1;
+    this.trainingZoom += (wantZoom - this.trainingZoom) * Math.min(1, dt * 3);
+    distance /= this.trainingZoom;
     this.zoom = 720 / distance;
     const follow = Math.min(1, dt * 4.2);
     this.camX += (g.hero.x - this.camX) * follow;
@@ -728,10 +757,63 @@ export class Renderer {
     };
   }
 
+  /** Projected screen box of an object, in CSS pixels. */
+  private projectedBox(object: THREE.Object3D): { width: number; height: number; pctH: number; pctW: number } | null {
+    const box = new THREE.Box3().setFromObject(object);
+    if (box.isEmpty()) return null;
+    const corners: THREE.Vector3[] = [];
+    for (const x of [box.min.x, box.max.x]) {
+      for (const y of [box.min.y, box.max.y]) {
+        for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z).project(this.camera));
+      }
+    }
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const corner of corners) {
+      if (corner.z > 1) continue;
+      minX = Math.min(minX, (corner.x * 0.5 + 0.5) * this.cssW);
+      maxX = Math.max(maxX, (corner.x * 0.5 + 0.5) * this.cssW);
+      minY = Math.min(minY, (-corner.y * 0.5 + 0.5) * this.cssH);
+      maxY = Math.max(maxY, (-corner.y * 0.5 + 0.5) * this.cssH);
+    }
+    if (!Number.isFinite(minX)) return null;
+    const width = maxX - minX;
+    const height = maxY - minY;
+    return { width, height, pctH: (height / this.cssH) * 100, pctW: (width / this.cssW) * 100 };
+  }
+
+  /** Screen height of a vertical segment through the object's centre. */
+  private projectedHeight(object: THREE.Object3D): { width: number; height: number; pctH: number; pctW: number } | null {
+    const box = new THREE.Box3().setFromObject(object);
+    if (box.isEmpty()) return null;
+    const cx = (box.min.x + box.max.x) / 2;
+    const cz = (box.min.z + box.max.z) / 2;
+    const bottom = new THREE.Vector3(cx, box.min.y, cz).project(this.camera);
+    const top = new THREE.Vector3(cx, box.max.y, cz).project(this.camera);
+    if (bottom.z > 1 || top.z > 1) return null;
+    const height = Math.abs((-top.y * 0.5 + 0.5) - (-bottom.y * 0.5 + 0.5)) * this.cssH;
+    return { width: height, height, pctH: (height / this.cssH) * 100, pctW: (height / this.cssW) * 100 };
+  }
+
   /** Every category in the real scene, in hero heights, with per-instance scales. */
-  sceneAudit(): AuditReport & { issues: string[] } {
+  sceneAudit(): AuditReport & { issues: string[]; framing: string[]; aspect: number } {
+    this.scene.updateMatrixWorld(true);
     const report = auditScene(this.scene, HERO_HEIGHT);
-    return { ...report, issues: auditIssues(report) };
+    let hero: THREE.Object3D | undefined;
+    this.scene.traverse((object) => {
+      if (!hero && object.userData?.scaleAudit === 'hero') hero = object;
+    });
+    if (hero) report.heroScreen = this.projectedBox(hero) ?? undefined;
+    // The keep is judged by its silhouette height at its centre (a vertical
+    // segment), not by the depth of its whole box: at a 52° camera the roof
+    // offset of a deep castle otherwise reads as a second building's height.
+    if (this.donjonGroup) report.donjonScreen = this.projectedHeight(this.donjonGroup) ?? undefined;
+    const aspect = this.cssW / this.cssH;
+    return {
+      ...report,
+      issues: auditIssues(report),
+      framing: framingIssues(report, aspect, report.donjonScreen),
+      aspect,
+    };
   }
 
   /**
@@ -873,26 +955,29 @@ export class Renderer {
       this.donjonGroup = null;
     }
     const group = kitDonjon(g.save.dungeon);
+    // Tag the keep mesh only, before the courtyard props are added: the tents
+    // are not part of the Donjon's height or footprint.
+    let keepTagged = false;
+    group.traverse((child) => {
+      if (!keepTagged && child instanceof THREE.Mesh) {
+        child.userData.scaleAudit = 'donjon';
+        keepTagged = true;
+      }
+    });
     group.position.set(g.keepX, 0, g.keepY);
     group.rotation.y = -0.1;
+    const donjonScale = (group.userData.baseScale as THREE.Vector3 | undefined) ?? group.scale.clone();
+    group.scale.copy(donjonScale);
     // Real kit props packed around the keep: pavilions, stores and a well fill
     // the courtyard the way the reference ads do instead of leaving a lawn.
+    // Two modest pavilions and a barrel: the courtyard used to be a car boot
+    // sale of 22-unit wells and floating planks that read as a giant spoon at
+    // the game camera. Everything here stays below one hero height.
     const campSpots: [string, number, number, number, number][] = [
-      ['tent', 40, -58, 46, 0.5],
-      ['tent', 36, 62, 54, -0.4],
-      ['tent', 38, -66, -52, 2.4],
-      ['barrel', 7, 34, 40, 0],
-      ['tent', 34, 96, -46, 1.2],
-      ['fence_wood_straight', 13, -34, 74, 0],
-      ['fence_wood_straight', 13, 34, 80, 0],
-      ['fence_wood_straight', 13, -96, 12, Math.PI / 2],
-      ['crate_A_big', 8, -84, 18, 0.3],
-      ['crate_A_big', 8, 42, 34, 0.4],
-      ['crate_B_small', 5, 47, 43, -0.3],
-      ['barrel', 7, -36, 39, 0],
-      ['building_well_blue', 22, -46, -38, 0.2],
-      ['flag_red', 36, 52, -34, 0.1],
-      ['crate_long_A', 7, -45, 56, 1.1],
+      ['tent', 24, -58, 46, 0.5],
+      ['tent', 22, 62, 54, -0.4],
+      ['barrel', 6, 34, 40, 0],
+      ['crate_A_big', 7, 42, 34, 0.4],
     ];
     // The courtyard props are merged on their own holder, never with the
     // already-merged keep: a second collapse over an existing merged mesh
@@ -905,7 +990,6 @@ export class Renderer {
     }
     collapse(courtyard);
     group.add(courtyard);
-    group.userData.scaleAudit = 'donjon';
     this.makeOccludable(group);
     this.scene.add(group);
     this.donjonGroup = group;
@@ -1121,6 +1205,81 @@ export class Renderer {
     }
   }
 
+  /**
+   * E6/E7 — the two field zones. Static geometry is one collapsed mesh per
+   * material; the few moving pieces are driven by userData.spin/bob. The two
+   * upgrade rings reuse the build-ring texture, so the whole addition costs
+   * no new texture.
+   */
+  private syncZones(g: Game, dt: number): void {
+    if (!g.zones) return;
+    const training = g.zones.training;
+    const pit = g.zones.pit;
+    const trainingVisible = trainingUnlocked(g);
+    const pitVisible = pitUnlocked(g);
+    if (trainingVisible && (!this.trainingGroup || this.trainingLevel !== training.level)) {
+      if (this.trainingGroup) this.scene.remove(this.trainingGroup);
+      const art = buildTrainingGround(training.level);
+      art.group.position.set(training.x, 0, training.y);
+      art.group.userData.scaleAudit = 'zone:training';
+      this.scene.add(art.group);
+      this.trainingGroup = art.group;
+      this.trainingAnimated = art.animated;
+      this.trainingLevel = training.level;
+    }
+    if (this.trainingGroup) {
+      this.trainingGroup.visible = trainingVisible;
+      this.trainingGroup.position.set(training.x, 0, training.y);
+      for (const piece of this.trainingAnimated) {
+        const spin = Number(piece.userData.spin ?? 0);
+        if (spin) piece.rotation.y += spin * dt;
+        const bob = Number(piece.userData.bob ?? 0);
+        if (bob) piece.position.y = Math.sin(this.time * 1.7) * bob;
+      }
+    }
+    if (pitVisible && (!this.pitGroup || this.pitLevel !== pit.level)) {
+      if (this.pitGroup) this.scene.remove(this.pitGroup);
+      const art = buildPit(pit.level);
+      art.group.position.set(pit.x, 0, pit.y);
+      art.group.userData.scaleAudit = 'zone:pit';
+      this.scene.add(art.group);
+      this.pitGroup = art.group;
+      this.pitAnimated = art.animated;
+      this.pitLevel = pit.level;
+    }
+    if (this.pitGroup) {
+      this.pitGroup.visible = pitVisible;
+      this.pitGroup.position.set(pit.x, 0, pit.y);
+      for (const piece of this.pitAnimated) {
+        const spin = Number(piece.userData.spin ?? 0);
+        if (spin) piece.rotation.y += spin * dt;
+      }
+    }
+    // Upgrade circles beside each zone: stand still to pay and improve.
+    const spots = [
+      { visible: trainingVisible && training.level < 5, point: trainingUpgradePoint(g), color: 0xffd166 },
+      { visible: pitVisible && pit.level < 5, point: pitUpgradePoint(g), color: 0xff9d7a },
+    ];
+    spots.forEach((spot, i) => {
+      let ring = this.upgradeRings[i];
+      if (!ring) {
+        ring = new THREE.Mesh(
+          new THREE.PlaneGeometry(1, 1),
+          new THREE.MeshBasicMaterial({ map: dashedRingTexture(), transparent: true, depthWrite: false, toneMapped: false }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        this.scene.add(ring);
+        this.upgradeRings[i] = ring;
+      }
+      ring.visible = spot.visible;
+      ring.position.set(spot.point.x, 0.4, spot.point.y);
+      const s = 150 * (1 + Math.sin(this.time * 2.4 + i) * 0.03);
+      ring.scale.set(s, s, 1);
+      (ring.material as THREE.MeshBasicMaterial).color.setHex(spot.color);
+      (ring.material as THREE.MeshBasicMaterial).opacity = 0.8;
+    });
+  }
+
   private syncSlots(g: Game): void {
     const seen = new Set<string>();
     for (const slot of g.slots) {
@@ -1160,11 +1319,10 @@ export class Renderer {
         }
       }
       if (!view.ring) {
-        const radius = BALANCE.buildRadius;
-        // White dashed plot, as in the reference ads: a tidy construction zone
-        // instead of the fat yellow hoop that read as a random decal.
+        // E2.7: one unit plane, scaled to the plot's own footprint each frame.
+        // The ring used to be a fixed 54-unit hoop for every building type.
         const ring = new THREE.Mesh(
-          new THREE.PlaneGeometry(radius * 2.34, radius * 2.34),
+          new THREE.PlaneGeometry(1, 1),
           new THREE.MeshBasicMaterial({ map: dashedRingTexture(), transparent: true, depthWrite: false, toneMapped: false }),
         );
         ring.rotation.x = -Math.PI / 2;
@@ -1172,6 +1330,7 @@ export class Renderer {
         this.scene.add(ring);
         view.ring = ring;
       }
+      const ringRadius = g.slotRadius(slot) * 2.34;
       view.ring.position.set(slot.x, 0.35, slot.y);
       const unlocked = g.isSlotUnlocked(slot);
       const empty = !slot.building && unlocked;
@@ -1189,7 +1348,7 @@ export class Renderer {
         // nothing left to buy lose the big circle entirely.
         const showRing = unlocked && (!slot.building || !!action || !!slot.task);
         view.ring.visible = showRing;
-        view.ring.scale.setScalar(pulse * (nearby ? 1 : 0.94));
+        view.ring.scale.set(ringRadius * pulse * (nearby ? 1 : 0.94), ringRadius * pulse * (nearby ? 1 : 0.94), 1);
         const active = !!slot.task;
         (view.ring.material as THREE.MeshBasicMaterial).opacity = active ? 0.98 : nearby ? 0.9 : 0.66;
         (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color);
@@ -1199,23 +1358,23 @@ export class Renderer {
         // the translucent tower must not swallow the hero. A gate ghost only
         // appears on approach: three towers floating at the far gates cost
         // draws and clutter without telling the player anything yet.
-        const heroInside = dist < BALANCE.buildRadius + 30;
+        const heroInside = dist < g.slotRadius(slot) + 30;
         view.ghost.visible = empty && !heroInside && (!slot.guard || nearby);
         view.ghost.position.y = 0.2 + (nearby ? Math.sin(this.time * 2.2) * 1.2 : 0);
       }
       if (view.group) {
         view.group.position.set(slot.x, 0, slot.y);
-        if (slot.building && slot.building.flash > 0) {
-          const s = 1 + Math.min(0.08, slot.building.flash * 0.1);
-          view.group.scale.setScalar(s);
-        } else {
-          view.group.scale.setScalar(1);
-        }
+        // Preserve the fitted height/footprint scale; only the build flash
+        // adds a temporary pulse on top of it.
+        const base = (view.group.userData.baseScale as THREE.Vector3 | undefined) ?? new THREE.Vector3(1, 1, 1);
+        const s = slot.building && slot.building.flash > 0 ? 1 + Math.min(0.08, slot.building.flash * 0.1) : 1;
+        view.group.scale.copy(base).multiplyScalar(s);
       }
       if (slot.task) {
         // The ring walks towards the next tier as the circle fills.
         const p = Math.max(0.02, slot.buildProgress);
-        view.ring!.scale.setScalar(0.9 + p * 0.12);
+        const s = ringRadius * (0.9 + p * 0.12);
+        view.ring!.scale.set(s, s, 1);
       }
     }
     for (const [id, view] of this.slotViews) {
@@ -1570,7 +1729,44 @@ export class Renderer {
     if (this.hpFills.instanceColor) this.hpFills.instanceColor.needsUpdate = true;
   }
 
+  /** Neutral, fixed-camera studio for the tier contact sheets (E3). */
+  private buildTierStudio(): void {
+    const params = new URLSearchParams(location.search);
+    this.tierType = (params.get('type') as BuildingType) || 'archers';
+    this.tierNumber = Math.max(1, Math.min(10, Number(params.get('tier') ?? 1)));
+    const scene = new THREE.Scene();
+    // Flat magenta key: the tier gate segments the building by this exact
+    // colour, so the contact sheets measure a real silhouette and not the
+    // studio floor.
+    scene.background = new THREE.Color(0xff00ff);
+    scene.add(new THREE.HemisphereLight(0xdfe7ff, 0x2a241c, 1.1));
+    const key = new THREE.DirectionalLight(0xfff1d6, 2.2);
+    key.position.set(-160, 260, 180);
+    key.castShadow = false;
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0x7fa4d8, 0.9);
+    rim.position.set(180, 120, -200);
+    scene.add(rim);
+    const building =
+      (this.tierType as string) === 'donjon'
+        ? kitDonjon(this.tierNumber)
+        : kitBuilding(this.tierType, Math.min(5, this.tierNumber), 0, false);
+    scene.add(building);
+    this.tierScene = scene;
+    this.tierCamera = new THREE.PerspectiveCamera(30, 1, 1, 4000);
+    const keep = (this.tierType as string) === 'donjon';
+    this.tierCamera.position.set(0, keep ? 190 : 105, keep ? 430 : 250);
+    this.tierCamera.lookAt(0, keep ? 78 : 42, 0);
+    this.tierCamera.updateMatrixWorld();
+    document.body.classList.add('tier-studio');
+  }
+
   draw(g: Game, dt: number): void {
+    if (this.tierGallery) {
+      this.time += dt;
+      if (this.tierScene && this.tierCamera) this.renderer.render(this.tierScene, this.tierCamera);
+      return;
+    }
     this.time += dt;
     this.setQuality(g);
     this.scenery.rebuild(g.worldSize, g.save.dungeon, chapterOf(g.wave), g.keepX, g.keepY);
@@ -1586,6 +1782,7 @@ export class Renderer {
     this.syncGallery(g);
     this.syncDamageGallery();
     this.syncSlots(g);
+    this.syncZones(g, dt);
     this.heroView.update(g.hero, g.save, dt, g.frenzy);
     this.updateGuide(g);
     this.enemies.update(g.enemies, dt);
@@ -1686,11 +1883,12 @@ export class Renderer {
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     if (!raycaster.ray.intersectPlane(plane, point)) return null;
     let best: SlotRuntime | null = null;
-    let bestDist = BALANCE.buildRadius * 1.25;
+    let bestDist = Infinity;
     for (const slot of g.slots) {
       if (slot.unlock > g.save.dungeon) continue;
+      const reach = g.slotRadius(slot) * 1.2;
       const d = Math.hypot(slot.x - point.x, slot.y - point.z);
-      if (d < bestDist) {
+      if (d < reach && d < bestDist) {
         bestDist = d;
         best = slot;
       }

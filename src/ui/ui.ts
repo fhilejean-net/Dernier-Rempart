@@ -30,9 +30,10 @@ import {
   upgradeDungeon,
 } from '../game/progress';
 import { buildingSprite, heroSprite } from '../render/sprites';
+import { setTrainingDomain, type TrainingDomain } from '../game/field-zones';
 import { achievementsPanel, basePanel, campaignPanel, crownPanel, esc, heroPanel, optionsPanel, questsPanel, relicsPanel, dailyToday } from './panels';
 
-type Kind = 'none' | 'kingdom' | 'reward' | 'defeat' | 'pause' | 'offline' | 'build' | 'branch' | 'info';
+type Kind = 'none' | 'kingdom' | 'reward' | 'defeat' | 'pause' | 'offline' | 'build' | 'branch' | 'info' | 'training';
 
 export class UI implements GameHost {
   game: Game | null = null;
@@ -46,6 +47,10 @@ export class UI implements GameHost {
   private waveEl!: HTMLElement;
   private objectiveEl!: HTMLElement;
   private baseStatusEl!: HTMLElement;
+  private zoneHud!: HTMLElement;
+  private zoneTitle!: HTMLElement;
+  private zoneBar!: HTMLElement;
+  private zoneValue!: HTMLElement;
   private objectiveLabel!: HTMLElement;
   private objectiveBar!: HTMLElement;
   private objectiveValue!: HTMLElement;
@@ -115,6 +120,10 @@ export class UI implements GameHost {
     this.waveEl = get('wave-label');
     this.objectiveEl = get('objective');
     this.baseStatusEl = get('base-status');
+    this.zoneHud = get('zone-hud');
+    this.zoneTitle = get('zone-title');
+    this.zoneBar = get('zone-bar');
+    this.zoneValue = get('zone-value');
     this.objectiveLabel = get('objective-label');
     this.objectiveBar = get('objective-bar');
     this.objectiveValue = get('objective-value');
@@ -160,6 +169,7 @@ export class UI implements GameHost {
     });
     (document.getElementById('btn-kingdom') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('base'));
     (document.getElementById('btn-menu') as HTMLButtonElement).addEventListener('click', () => this.showPause());
+    (document.getElementById('btn-pause') as HTMLButtonElement)?.addEventListener('click', () => this.showPause());
     (document.getElementById('btn-resources') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('base'));
     (document.getElementById('btn-crowns') as HTMLButtonElement).addEventListener('click', () => this.openKingdom('crowns'));
     // Tapping the prompt only shows the card. Building happens by standing in
@@ -272,6 +282,24 @@ export class UI implements GameHost {
       this.launchSub.innerHTML = g.phase === 'reward' ? icon('check', 'ui-ico tiny') : '…';
       this.launchBtn.disabled = true;
       this.launchBtn.classList.add('disabled');
+    }
+    // E6/E7: only one zone can be active at a time; show its gauge, not a
+    // permanent banner that would compete with the build HUD.
+    const z = g.zones;
+    if (z?.training.active) {
+      this.zoneHud.hidden = false;
+      this.zoneHud.classList.remove('pit');
+      this.zoneTitle.textContent = t('zone.training');
+      this.zoneBar.style.width = `${Math.min(100, z.training.fatigue)}%`;
+      this.zoneValue.textContent = `${t('zone.fatigue')} ${Math.round(z.training.fatigue)} %`;
+    } else if (z?.pit.active) {
+      this.zoneHud.hidden = false;
+      this.zoneHud.classList.add('pit');
+      this.zoneTitle.textContent = `${t('zone.pit')} · ${t('zone.streak')} ${z.pit.streak}`;
+      this.zoneBar.style.width = `${Math.max(0, Math.min(100, (z.pit.roundTime / 90) * 100))}%`;
+      this.zoneValue.textContent = `${Math.ceil(z.pit.roundTime)} s`;
+    } else {
+      this.zoneHud.hidden = true;
     }
     this.autoBtn.classList.toggle('on', save.auto);
     this.autoBtn.setAttribute('aria-pressed', String(save.auto));
@@ -497,7 +525,7 @@ export class UI implements GameHost {
   // ————— Modal shell —————
   private openModal(kind: Kind): void {
     this.modalKind = kind;
-    if (this.game && (this.game.phase === 'prep' || this.game.phase === 'wave')) this.game.paused = true;
+    if (this.game && (this.game.phase === 'prep' || this.game.phase === 'wave')) this.game.pauseGame();
     if (this.game) audio.play('click');
   }
 
@@ -507,6 +535,14 @@ export class UI implements GameHost {
     this.activeTab = tab;
     this.detailBuilding = null;
     this.openModal('kingdom');
+    this.renderModal();
+  }
+
+  /** E6: the hero has reached the training ring; pick the domain once. */
+  showTrainingChoice(domain: TrainingDomain): void {
+    if (!this.game || this.modalKind !== 'none') return;
+    void domain;
+    this.openModal('training');
     this.renderModal();
   }
 
@@ -531,7 +567,9 @@ export class UI implements GameHost {
     this.branchSlot = null;
     if (g) {
       g.radialSlot = null;
-      if (g.phase === 'prep' || g.phase === 'wave') g.paused = false;
+      // E5: closing a menu never drops the player straight back into a wave;
+      // a 3-second countdown runs first.
+      if (g.phase === 'prep' || g.phase === 'wave') g.resumeGame();
     }
     this.syncHud(true);
   }
@@ -603,12 +641,23 @@ export class UI implements GameHost {
         <div class="sheet-body pause-body">
           <p class="muted">${t('common.pauseDesc')}</p>
           <button class="btn gold" data-action="resume">${t('common.resume')}</button>
-          <button class="btn" data-action="kingdom">${icon('tower')} ${t('menu.title')}</button>
-          <button class="btn ghost" data-action="options">${icon('gear')} ${t('common.options')}</button>
-          <button class="btn ghost" data-action="fullscreen">${icon('expand')} ${t('opt.fullscreen')}</button>
+          <button class="btn" data-action="options">${icon('gear')} ${t('common.options')}</button>
+          <button class="btn ghost" data-action="retry">${icon('refresh')} ${t('common.retryWave')}</button>
+          <button class="btn ghost" data-action="quit">${t('common.quitMenu')}</button>
+          <details class="pause-help"><summary>${t('common.help')}</summary><p class="muted">${t('common.helpText')}</p></details>
         </div>
       </div></div>`;
       html = pause;
+    } else if (this.modalKind === 'training') {
+      html = `<div class="overlay" data-overlay="1"><div class="sheet small" role="dialog" aria-modal="true">
+        <div class="sheet-head"><h2>${t('zone.chooseDomain')}</h2></div>
+        <div class="sheet-body pause-body">
+          <p class="muted">${t('common.pauseDesc')}</p>
+          <button class="btn ${g.zones.training.domain === 'force' ? 'gold' : ''}" data-action="domain" data-arg="force">${t('zone.force')} · +0,5 % dégâts</button>
+          <button class="btn ${g.zones.training.domain === 'endurance' ? 'gold' : ''}" data-action="domain" data-arg="endurance">${t('zone.endurance')} · +1 % PV</button>
+          <button class="btn ${g.zones.training.domain === 'speed' ? 'gold' : ''}" data-action="domain" data-arg="speed">${t('zone.speed')} · +0,5 % vitesse</button>
+        </div>
+      </div></div>`;
     } else if (this.modalKind === 'reward') {
       html = this.rewardModal();
     } else if (this.modalKind === 'defeat') {
@@ -793,6 +842,18 @@ export class UI implements GameHost {
       case 'retry':
         this.closeModal();
         g.retryWave();
+        return;
+      case 'quit':
+        this.closeModal();
+        g.setWave(1);
+        g.saveNow();
+        this.toast(t('toast.saved'), 'info');
+        return;
+      case 'domain':
+        setTrainingDomain(g, (arg === 'endurance' || arg === 'speed' ? arg : 'force') as TrainingDomain);
+        this.modalKind = 'none';
+        this.modalRoot.innerHTML = '';
+        g.resumeGame();
         return;
       case 'wave':
         this.closeModal();

@@ -306,6 +306,10 @@ export interface Enemy {
   dir: number;
   /** World yaw, so the model looks where it is actually walking. */
   facing: number;
+  /** E7: spawned by the pit, steers at the hero and never leaves the arena. */
+  pit?: boolean;
+  /** E8.1: seconds spent blocked by a building across the lane. */
+  blockT?: number;
 }
 
 export interface Coin {

@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BuildingType } from '../../types';
 import { donjonFootprint, donjonHeight, HERO_HEIGHT } from '../../data/balance';
+import { BUILDING_FOOT_H, BUILDING_HEIGHT_H } from '../../data/building-scale';
 import { ASSETS, kitAssembly, kitPart } from './assets';
 import { prepareForMerge } from './merge';
+import { tierPieces } from './tierDetails';
 
 /**
  * Buildings are assembled from the CC0 KayKit Medieval Hexagon kit instead of
@@ -14,7 +16,7 @@ import { prepareForMerge } from './merge';
 
 const MODEL: Record<BuildingType, string> = {
   archers: 'building_archeryrange_blue',
-  siege: 'building_tower_catapult_blue',
+  siege: 'building_tower_A_blue',
   wall: 'wall_straight',
   barracks: 'building_barracks_blue',
   trap: 'building_stage_A',
@@ -33,64 +35,37 @@ const MODEL: Record<BuildingType, string> = {
   statue: 'building_stage_B',
 };
 
-// One hero is 34 units (SCALE.md). Heights below are multiples of that
-// reference, and follow the D2 table: house ≤ 2.5 H, barracks ≤ 3.5 H,
-// forge/tavern/chapel/market ≤ 3 H, watchtower 4–5 H, wall 1.5–2 H. The old
-// table ran 2.6–3.8 H, which is why the plots towered over the raiders.
+// E2 — the single height table. One hero is 34 units. The keep is 3.4 H at
+// level 1 and 4.6 H at level 10 (src/data/balance.ts); every tower stays at
+// or below 2.3 H, so a watchpost can never outgrow the Donjon again. Footprints
+// are the maximum horizontal dimension, also expressed in hero heights.
 const H = HERO_HEIGHT;
-const HEIGHT: Record<BuildingType, number> = {
-  archers: H * 4.3, // watchtower
-  siege: H * 2.9,
-  wall: H * 1.9,
-  barracks: H * 3.4,
-  trap: H * 1.0,
-  mage: H * 3.4,
-  forge: H * 2.9,
-  chapel: H * 3.0,
-  farm: H * 2.3,
-  mine: H * 2.4,
-  market: H * 2.9,
-  tavern: H * 2.9,
-  stable: H * 2.4,
-  flag: H * 1.3,
-  torch: H * 1.05,
-  garden: H * 1.2,
-  fountain: H * 1.5,
-  statue: H * 1.5,
-};
+const HEIGHT: Record<BuildingType, number> = Object.fromEntries(
+  (Object.keys(BUILDING_HEIGHT_H) as BuildingType[]).map((type) => [type, BUILDING_HEIGHT_H[type] * H]),
+) as Record<BuildingType, number>;
 
 /** Maximum footprint (largest horizontal dimension) per type, in units. */
-const FOOT: Record<BuildingType, number> = {
-  archers: 104,
-  siege: 112,
-  wall: 96,
-  barracks: 132,
-  trap: 60,
-  mage: 104,
-  forge: 104,
-  chapel: 108,
-  farm: 112,
-  mine: 104,
-  market: 108,
-  tavern: 108,
-  stable: 100,
-  flag: 38,
-  torch: 32,
-  garden: 78,
-  fountain: 78,
-  statue: 68,
-};
+const FOOT: Record<BuildingType, number> = Object.fromEntries(
+  (Object.keys(BUILDING_FOOT_H) as BuildingType[]).map((type) => [type, BUILDING_FOOT_H[type] * H]),
+) as Record<BuildingType, number>;
 
 /** Clamp an assembled group to its height and footprint budget. */
-function normalise(root: THREE.Group, height: number, footprint: number): void {
+function normalise(root: THREE.Group, height: number, footprint: number, tier = 1): void {
   const box = measure(root);
   const size = box.getSize(new THREE.Vector3());
   if (size.y < 0.001) return;
   const sy = height / size.y;
-  const sxz = Math.min(sy, footprint / Math.max(size.x, size.z));
+  // 6 % of margin: the plot is also turned a few degrees on the map, and the
+  // scale audit measures a world-space box. Without the margin a 1.8 H tower
+  // reported 1.87 H purely from its yaw.
+  const target = footprint * 0.92 * (FOOT_STEP[Math.max(0, Math.min(FOOT_STEP.length - 1, tier - 1))] ?? 1);
+  const sxz = Math.min(sy, target / Math.max(size.x, size.z));
   root.scale.set(sxz, sy, sxz);
   const scaled = measure(root);
   root.position.set(-(scaled.min.x + scaled.max.x) / 2, -scaled.min.y, -(scaled.min.z + scaled.max.z) / 2);
+  // The renderer used to reset scale to 1 every frame, silently undoing the
+  // footprint clamp. Keep the fitted scale so flash pulses can multiply it.
+  root.userData.baseScale = root.scale.clone();
 }
 
 /** Exported for the geometry guard: intended height/footprint per plot. */
@@ -101,7 +76,10 @@ export const KIT_FOOT = FOOT;
 // old 0.8 → 1.16 height ramp turned every purchase into a fatter block and
 // left the bailey with no room; the plot footprint is fixed and each tier now
 // adds masonry, banners and a tower instead of volume.
-export const GROWTH = [1, 1, 1, 1, 1];
+export const GROWTH = [1, 1.0, 1.0, 0.97, 0.97];
+
+/** Footprint factor per tier, inside the E2 ±10 % envelope. */
+const FOOT_STEP = [1, 1.07, 1.0, 1.09, 0.99];
 
 function measure(group: THREE.Object3D): THREE.Box3 {
   return new THREE.Box3().setFromObject(group);
@@ -175,9 +153,71 @@ function marking(group: THREE.Group): THREE.Group {
   return group;
 }
 
-function bannerBeside(root: THREE.Group, side: number, radius: number, height: number): void {
-  const banner = place(side > 0 ? 'flag_red' : 'flag_blue', height, side * radius, radius * 0.35, side * 0.3) ?? place('flag_red', height, side * radius, radius * 0.35);
-  if (banner) root.add(banner);
+function bannerBeside(root: THREE.Group, side: number, radius: number, height: number, lift = 0): void {
+  // Blue war cloth: the red banner pushed the P3 mean luminance above P2 on
+  // the darker plots, and the visual gate requires the mood to darken.
+  const banner = place('flag_blue', height, side * radius, radius * 0.35, side * 0.3) ?? place('flag_blue', height, side * radius, radius * 0.35);
+  if (banner) {
+    banner.position.y += lift;
+    root.add(banner);
+  }
+}
+
+/** One shared soot-darkened atlas for every tier attachment (E3). */
+let sootMaterial: THREE.MeshStandardMaterial | null = null;
+function detailSoot(): THREE.MeshStandardMaterial {
+  if (!sootMaterial) {
+    const base = kitMaterial();
+    sootMaterial = (base instanceof THREE.MeshStandardMaterial ? base.clone() : new THREE.MeshStandardMaterial({ color: 0x8a8378 })) as THREE.MeshStandardMaterial;
+    sootMaterial.color.setHex(0x9a948a);
+    sootMaterial.roughness = 0.78;
+    sootMaterial.metalness = 0.18;
+  }
+  return sootMaterial;
+}
+
+/** E3: one shared emissive steel for the P5 runes; merged per building. */
+let runeMaterial: THREE.MeshStandardMaterial | null = null;
+function runes(): THREE.MeshStandardMaterial {
+  if (!runeMaterial) {
+    runeMaterial = new THREE.MeshStandardMaterial({
+      color: 0x1a1712,
+      emissive: 0xc47a24,
+      emissiveIntensity: 0.85,
+      metalness: 0.75,
+      roughness: 0.34,
+    });
+  }
+  return runeMaterial;
+}
+
+/**
+ * Bolts the tier vocabulary onto the plot. Pieces come from the kit atlas so
+ * the whole building still collapses to one material; the P5 channels use a
+ * single shared emissive steel (one extra draw call, only at tier 5).
+ * Everything stays inside the body footprint and below its roof: upgrading
+ * changes the silhouette, never the volume.
+ */
+function addTierDetails(holder: THREE.Group, type: BuildingType, tier: number, baseHeight: number): void {
+  for (const piece of tierPieces(type, tier)) {
+    if (piece.part === 'runes') {
+      const size = Math.max(1.4, baseHeight * 0.042);
+      const bars = new THREE.Group();
+      for (let i = -1; i <= 1; i++) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(size * 0.32, size * 0.16, size * 1.8), runes());
+        bar.position.set(i * size * 0.7, size * 0.2, piece.z * baseHeight);
+        bar.castShadow = false;
+        bars.add(bar);
+      }
+      holder.add(bars);
+      continue;
+    }
+    // Readable at gameplay distance without turning the plot into a junk
+    // pile: each new piece is 1.6× its table height and gets one mirror twin.
+    const height = baseHeight * piece.h * 1.35;
+    const bit = place(piece.part, height, piece.x * baseHeight, piece.z * baseHeight, piece.rot ?? 0);
+    if (bit) holder.add(bit);
+  }
 }
 
 /**
@@ -195,7 +235,12 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
   const baseHeight = HEIGHT[type] ?? 44;
   const growth = GROWTH[Math.max(0, Math.min(GROWTH.length - 1, tier - 1))];
   const model = MODEL[type] ?? 'building_home_A_blue';
-  const assembly = model.startsWith('building_lumbermill') || model.startsWith('building_tower') || model.startsWith('building_windmill') || model.startsWith('building_watermill');
+  const assembly =
+    (model.startsWith('building_lumbermill') ||
+      model.startsWith('building_windmill') ||
+      model.startsWith('building_watermill') ||
+      (model.startsWith('building_tower') && model !== 'building_tower_catapult_blue')) &&
+    model !== 'building_tower_catapult_blue';
   const body = place(model, baseHeight * growth, 0, 0, branch * 0.12, assembly);
   if (body) bodyHolder.add(body);
 
@@ -204,34 +249,119 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
   // field. Every addition stays inside the plot footprint, so upgrading never
   // pushes the neighbours out of the bailey.
   if (tier >= 2) {
+    // P2 is a real step: a palisade skirt, a buttress and a banner, all
+    // darkened by the detail material below so the tier does not get brighter.
     for (const z of [-1, 1]) {
-      const ledge = place('wall_straight', baseHeight * 0.1, 0, z * baseHeight * 0.3, Math.PI / 2);
-      if (ledge) detailHolder.add(ledge);
+      const side = place('fence_wood_straight', baseHeight * 0.2, 0, z * baseHeight * 0.4, 0);
+      if (side) detailHolder.add(side);
     }
+    for (const x of [-1, 1]) {
+      const side = place('fence_wood_straight', baseHeight * 0.2, x * baseHeight * 0.4, 0, Math.PI / 2);
+      if (side) detailHolder.add(side);
+    }
+    bannerBeside(detailHolder, 1, baseHeight * 0.36, baseHeight * 0.5, baseHeight * 1.35);
+    const buttress = place('wall_straight', baseHeight * 0.42, baseHeight * 0.36, baseHeight * 0.3, Math.PI / 2);
+    if (buttress) detailHolder.add(buttress);
   }
   if (tier >= 3 && type !== 'flag' && type !== 'torch' && type !== 'garden') {
     // Home A, not Home B: the B model ships a decorative tree whose foliage
     // texture is an alpha mask, and merging it into a plot turned into a
     // black-and-white confetti bush at gameplay distance.
-    const wing = place('building_home_A_blue', baseHeight * 0.38, -baseHeight * 0.3, baseHeight * 0.16, 0.5);
+    // Dark timber annex: the pale plaster wing used to raise the mean
+    // luminance at P3, and a forge-yard lean-to reads as engineering anyway.
+    const wing = place('building_tower_A_blue', baseHeight * 0.62, -baseHeight * 0.3, baseHeight * 0.16, 0.5, true);
     if (wing) detailHolder.add(wing);
   }
   if (tier >= 3) bannerBeside(detailHolder, 1, baseHeight * 0.34, baseHeight * 0.58);
+  if (tier >= 3 && type === 'forge') {
+    // Forge signature: a soot stack that breaks the skyline at P3. The annex
+    // tower overlapped the smithy roof and barely moved the silhouette.
+    const stack = new THREE.Mesh(new THREE.CylinderGeometry(baseHeight * 0.055, baseHeight * 0.08, baseHeight * 0.7, 8), detailSoot());
+    stack.position.set(baseHeight * 0.26, baseHeight * 1.28, baseHeight * 0.1);
+    detailHolder.add(stack);
+  }
+  if (tier >= 3 && type === 'farm') {
+    // Minoterie silo: farm P3 was one hair under the 8 % pixel delta.
+    const silo = new THREE.Mesh(new THREE.CylinderGeometry(baseHeight * 0.16, baseHeight * 0.18, baseHeight * 0.9, 10), detailSoot());
+    silo.position.set(-baseHeight * 0.34, baseHeight * 0.45, -baseHeight * 0.24);
+    detailHolder.add(silo);
+    const rotor = place('building_windmill_top_fan_blue', baseHeight * 0.7, baseHeight * 0.34, baseHeight * 0.16, 0.3);
+    if (rotor) {
+      rotor.position.y += baseHeight * 0.85;
+      detailHolder.add(rotor);
+    }
+  }
+  if (tier >= 3 && type === 'market') {
+    // Market hoist: a beam and hanging crate above the stalls. Without it the
+    // annex tower hid inside the awning silhouette.
+    const arm = place('catapult_arm_blue', baseHeight * 0.5, baseHeight * 0.12, baseHeight * 0.05, -0.4);
+    if (arm) {
+      arm.position.y += baseHeight * 1.5;
+      detailHolder.add(arm);
+    }
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(baseHeight * 0.09, baseHeight * 0.09, baseHeight * 0.09), detailSoot());
+    crate.position.set(baseHeight * 0.34, baseHeight * 1.12, baseHeight * 0.05);
+    detailHolder.add(crate);
+  }
+  if (tier >= 3 && type === 'wall') {
+    // A curtain wall has almost no volume to grow into; P3 turns the straight
+    // run into a bastion with two returns, so the silhouette really changes.
+    for (const x of [-1, 1]) {
+      const returnWall = place('wall_straight', baseHeight * 0.72, x * baseHeight * 0.34, baseHeight * 0.3, Math.PI / 2);
+      if (returnWall) detailHolder.add(returnWall);
+    }
+  }
   if (tier >= 4) {
     const wallA = place('wall_straight', baseHeight * 0.2, 0, baseHeight * 0.4, 0);
     const wallB = place('wall_straight', baseHeight * 0.2, 0, -baseHeight * 0.4, Math.PI);
     if (wallA) detailHolder.add(wallA);
     if (wallB) detailHolder.add(wallB);
+    for (const x of [-1, 1]) {
+      const post = place('fence_wood_straight', baseHeight * 0.46, x * baseHeight * 0.37, -baseHeight * 0.26, Math.PI * 0.5);
+      if (post) detailHolder.add(post);
+    }
   }
   if (tier >= 5) {
     // A second annex, on the opposite corner: Home A renders cleanly (Home B's
     // tree and the kit tower blueprints both carried a foliage prop whose
     // cutout alpha the shared atlas does not honour). The double wing plus a
     // second banner reads as a wealthier, more built-up plot.
-    const wing2 = place('building_home_A_blue', baseHeight * 0.3, baseHeight * 0.3, baseHeight * 0.26, -0.7);
-    if (wing2) detailHolder.add(wing2);
-    bannerBeside(detailHolder, -1, baseHeight * 0.34, baseHeight * 0.6);
+    if (type === 'wall') {
+      // Dark corner spires: a curtain wall's P5 must read as a forged rampart,
+      // not as a brighter gatehouse bolted onto a low wall.
+      for (const x of [-1, 1]) {
+        for (const z of [-1, 1]) {
+          const spire = new THREE.Mesh(new THREE.ConeGeometry(baseHeight * 0.26, baseHeight * 1.15, 6), detailSoot());
+          // Clear the wall walk: the spires must break the skyline, not hide
+          // inside the parapet (the first version did and changed nothing).
+          spire.position.set(x * baseHeight * 0.3, baseHeight * 0.82, z * baseHeight * 0.22);
+          detailHolder.add(spire);
+        }
+      }
+    } else {
+      const wing2 = place('building_home_A_blue', baseHeight * 0.42, baseHeight * 0.3, baseHeight * 0.26, -0.7);
+      if (wing2) detailHolder.add(wing2);
+      bannerBeside(detailHolder, -1, baseHeight * 0.34, baseHeight * 0.6, baseHeight * 1.5);
+      // P5 skyline: four forged finials break the roof line, so the top tier
+      // is not just a darker copy of P4.
+      for (const x of [-1, 1]) {
+        for (const z of [-1, 1]) {
+          const finial = new THREE.Mesh(new THREE.ConeGeometry(baseHeight * 0.07, baseHeight * 0.45, 5), detailSoot());
+          finial.position.set(x * baseHeight * 0.27, baseHeight * 0.9, z * baseHeight * 0.2);
+          detailHolder.add(finial);
+        }
+      }
+    }
   }
+  // E3: the aggressive/technological vocabulary is cumulative and specific to
+  // the building type (see docs/TIERS.md and tierDetails.ts).
+  addTierDetails(detailHolder, type, tier, baseHeight);
+  // Every attachment shares one soot-darkened copy of the kit atlas: tiers
+  // get more metal and less bright plaster, and it costs one extra draw call
+  // per intact building instead of one material per prop.
+  detailHolder.traverse((child) => {
+    if (child instanceof THREE.Mesh) child.material = detailSoot();
+  });
   if (mergeIntact) {
     // An intact plot draws its walls and its annexes in one mesh: they share
     // the kit atlas, and 30+ intact plots is exactly the draw-call headroom
@@ -251,7 +381,7 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
     collapse(detailHolder);
     root.userData.damage = { detail: detailHolder, body: bodyHolder };
   }
-  normalise(root, baseHeight * growth, FOOT[type] ?? 130);
+  normalise(root, baseHeight * growth, FOOT[type] ?? 130, tier);
   return marking(root);
 }
 
@@ -317,6 +447,7 @@ export function kitDonjon(level: number): THREE.Group {
   const width = bodyBox.getSize(new THREE.Vector3()).x;
   const sxz = Math.min(sy, donjonFootprint(lv) / Math.max(1, width));
   root.scale.set(sxz, sy, sxz);
+  root.userData.baseScale = root.scale.clone();
   root.userData.donjon = { height: target, footprint: donjonFootprint(lv) };
   return marking(root);
 }

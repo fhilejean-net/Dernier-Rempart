@@ -22,7 +22,7 @@ jobs:
   checks:
     name: 1 · vérifications et build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,11 +40,18 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Budgets de rendu (village plein ≤ 150 draw calls) et palette
         run: npx playwright test -c playwright.art.config.ts
+      - name: Échelle et cadrage — 6 viewports (E1/E2, bloquant)
+        run: npm run check:scale
+      - name: Paliers — silhouette, pixels, luminance (E3, bloquant)
+        run: npm run check:tiers
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: budgets
-          path: docs/screenshots/test-art-budget*.png
+          path: |
+            docs/screenshots/test-art-budget*.png
+            docs/screenshots/tiers-*.png
+            docs/screenshots/pass-e-tiers.json
           retention-days: 7
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
@@ -104,13 +111,12 @@ jobs:
           '
 
   # 2 quater — Les 15 secondes d'entrées réelles (huit touches, glisser,
-  # joystick). Le scénario coûte cinq minutes sur un runner sans GPU : il est
-  # exécuté et rapporté à chaque push, mais ne retient pas la publication.
+  # joystick). E9 : ce job est bloquant — il teste précisément le geste du
+  # joueur et ne doit plus être déclaré informatif.
   inputs:
-    name: 2 quater · entrées réelles 15 s (informatif)
+    name: 2 quater · entrées réelles 15 s
     needs: checks
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -188,13 +194,11 @@ jobs:
             console.log("::error title=mobile::" + msg.replace(/%/g, "%25").replace(/\r/g, ""));
           '
 
-  # 2 bis — Safari, complet. Rapporté mais non bloquant : un runner sans GPU
-  # dépasse les délais des scénarios longs. Chromium garde la porte.
+  # 2 bis — Safari, complet. E9 : ce job est bloquant, comme Chromium.
   webkit:
-    name: 2 bis · e2e WebKit complet (informatif)
+    name: 2 bis · e2e WebKit complet
     needs: checks
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -252,10 +256,10 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # 4 — Publication, seulement si 1, 2 et 3 sont verts.
+  # 4 — Publication, seulement si 1, 2, 2bis, 2ter et 3 sont verts.
   deploy:
     name: 4 · publier sur Pages
-    needs: [checks, e2e, sim]
+    needs: [checks, e2e, inputs, webkit, sim]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

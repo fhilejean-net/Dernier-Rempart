@@ -31,7 +31,8 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   // with round posts you can see through, and the bright field shows between.
   // 1.5–2.1 H including towers and crenellations (D2). The old 62–80 unit
   // wall was 2.3 H before a single tower was added.
-  const wallH = stone ? 48 + Math.min(6, lvl) : 39 + lvl * 1.2;
+  // E2: walls 1.3–1.6 H. Wood starts at 1.32 H and stone tops out at 1.59 H.
+  const wallH = stone ? 42 + Math.min(4, lvl) : 42 + lvl * 0.6;
   const stoneBase = MAT.stone.clone();
   stoneBase.color.setHex(0xc6baa4);
   stoneBase.roughness = 0.92;
@@ -99,44 +100,69 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
       b.cylinder(0.5, 0.6, h * 0.45, MAT.woodDark, [bx, h * 0.55, bz], 5);
     }
     if (i % 7 === 3) {
-      const towerH = h + (stone ? 8 : 5);
+      const towerH = h + (stone ? 4 : 3);
       b.cylinder(7, 9, towerH, material, [x, towerH / 2, z], 10);
-      b.cylinder(10, 8, 3, cap, [x, towerH + 1, z], 10);
+              b.cylinder(10, 8, 3, cap, [x, towerH + 1, z], 10);
       if (stone) {
-        addCrenellations(b, x, towerH + 3.5, z, 20, 5, cap, 4);
+        addCrenellations(b, x, towerH + 3, z, 20, 5, cap, 3);
       } else {
-        b.cone(9, 10, thatchDark, [x, towerH + 6, z], 8);
-        b.cylinder(0.5, 0.8, 5, MAT.ironDark, [x, towerH + 12, z], 5);
+        b.cone(9, 9, thatchDark, [x, towerH + 5, z], 8);
+        b.cylinder(0.5, 0.8, 4, MAT.ironDark, [x, towerH + 10, z], 5);
       }
     }
   }
 
   // Four gates line up with the four attack roads. The southern one is the
-  // main gate; the others are smaller posterns with their own flanking towers.
+  // main gate; the others are smaller posterns. E8: each arrival is framed by
+  // a real châtelet — two masonry piers, a lintel, a walkway and a raised
+  // portcullis — instead of two round posts. The passage stays clear at the
+  // centre so the guard plot and the hero can use it.
   const gateR = radius / Math.cos(Math.PI / 8);
+  const pierW = 13;
+  const pierD = 16;
   for (const gate of gates) {
     const gx = cx + Math.cos(gate) * gateR;
     const gz = cz + Math.sin(gate) * gateR;
     const tx = Math.cos(gate + Math.PI / 2);
     const tz = Math.sin(gate + Math.PI / 2);
     const gateWidth = gate === gates[0] ? 46 : 36;
-    const gateH = wallH + 5;
+    // E2: 1,65–1,85 H for the pier, 2,0–2,2 H with the lintel: always under
+    // the 2,3 H tower cap and under 0.7 × the level-1 Donjon (2,38 H).
+    // E2 caps the whole gate at 2 H (68 u): keep the piers lower and let the
+    // crenellations, not a tower, finish the silhouette.
+    const gateH = Math.min(42, wallH - 2);
     for (const side of [-1, 1]) {
       const x = gx + tx * side * gateWidth;
       const z = gz + tz * side * gateWidth;
-      b.cylinder(6, 8, gateH, material, [x, gateH / 2, z], 10);
-      b.cylinder(9, 7, 3, cap, [x, gateH + 1, z], 10);
+      // Dressed stone footing under every pier, even the wooden camp: the
+      // gate reads as built, not as two tents poles.
+      b.box(pierW + 5, 7, pierD + 5, MAT.stoneDark, [x, 3.5, z], [0, -gate - Math.PI / 2, 0]);
+      b.box(pierW, gateH, pierD, material, [x, gateH / 2 + 3, z], [0, -gate - Math.PI / 2, 0]);
+      b.box(pierW + 4, 2.6, pierD + 4, cap, [x, gateH + 4.4, z], [0, -gate - Math.PI / 2, 0]);
       if (stone) {
-        addCrenellations(b, x, gateH + 3.5, z, 17, 4, cap, 4);
-        if (lvl >= 7) b.cone(7.5, 9, MAT.tile, [x, gateH + 8, z], 8);
+        addCrenellations(b, x, gateH + 6, z, pierW + 2, pierD + 2, cap, 3);
+        if (lvl >= 7) b.cone(pierW * 0.52, 7, MAT.tile, [x, gateH + 10, z], 8);
       } else {
-        b.cone(7, 9, thatchDark, [x, gateH + 8, z], 8);
+        b.cone(pierW * 0.5, 7, thatchDark, [x, gateH + 10, z], 8);
       }
     }
-    b.box(gateWidth * 2, 3, 8, cap, [gx, gateH - 5, gz], [0, -gate - Math.PI / 2, 0]);
-    // Portcullis raised into the gatehouse so the invasion road is visibly open.
-    b.box(gateWidth * 2 - 8, 7, 2, MAT.ironDark, [gx, gateH - 11, gz], [0, -gate - Math.PI / 2, 0]);
-    if (lvl >= 3) addFlag(b, gx + tx * gateWidth * 0.7, gz + tz * gateWidth * 0.7, gateH + 14, gate === Math.PI * 0.5 ? MAT.clothRed : MAT.clothBlue);
+    // Lintel + walkway. Bottom of the beam sits at gateH (≥ 56 u of free
+    // passage, above the hero and the guard), top stays at 69 u = 2,03 H.
+    b.box(gateWidth * 2 + pierW, 7, pierD, material, [gx, gateH + 6.5, gz], [0, -gate - Math.PI / 2, 0]);
+    b.box(gateWidth * 2 + pierW + 4, 2.4, pierD + 4, cap, [gx, gateH + 11.2, gz], [0, -gate - Math.PI / 2, 0]);
+    b.box(gateWidth * 2 + pierW - 4, 4, 5, cap, [gx, gateH + 12.8, gz], [0, -gate - Math.PI / 2, 0]);
+    addCrenellations(b, gx, gateH + 14, gz, gateWidth * 1.3, pierD + 2, cap, 4);
+    // Raised portcullis: a visible iron grid parked in the lintel, so the
+    // passage below is open and the mechanism above is readable.
+    const bars = 7;
+    for (let i = 0; i < bars; i++) {
+      const off = (i / (bars - 1) - 0.5) * (gateWidth * 2 - 14);
+      b.box(1.8, 24, 2.2, MAT.ironDark, [gx + tx * off, gateH - 18, gz + tz * off], [0, -gate - Math.PI / 2, 0]);
+    }
+    for (const y of [gateH - 28, gateH - 19, gateH - 10]) {
+      b.box(gateWidth * 2 - 12, 1.6, 2.4, MAT.ironDark, [gx, y, gz], [0, -gate - Math.PI / 2, 0]);
+    }
+    if (lvl >= 3) addFlag(b, gx + tx * gateWidth * 0.7, gz + tz * gateWidth * 0.7, gateH + 2, gate === Math.PI * 0.5 ? MAT.clothRed : MAT.clothBlue);
   }
 
   // A deliberately oversized bastion on the north-west makes the silhouette

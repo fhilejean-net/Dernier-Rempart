@@ -47,11 +47,17 @@
             <button id="btn-crowns" class="pill crowns" aria-label="Couronnes">
               <span class="crown-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 8l4 4 5-6 5 6 4-4-2 11H5Z"/><path d="M5 21h14"/></svg></span><span id="crown-count">0</span>
             </button>
+            <button id="btn-pause" class="icon-btn pause-btn" aria-label="Pause" aria-keyshortcuts="P Escape"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 5v14M16 5v14"/></svg></button>
             <button id="btn-menu" class="icon-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
           </div>
         </header>
 
         <div id="base-status" class="base-status" aria-live="polite"></div>
+        <div id="zone-hud" class="zone-hud" hidden aria-live="polite">
+          <span id="zone-title"></span>
+          <div class="progress"><i id="zone-bar"></i></div>
+          <span id="zone-value"></span>
+        </div>
         <div id="objective" class="objective">
           <div class="objective-inner">
             <span id="objective-label">Prochaine amélioration</span>

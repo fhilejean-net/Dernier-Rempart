@@ -11,7 +11,7 @@ jobs:
   checks:
     name: Vérifications et build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,6 +24,11 @@ jobs:
       - run: npm run build
       - name: Poids initial ≤ 12 Mo (audio différé exclu, D5.6)
         run: node scripts/check-initial-weight.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Échelle et cadrage — 6 viewports (E1/E2, bloquant)
+        run: npm run check:scale
+      - name: Paliers — silhouette, pixels, luminance (E3, bloquant)
+        run: npm run check:tiers
       - uses: actions/upload-artifact@v4
         with:
           name: dist

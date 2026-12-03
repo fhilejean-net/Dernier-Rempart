@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { GROWTH, KIT_FOOT, KIT_HEIGHT } from '../src/render/three/kit';
 
 describe('améliorer un bâtiment ne le grossit pas (D7)', () => {
-  it('la croissance entre paliers reste quasi nulle', () => {
-    expect(Math.min(...GROWTH)).toBeGreaterThan(0.97);
-    expect(Math.max(...GROWTH) - Math.min(...GROWTH)).toBeLessThan(0.06);
+  it('la croissance entre paliers reste dans l’enveloppe E2 (±8 % de hauteur)', () => {
+    // E2.3 replaced the old "growth ≈ 1" rule: an upgrade may now shift the
+    // silhouette, but never by more than 8 % in height or 10 % in footprint.
+    for (let tier = 1; tier < GROWTH.length; tier++) {
+      const step = GROWTH[tier] / GROWTH[tier - 1] - 1;
+      expect(Math.abs(step), `palier ${tier + 1}`).toBeLessThanOrEqual(0.08);
+      expect(GROWTH[tier], `palier ${tier + 1}`).toBeGreaterThan(0.9);
+    }
   });
 
   it('chaque palier tient dans l’emprise de sa parcelle', () => {

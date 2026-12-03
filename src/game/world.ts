@@ -616,6 +616,41 @@ function updateEnemies(g: Game, dt: number): void {
     }
     if (e.slowT > 0) e.slowT -= dt;
     else e.slowPct = 0;
+    // E7: pit fighters belong to the arena, not to the invasion roads. They
+    // steer straight at the hero and are clamped inside the ellipse, so no
+    // enemy can ever leave the pit.
+    if (e.pit) {
+      const zone = g.zones.pit;
+      const hx = g.hero.x - e.x;
+      const hy = g.hero.y - e.y;
+      const hd = Math.hypot(hx, hy) || 1;
+      const range = Math.max(30, e.def.attackRange);
+      if (g.hero.hp > 0 && hd <= range) {
+        e.facing = Math.atan2(hx, hy);
+        e.attackCd -= dt;
+        if (e.attackCd <= 0) {
+          e.attackCd = 1 / Math.max(0.1, e.def.attackRate);
+          e.attackFlash = 0.28;
+          attackTarget(g, e, g.hero.x, g.hero.y, null, false);
+        }
+      } else {
+        const speed = e.speed * (1 - e.slowPct);
+        e.x += (hx / hd) * speed * dt;
+        e.y += (hy / hd) * speed * dt;
+        e.facing = Math.atan2(hx, hy);
+        e.dir = hx >= 0 ? 1 : -1;
+      }
+      // Ellipse clamp with a small inset: the palisade is a wall.
+      const ox = (e.x - zone.x) / (zone.rx * 0.9);
+      const oy = (e.y - zone.y) / (zone.ry * 0.9);
+      const on = Math.hypot(ox, oy);
+      if (on > 1) {
+        e.x = zone.x + (ox / on) * zone.rx * 0.9;
+        e.y = zone.y + (oy / on) * zone.ry * 0.9;
+      }
+      e.targetSlot = -1;
+      continue;
+    }
     if (e.summonCd !== undefined && e.def.summon) {
       e.summonCd -= dt;
       if (e.summonCd <= 0) {
@@ -652,6 +687,37 @@ function updateEnemies(g: Game, dt: number): void {
       ty = lanePoint.y;
       targetDonjon = false;
       followingLane = true;
+      // E8.1: a building placed across the road used to stop the column dead
+      // (lane followers never attack). Sidestep the obstacle for up to 2 s,
+      // then attack it; either way the queue behind can never last.
+      let blocker: SlotRuntime | null = null;
+      let blockerD = 82;
+      for (const slot of g.slots) {
+        if (!slot.building || slot.building.hp <= 0) continue;
+        const d = Math.hypot(slot.x - e.x, slot.y - e.y);
+        if (d < blockerD) {
+          blockerD = d;
+          blocker = slot;
+        }
+      }
+      if (blocker) {
+        e.blockT = (e.blockT ?? 0) + dt;
+        if (e.blockT > 2) {
+          targetSlot = blocker;
+          tx = blocker.x;
+          ty = blocker.y;
+          followingLane = false;
+          e.blockT = 0;
+        } else {
+          // Try the side with more free ground: a lateral legible detour
+          // instead of a nine-body pile-up on the same pixel.
+          const perpendicular = Math.atan2(lanePoint.y - e.y, lanePoint.x - e.x) + Math.PI / 2;
+          tx += Math.cos(perpendicular) * 70;
+          ty += Math.sin(perpendicular) * 70;
+        }
+      } else {
+        e.blockT = 0;
+      }
     }
 
     // Hero proximity overrides most targets once the lane has delivered the

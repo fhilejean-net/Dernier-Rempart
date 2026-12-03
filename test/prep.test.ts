@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { BALANCE, prepSecondsFor } from '../src/data/balance';
+import { makeGame } from './helpers/game';
+
+describe('E4 — temps de préparation', () => {
+  it('90 s vagues 1–5, 100 s vagues 6–20, 120 s à partir de la vague 21', () => {
+    for (const wave of [1, 2, 3, 4, 5]) expect(prepSecondsFor(wave)).toBe(90);
+    for (const wave of [6, 10, 15, 20]) expect(prepSecondsFor(wave)).toBe(100);
+    for (const wave of [21, 25, 40, 50]) expect(prepSecondsFor(wave)).toBe(120);
+  });
+
+  it('les alertes sont à T-15 et T-5, une seule fois chacune', () => {
+    const { game, host } = makeGame();
+    game.phase = 'prep';
+    game.prepLeft = 16;
+    game.checkPrepWarnings();
+    expect(game.prepWarn15).toBe(false);
+    game.prepLeft = BALANCE.prepWarnEarly;
+    game.checkPrepWarnings();
+    expect(game.prepWarn15).toBe(true);
+    expect(game.prepWarn5).toBe(false);
+    game.prepLeft = BALANCE.prepWarnLate;
+    game.checkPrepWarnings();
+    expect(game.prepWarn5).toBe(true);
+    expect(host.toasts.length).toBe(2);
+    game.prepLeft = 1;
+    game.checkPrepWarnings();
+    expect(host.toasts.length).toBe(2);
+  });
+
+  it('le compte à rebours est gelé pendant un achat en cours', () => {
+    const { game } = makeGame();
+    game.phase = 'prep';
+    game.prepLeft = 60;
+    game.slots[0].task = { kind: 'build' } as never;
+    const frozen = game.prepLeft;
+    for (let i = 0; i < 40; i++) game.update(0.05);
+    expect(game.prepLeft).toBe(frozen);
+    game.slots[0].task = null;
+    game.update(0.05);
+    expect(game.prepLeft).toBeLessThan(frozen);
+  });
+
+  it('le compte à rebours est gelé pendant la pause', () => {
+    const { game } = makeGame();
+    game.phase = 'prep';
+    game.prepLeft = 60;
+    game.pauseGame();
+    for (let i = 0; i < 40; i++) game.update(0.05);
+    expect(game.prepLeft).toBe(60);
+    game.resumeGame();
+    for (let i = 0; i < 62; i++) game.update(0.05);
+    game.update(0.05);
+    expect(game.prepLeft).toBeLessThan(60);
+  });
+
+  it('la préparation d’une partie neuve est de 90 s', () => {
+    const { game } = makeGame();
+    expect(game.phase).toBe('prep');
+    expect(game.prepLeft).toBe(BALANCE.initialPrepSeconds);
+    expect(BALANCE.initialPrepSeconds).toBe(90);
+  });
+});

@@ -3,51 +3,77 @@ import * as THREE from 'three';
 /**
  * Real-scene scale audit. Objects declare their category with
  * `object.userData.scaleAudit = 'tree'`; the collector reports every instance
- * height in hero heights. It walks the scene the renderer actually draws,
- * including per-instance scales on InstancedMesh, so gallery-only numbers can
- * never hide a giant prop again.
+ * height and ground footprint in hero heights. It walks the scene the renderer
+ * actually draws, including per-instance scales on InstancedMesh, so
+ * gallery-only numbers can never hide a giant prop again.
  */
-export interface AuditReport {
-  heroHeight: number;
-  categories: Record<string, { count: number; min: number; max: number; heights: number[] }>;
+export interface AuditEntry {
+  count: number;
+  min: number;
+  max: number;
+  /** Largest horizontal dimension (footprint), in hero heights. */
+  footMin: number;
+  footMax: number;
+  heights: number[];
 }
 
-function add(report: AuditReport, category: string, height: number): void {
+export interface AuditReport {
+  heroHeight: number;
+  categories: Record<string, AuditEntry>;
+  /** Projected hero box with the real default camera. */
+  heroScreen?: { width: number; height: number; pctH: number; pctW: number };
+  /** Projected Donjon box when the hero stands at its gate. */
+  donjonScreen?: { width: number; height: number; pctH: number; pctW: number };
+}
+
+function add(report: AuditReport, category: string, height: number, footprint: number): void {
   if (!Number.isFinite(height) || height <= 0) return;
-  const entry = report.categories[category] ?? (report.categories[category] = { count: 0, min: Infinity, max: 0, heights: [] });
+  const entry =
+    report.categories[category] ??
+    (report.categories[category] = { count: 0, min: Infinity, max: 0, footMin: Infinity, footMax: 0, heights: [] });
   entry.count += 1;
   entry.min = Math.min(entry.min, height);
   entry.max = Math.max(entry.max, height);
+  if (Number.isFinite(footprint) && footprint > 0) {
+    entry.footMin = Math.min(entry.footMin, footprint);
+    entry.footMax = Math.max(entry.footMax, footprint);
+  }
   if (entry.heights.length < 40) entry.heights.push(Math.round(height * 100) / 100);
 }
 
-function meshHeight(mesh: THREE.Mesh | THREE.InstancedMesh, matrixWorld: THREE.Matrix4, report: AuditReport, category: string): void {
+function meshSize(mesh: THREE.Mesh | THREE.InstancedMesh, matrixWorld: THREE.Matrix4, report: AuditReport, category: string): void {
   if (!mesh.geometry) return;
   mesh.geometry.computeBoundingBox();
   const box = mesh.geometry.boundingBox;
   if (!box) return;
   const width = box.max.x - box.min.x;
+  const depth = box.max.z - box.min.z;
   const measured =
     (mesh.userData?.auditHeight as number | undefined) ??
-    (mesh.userData?.auditMeasure === 'width' ? Math.max(width, box.max.z - box.min.z) : box.max.y - box.min.y);
+    (mesh.userData?.auditMeasure === 'width' ? Math.max(width, depth) : box.max.y - box.min.y);
   if (mesh instanceof THREE.InstancedMesh) {
     const local = new THREE.Matrix4();
     const world = new THREE.Matrix4();
+    const position = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
     const scale = new THREE.Vector3();
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, local);
       world.multiplyMatrices(matrixWorld, local);
-      world.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
+      world.decompose(position, quaternion, scale);
       const factor = Math.abs(mesh.userData?.auditMeasure === 'width' ? Math.max(scale.x, scale.z) : scale.y);
       // Unwritten instance slots hold a zero-scale matrix and are not drawn.
       if (factor < 1e-3) continue;
-      add(report, category, measured * factor);
+      add(report, category, measured * factor, Math.max(width * Math.abs(scale.x), depth * Math.abs(scale.z)));
     }
     return;
   }
+  const position = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3();
-  matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
-  add(report, category, measured * Math.abs(mesh.userData?.auditMeasure === 'width' ? Math.max(scale.x, scale.z) : scale.y));
+  matrixWorld.decompose(position, quaternion, scale);
+  const factor = Math.abs(mesh.userData?.auditMeasure === 'width' ? Math.max(scale.x, scale.z) : scale.y);
+  add(report, category, measured * factor, Math.max(width * Math.abs(scale.x), depth * Math.abs(scale.z)));
 }
 
 export function auditScene(root: THREE.Object3D, heroHeight: number): AuditReport {
@@ -59,11 +85,11 @@ export function auditScene(root: THREE.Object3D, heroHeight: number): AuditRepor
     const category = object.userData?.scaleAudit as string | undefined;
     if (category) {
       if (object instanceof THREE.InstancedMesh || object instanceof THREE.Mesh) {
-        meshHeight(object, object.matrixWorld, report, category);
+        meshSize(object, object.matrixWorld, report, category);
       } else {
         const box = new THREE.Box3().setFromObject(object);
         const size = box.getSize(new THREE.Vector3());
-        add(report, category, size.y);
+        add(report, category, size.y, Math.max(size.x, size.z));
       }
       // A tagged group is measured as a whole; do not double count children.
       if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.InstancedMesh)) return;
@@ -74,13 +100,18 @@ export function auditScene(root: THREE.Object3D, heroHeight: number): AuditRepor
   for (const entry of Object.values(report.categories)) {
     entry.min = entry.min === Infinity ? 0 : entry.min / heroHeight;
     entry.max = entry.max / heroHeight;
+    entry.footMin = entry.footMin === Infinity ? 0 : entry.footMin / heroHeight;
+    entry.footMax = entry.footMax / heroHeight;
     entry.heights = entry.heights.map((h) => Math.round((h / heroHeight) * 100) / 100);
   }
   return report;
 }
 
-/** Categories allowed in the game and their bounds, in hero heights. */
-export const SCALE_LIMITS: Record<string, { min: number; max: number }> = {
+/**
+ * Categories allowed in the game and their bounds, in hero heights. `foot` is
+ * the E2 footprint cap (largest horizontal dimension) when it applies.
+ */
+export const SCALE_LIMITS: Record<string, { min: number; max: number; foot?: number }> = {
   hero: { min: 0.98, max: 1.02 },
   'enemy:raider': { min: 0.9, max: 1.1 },
   'enemy:bandit': { min: 0.9, max: 1.1 },
@@ -88,21 +119,33 @@ export const SCALE_LIMITS: Record<string, { min: number; max: number }> = {
   'enemy:brute': { min: 1.15, max: 1.4 },
   'enemy:boss': { min: 1.6, max: 2.2 },
   villager: { min: 0.85, max: 1.0 },
-  'building:farm': { min: 1.7, max: 2.5 },
-  'building:stable': { min: 1.7, max: 2.5 },
-  'building:barracks': { min: 2.4, max: 3.5 },
-  'building:forge': { min: 1.8, max: 3 },
-  'building:tavern': { min: 1.8, max: 3 },
-  'building:chapel': { min: 1.8, max: 3 },
-  'building:market': { min: 1.8, max: 3 },
-  'building:archers': { min: 3.4, max: 5 },
-  'building:wall': { min: 1.4, max: 2.19 },
-  // ±15 % tolerance on the D2 table.
-  donjon: { min: 3.4, max: 8.05 },
-  wall: { min: 1.27, max: 2.3 },
-  tree: { min: 2.55, max: 5.18 },
-  bush: { min: 0.02, max: 0.92 },
-  rock: { min: 0.15, max: 2.0 },
+  // E2 — ±12 % tolerance around the height targets, with the hard caps.
+  'building:farm': { min: 1.67, max: 2.0, foot: 3.5 },
+  'building:stable': { min: 1.76, max: 2.2, foot: 3.0 },
+  'building:barracks': { min: 2.02, max: 2.4, foot: 4.0 },
+  'building:forge': { min: 1.85, max: 2.2, foot: 3.0 },
+  'building:tavern': { min: 1.85, max: 2.2, foot: 3.0 },
+  'building:chapel': { min: 1.94, max: 2.2, foot: 3.0 },
+  'building:market': { min: 1.85, max: 2.2, foot: 3.0 },
+  'building:mine': { min: 1.85, max: 2.2, foot: 3.0 },
+  'building:archers': { min: 1.94, max: 2.3, foot: 1.8 },
+  'building:mage': { min: 1.98, max: 2.3, foot: 1.8 },
+  'building:siege': { min: 1.76, max: 2.2, foot: 2.8 },
+  'building:trap': { min: 0.6, max: 0.9, foot: 1.4 },
+  'building:wall': { min: 1.3, max: 1.7, foot: 1.8 },
+  'building:flag': { min: 1.0, max: 1.45, foot: 1.0 },
+  'building:torch': { min: 0.85, max: 1.15, foot: 0.9 },
+  'building:garden': { min: 0.78, max: 1.1, foot: 2.0 },
+  'building:fountain': { min: 1.15, max: 1.55, foot: 2.0 },
+  'building:statue': { min: 1.25, max: 1.7, foot: 1.8 },
+  donjon: { min: 3.3, max: 4.6, foot: 5.0 },
+  // E6/E7: the field zones keep the same architectural scale as the village.
+  'zone:training': { min: 0.2, max: 2.2, foot: 8.2 },
+  'zone:pit': { min: 0.2, max: 2.2, foot: 10.2 },
+  wall: { min: 1.3, max: 2.0 },
+  tree: { min: 1.95, max: 3.05 },
+  bush: { min: 0.02, max: 0.6 },
+  rock: { min: 0.15, max: 1.0 },
   coin: { min: 0.1, max: 0.14 },
   projectile: { min: 0.05, max: 0.3 },
 };
@@ -115,6 +158,31 @@ export function auditIssues(report: AuditReport): string[] {
     if (!limit) continue;
     if (entry.min < limit.min - 1e-6) issues.push(`${category}: ${entry.min.toFixed(2)} H < ${limit.min} H`);
     if (entry.max > limit.max + 1e-6) issues.push(`${category}: ${entry.max.toFixed(2)} H > ${limit.max} H`);
+    if (limit.foot && entry.footMax > limit.foot + 1e-6) {
+      issues.push(`${category}: emprise ${entry.footMax.toFixed(2)} H > ${limit.foot} H`);
+    }
   }
+  return issues;
+}
+
+/**
+ * E1 framing targets. The projected hero (and the keep at its gate) must land
+ * in these bands at every viewport; the CI scale gate fails otherwise.
+ */
+export function framingIssues(
+  report: AuditReport,
+  aspect: number,
+  donjon: { pctH: number } | undefined,
+): string[] {
+  const issues: string[] = [];
+  const hero = report.heroScreen;
+  if (!hero) return ['héros: boîte projetée absente'];
+  const portrait = aspect < 0.9;
+  if (portrait) {
+    if (hero.pctW < 8 || hero.pctW > 11) issues.push(`héros portrait: ${hero.pctW.toFixed(1)} % de la largeur (cible 8–11)`);
+  } else if (hero.pctH < 5.5 || hero.pctH > 7.5) {
+    issues.push(`héros paysage: ${hero.pctH.toFixed(1)} % de la hauteur (cible 5,5–7,5)`);
+  }
+  if (donjon && donjon.pctH > 25) issues.push(`donjon à la porte: ${donjon.pctH.toFixed(1)} % de la hauteur (max 25)`);
   return issues;
 }

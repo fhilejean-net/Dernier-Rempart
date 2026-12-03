@@ -1,139 +1,160 @@
-# TODO — Passe C
+# TODO — passe E0 → E9
 
-> Règle : chaque case cochée a une preuve (test, mesure ou capture) commitée.
-> Les cases ouvertes sont des manques assumés, détaillés dans
-> `docs/PASS_C_REPORT.md`.
+> Règle : une case n'est cochée que si le code **et** la preuve (test, mesure
+> ou capture regardée) sont présents dans le dépôt. `[~]` = implémenté mais
+> preuve ou porte incomplète. Les cases ouvertes sont des manques assumés.
 
-## D7. Retours de jeu (3 décembre)
-- [x] Routes : extrémité effilée + clairière de rassemblement, apron de porte
-  élargi — `docs/screenshots/pass-d-road-end.png`
-- [x] Améliorations : `GROWTH` constant, hauteur mesurée identique aux cinq
-  paliers, annexes à la place du volume — `docs/pass-d-tiers.json`,
-  `test/buildings.test.ts`
-- [x] Village plein sous le plafond : 133 appel·s / 260 098 triangles —
-  `playwright.art.config.ts` local, `pass-d-village.png`
-- [x] Un emplacement de tour par angle de porte — `test/gates.test.ts`,
-  `pass-d-gate-guard.png`
-- [x] Pièce adoucie (passe-bas, volume, chaîne) — `test/audio.test.ts`
-- [x] Partie réelle : 4 vagues, 26 kills, 0 erreur — `docs/pass-d-play.json`
-- [ ] Suite : assaut réparti, châtelets de porte, ponts sur les rivières
-  (propositions détaillées dans `docs/PASS_D7.md`)
+## E0. Outils de vérification
+- [x] Polices libres embarquées pour que les captures soient lisibles :
+  `src/ui/fonts/NotoSans-Regular.ttf`, `NotoSans-Bold.ttf`, `Cinzel.ttf`,
+  licences OFL, `@font-face` dans `src/style.css`.
+- [x] `window.__sceneAudit()` renvoie les hauteurs en H, les emprises
+  (`footMin`/`footMax`) et les boîtes projetées (`heroScreen`,
+  `donjonScreen`, `pctW`/`pctH`) — `src/render/renderer.ts`,
+  `src/render/scene-audit.ts`.
+- [x] `framingIssues()` expose les violations de cadrage.
+- [x] `check:scale` couvre les **6** viewports, bloque sur les hauteurs,
+  emprises, cadrage et hiérarchie, et écrit les 12 captures
+  `docs/screenshots/scale-audit-<viewport>.png` / `-donjon1.png`.
+- [~] Dernier `scale-audit.json` non vert : arbres 3,13–3,16 H > 3,05 H et
+  mur 2,03 H > 2 H sur `village`/`wave60`. Correctifs code à faire.
+- [ ] Vérifier sur capture que HUD, prix et chiffres de dégâts sont lisibles
+  avec les polices embarquées (aucune capture E0 récente regardée).
 
-## C1. Débloquer le déploiement
-- [x] Cause racine du job rouge : le jeu **perdait le temps réel** (dt plafonné
-  à 0,1 s puis 5 pas de 1/60 → 12× plus lent à 1 fps). Rattrapage par pas de
-  50 ms, max 1,2 s par image
-- [x] Tests `construction par cercle` et `héros` : assertions obsolètes
-  corrigées (revenu passif, récompense de première construction, seuil fps qui
-  mesurait la machine) sans affaiblir le comportement testé
-- [x] Playwright débloqué sans sudo (`scripts/setup-browser-libs.sh`,
-  `docs/DEV.md`) : suites e2e exécutables hors CI
-- [x] CI en portes : `checks` (+ budgets) → `e2e` Chromium desktop+mobile
-  bloquant → `webkit` complet informatif → `sim` 10 min → publication → smoke
-  sur l'URL publique. `if: always()` : rapports, traces, captures, résumé
-- [x] Version affichée (Réglages, `?debug=1`, `window.__drVersion`) +
-  `dist/version.json` + cache du service worker versionné
-- [x] Service worker : navigation en `cache: 'no-store'`
-- [x] **CI verte constatée** : run `46995017310`, portes, publication et job 5
-  verts le 2 décembre à 23:41
-- [x] URL publique servant le hash du commit : `version.json` = `67991be`,
-  `index-BNP-JFb7.js` (le journal brut reste illisible sans jeton ; les échecs
-  passent par les annotations publiques)
+## E1. Cadrage caméra
+- [x] Caméra « contain » : la dimension la plus contraignante décide du zoom
+  (`src/render/renderer.ts`), cible paysage 640 u de haut, portrait 360 u de
+  large.
+- [x] Zoom manuel borné ×0,7–×1,4 (molette et pincement).
+- [x] Fondu d'occlusion conservé pour les bâtiments qui masquent le héros.
+- [~] Dernier relevé local 1280×720 : héros 6,22 % de la hauteur, Donjon
+  12,34 %, `framingIssues()` vide. Pas encore re-mesuré sur les 6 viewports.
+- [ ] `check:scale` bloquant en CI (voir E0/E9).
 
-## C2. B6 — états de dégâts
-- [x] Quatre états réels : annexes retirées, silhouette inclinée puis écrasée,
-  matériau calciné, décombres en ruine (`applyDamageState`)
-- [x] Barre de PV flottante dégradé vert → orange → rouge, seulement si abîmé
-- [x] Alerte : secousse + clignotement, « ! » au bord de l'écran hors champ
-- [x] Réparation après la vague : hp qui remonte + étincelles de marteau ;
-  ruine = « Reconstruire » à moitié prix, palier conservé
-- [x] HUD « Bâtiments : x/y intacts » (déjà présent, conservé)
-- [x] Test : les 4 rendus diffèrent (galerie 3 types × 4 états) + machine hp
-  → état (`test/damage.test.ts`)
-- [x] `docs/screenshots/damage-states.png` (3 types × 4 états)
-- [ ] Villageois animés avec marteau : les étincelles sont là, pas le pantin
+## E2. Hiérarchie des tailles et place dans la forteresse
+- [x] Table unique `src/data/building-scale.ts` (hauteurs/emprises en H,
+  `buildRadiusFor`, `MAX_BUILD_RADIUS`) consommée par le kit, le jeu et
+  l'audit.
+- [x] Donjon 3,4 → 4,6 H, emprise 3,0 → 4,4 H, cour proportionnelle
+  (`donjonHeight`, `donjonFootprint`, `courtRadius` dans `balance.ts`).
+- [x] Enveloppe de croissance dans les bornes : `GROWTH` ≤ ±6 %,
+  `FOOT_STEP` ≤ ±9,2 % par palier.
+- [~] Tours ≤ 2,3 H et arbres ≈2–3 H dans les tables ; l'audit relève encore
+  des arbres à 3,13–3,16 H et un mur à 2,03 H. À corriger avant E2 vert.
+- [ ] Tests bloquants de hiérarchie (aucun bâtiment/tour/arbre plus haut que
+  le Donjon courant ; tour ≤ 0,7 × Donjon 1 ; boîte projetée de tour <
+  Donjon) : **à écrire**.
+- [ ] Tests de placement : ≥ 45 % de surface libre à Donjon 10 + tous les
+  paliers max ; couloir ≥ 2 H vers Donjon et portes ; cercles = emprise +
+  marge. **À écrire**.
+- [x] Les 6 viewports ont leurs captures Donjon 1 et Donjon 10 en village
+  plein (12 fichiers), produites avec la vraie caméra.
+- [ ] Regarder les 12 captures et corriger les arbres/murs hors budget avant
+  de considérer E2 comme prouvé.
 
-## C3. B5 — routes
-- [x] Suivi par projection sur le segment (plus de rayon de 42 u qui bloquait
-  les ennemis) + recalage si progression bloquée 1,5 s
-- [x] Test : 4 routes × 5 types d'ennemis + foule de 64 atteignent la porte,
-  aucun blocage > 2 s ; un ennemi hors route est recalé
-- [ ] Splines densifiées et terrain (rivière, pont, forêt, col)
-- [ ] Trois identités de route et compositions d'ennemis dédiées
-- [ ] Ruban texturé, ornières, panneaux, ponts
-- [ ] Écart latéral aléatoire
-- [ ] `map-overview.png` + une capture par route
+## E3. Paliers agressifs et technologiques
+- [x] `src/render/three/tierDetails.ts` : 8 pièces cumulatives par type,
+  étiquetées `aggressive`/`techno`, vocabulaire distinct par bâtiment.
+- [x] Ajouts structurels P2–P5 dans `kit.ts` (palissade, tour d'annexe,
+  poteaux, seconde aile) + pièces à 1,35 ×.
+- [x] `npm run check:tiers` : studio neutre, IoU ≤ 0,88, ≥ 8 % de pixels
+  différents, luminance non montante ; planches
+  `docs/screenshots/tiers-<type>.png` (18 types) et rapport
+  `pass-e-tiers.json`.
+- [x] `docs/TIERS.md` : pièces par bâtiment et par palier, étiquettes,
+  ajouts structurels, limites.
+- [~] La porte visuelle n'a été vérifiée que sur archers/ferme/taverne ; les
+  15 autres types doivent être relancés. Les planches existantes peuvent
+  dater d'avant les derniers correctifs.
+- [ ] Coquille « Piecs de boisage » dans `tierDetails.ts` (mine P3).
+- [ ] Animation des pièces mécaniques à partir de P4 : les pièces de palier
+  sont fusionnées dans le mesh statique ; seules les zones (`zones.ts`) ont
+  `userData.spin`/`bob`. Écart ouvert par rapport à E3.5.
 
-## C4. Échelles, Donjon et performance
-- [x] Donjon 8 H (niv. 1) → 12 H (niv. 10), emprise 180 → 252 ; cour des
-  parcelles proportionnelle à l'emprise (`courtRadius`), parcelles repoussées
-- [x] Budget : géométrie fusionnée par matériau (bâtiments, Donjon, camp) →
-  **108 draw calls à l'ouverture, 113 village plein** (mesuré), 191 k triangles
-- [x] Porte CI : `playwright.art.config.ts` échoue au-delà de 150 draw calls
-  sur `?debug=village`
-- [ ] Ferme : grange ≤ 3,5 H vérifiée sur `scale-lineup.png` (non re-mesurée)
-- [ ] Arbres et rochers dans un seul style
+## E4. Plus de temps entre les manches
+- [x] `prepSecondsFor(wave)` : 90 s vagues 1–5, 100 s 6–20, 120 s 21+
+  (`src/data/balance.ts`).
+- [x] Constantes d'alerte T-15 / T-5, gel pendant achat, reprise : présentes
+  dans `BALANCE` et `game.ts` (à confirmer par test).
+- [ ] `sim:flow` n'est pas mis à jour avec les nouvelles durées ni avec les
+  deux zones : il ne peut pas encore échouer sur « > 15 s sans action
+  possible ».
+- [ ] Tests : compte à rebours gelé pendant un achat et en pause ; alertes
+  T-15/T-5 ; bonus de lancement proportionnel au temps restant.
+- [ ] Preuve qu'il existe une action utile toutes les 10 s et un achat
+  abordable ≤ 20 s en début de partie.
 
-## C5. B7 — le camp vivant
-- [ ] Villageois par métier, animaux, fumées de cheminées, torches, piles de
-  ressources : **non fait** cette passe (fumées de bâtiments endommagés seules)
+## E5. Pause
+- [x] `game.pauseGame()` / `resumeGame()` avec `resumeIn = 3`
+  (`src/game/game.ts`), `audio.setPaused()` avec fondu.
+- [x] Bouton pause ≥ 44 px, touches P/Échap, menu Reprendre / Réglages /
+  Aide / Recommencer la vague / Quitter (`src/ui/ui.ts`, `index.html`,
+  `src/style.css`).
+- [x] Pause automatique à la perte de focus (logique conservée).
+- [ ] Test des 5 s de pause en pleine vague : positions, PV et timers
+  strictement identiques, aucune pièce gagnée/perdue, reprise propre.
+- [ ] Vérifier que les modales de récompense/défaite n'appellent pas
+  `pauseGame()` alors que la partie est déjà figée.
 
-## C6. B1 — addictivité sur 10 minutes
-- [x] `docs/B1_VERIFY.md` : tableau fait / pas fait / preuve, chiffres du bot
-- [x] Job CI `sim` dédié, bloquant, timeout 25 min
-- [ ] « Jamais plus de 15 s sans achat abordable » : **échoue** (21–28 s dans
-  les runs) — trou d'économie après les premières constructions. La cible est
-  `SOFT` dans le bot, avec un cran dur à 40 s qui bloque la publication : les
-  autres cibles B1 sont vertes et un vrai effondrement reste détecté
-- [ ] Rendu du fil lumineux, des 3 cartes et du mini-bilan : non vérifiés
-  faute de rendu dans le bot
+## E6. Zone d'entraînement
+- [x] `src/game/field-zones.ts` : placement hors enceinte, dwell 0,6 s,
+  exercices, gains toutes les 12 s, fatigue, plafond, éjection à 5 s de la
+  vague, 5 niveaux, déblocage vague 2.
+- [x] `src/render/three/zones.ts` : terrain, mannequins, râtelier, haltères,
+  bannière, pièces animées ; `renderer.syncZones` et zoom ×1,15.
+- [x] Entrées HUD / i18n et action « domaine » (`ui.ts`, `i18n.ts`).
+- [ ] Tests unitaires/e2e : pas de gain en bougeant, gain après N secondes,
+  plafond, éjection à la vague, état sauvegardé.
+- [ ] Contact sheet `docs/screenshots/training-anim.png` (6 exercices) :
+  absente.
 
-## C7. Héros et outils
-- [x] Playwright local débloqué sans sudo
-- [ ] `hero-sheet.png` régénéré : non fait cette passe
-- [x] Captures et rapports commités sous `docs/`
+## E7. Fosse à ennemis
+- [x] `field-zones.ts` : arène, manches de 3–6 ennemis, butin ~35 % d'une
+  vague avec -10 % par manche, KO sans perte, coffre tous les 5, fermeture
+  5 s avant la vague, 5 niveaux, déblocage vague 4 ou Donjon 2.
+- [x] `zones.ts` : herse, palissade, torches, bannière, pièces mobiles.
+- [x] Ennemis de fosse confinés et ciblant le héros (`world.ts`, `Enemy.pit`).
+- [ ] Tests : aucun ennemi hors arène, pas de butin hors manche, fermeture
+  avant vague, plafond de gain, KO sans perte.
+- [ ] Capture `docs/screenshots/fosse-niveaux.png` (niveaux 1, 3, 5) :
+  absente.
 
-## C8. Validation honnête
-- [x] `docs/PASS_C_REPORT.md` : URL, hash, CI, grille, captures, faiblesses
-- [ ] Itération jusqu'à 4/5 partout : plusieurs critères restent sous 4
+## E8. Répartition de l'assaut, châtelets, ponts
+- [x] Contournement d'un bâtiment bloquant puis attaque après 2 s
+  (`Enemy.blockT`, `world.ts`) ; routage multi-chemins existant.
+- [x] Châtelets aux portes : deux piliers, linteau, herse, hauteur ≤ 2 H
+  (`src/render/three/ramparts.ts`).
+- [x] Vrais ponts : tablier, garde-corps, culées, route arrêtée aux berges
+  (`ramparts.ts`, `scenery.ts`) ; `test/gates.test.ts` et
+  `test/lanes.test.ts` verts lors du dernier passage.
+- [ ] Test « 30 ennemis sur route bloquée » : ≥ 70 % atteignent/attaquent
+  l'enceinte en < 40 s, aucune file > 8 immobiles > 3 s. **À écrire.**
+- [ ] Captures de contrôle des châtelets et des ponts avec la vraie caméra.
+
+## E9. CI et validation honnête
+- [~] Jobs « entrées réelles 15 s » et « WebKit complet » : le drapeau
+  `continue-on-error` est retiré et les libellés « informatif » corrigés
+  dans `.github/workflows/deploy.yml` ; ils restent à valider sur un run
+  réellement vert.
+- [x] `npm run check:tiers` ajouté aux scripts ; `check:scale` et
+  `check:tiers` sont branchés comme étapes bloquantes du job `checks`
+  (workflow), sous réserve que `check:scale` couvre bien les 6 viewports.
+- [ ] Grille 1–5 avec preuve par critère (cadrage, hiérarchie, place,
+  paliers, préparation, pause, entraînement, fosse, assaut, performance,
+  CI) : **à écrire** dans un rapport final.
+- [ ] Budgets ≤ 150 draw calls / ≤ 300 000 triangles mesurés avec
+  `renderer.info` en village plein : les ajouts de paliers et les zones
+  n'ont pas encore été re-mesurés ; risque identifié.
+- [ ] Rapport final : URL, hash de version, lien du run CI, grille, liste
+  des captures, faiblesses restantes.
+- [ ] Redéploiement final et version affichée vérifiée en ligne.
 
 ---
 
-## Historique
-Passe B : B1 boucle (`2fd4db4`), B2 héros adulte, B3 échelles, B4 enceinte,
-B5 camps de route (`dbec797`, `d6187cd`), rapport `docs/PASS_B_REPORT.md`.
+## Preuves existantes à réutiliser
 
-## D1–D8. Passe « captures en ligne »
-- [x] **D1 cause racine** : attributs quantifiés (Int16/`normalized`) conservés
-  dans les fusions → dénormalisation Float32 (`src/render/three/merge.ts`) +
-  garde-fous arêtes/boîte (`test/merge.test.ts`, 3/3). Donjon 1/5/10 intact
-  dans les captures d'audit.
-- [x] **D1 horde** : le bake skinné de la foule lointaine explosait en éclats
-  (indices d'os quantifiés) → remplacé par une silhouette bas-poly instanciée,
-  hauteur normalisée à 1,81 u. `__sceneAudit` mesure désormais 41 bandits à
-  1,00–1,08 H (avant : 0,02 H).
-- [x] **D2** : `__sceneAudit()` réel + `npm run check:scale` (SCALE_ONLY pour une
-  machine lente). 1280×720 et 390×844 verts : donjon 4,00/5,12/6,50 H, murs
-  1,84–2,19 H, arbres 2,93–4,35 H, pièces 0,12 H, loups 0,55 H.
-  Captures `scale-audit-*.png` regardées.
-- [ ] **D2** : 1920×1080 et 2576×973 pas relancés depuis le correctif horde ;
-  caméra : réglages FOV/zoom/occlusion codés, mais la composition reste proche
-  sur la capture de village.
-- [x] **D3** : routes seedées, Y-junction, pont, portes orientées
-  (`test/lanes.test.ts` 22/22), `map-overview.png` annoté.
-- [x] **D4** : plastron lofté elliptique (`test/armor.test.ts` 5/5, coupe 0,79),
-  `hero-sheet.png` régénéré.
-- [x] **D5** : 9 pistes + 8 samples CC0/CC-BY, `docs/AUDIO.md`, page
-  `?debug=audio` (9 lecteurs, 3 styles, 0 échec réseau), réglage « Style de
-  musique », `test/audio.test.ts` 9/9, crédits.
-- [ ] **D5** : la capture de la page debug ne montre pas le texte — le bac à
-  sable n'a **aucune police système** (`fc-list` → 0) ; l'`innerHTML` et les
-  dimensions DOM sont corrects, le navigateur de l'utilisateur affiche le texte.
-- [x] **D6** : cumul des dégâts 150 ms, barres ≈0,8 H collées à la tête,
-  pièces 0,12 H (audit), « 6 » parasite supprimé.
-- [ ] **D6** : `wave-hud.png` montre encore un **nuage de petites particules**
-  colorées à la porte d'apparition (pas des triangles du château, qui est
-  intact). À identifier (effet de spawn/impact) avant de clore D1/D6.
-- [ ] **D7** : villageois au marteau, camp vivant (C5), addictivité 10 min (C6)
-  non faits ; budget draw calls à re-mesurer.
-- [~] **D8** : rapport + grille honnête fournis ; CI/URL à vérifier après push.
+- `test/gates.test.ts`, `test/lanes.test.ts`, `test/buildings.test.ts`,
+  `test/camera.test.ts`, `test/merge.test.ts` : base historique (passe D).
+- `docs/screenshots/` : `scale-audit-*` (4), `tiers-*` (18 planches),
+  `damage-states.png`, `pass-d-*.png`.
+- `docs/pass-d-tiers.json`, `docs/screenshots/scale-audit.json`.

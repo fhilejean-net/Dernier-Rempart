@@ -137,6 +137,9 @@ function indexKit(scene: THREE.Group): void {
     holder.name = name;
     ASSETS.kit.set(name, holder);
     ASSETS.kitBox.set(name, new THREE.Box3().setFromObject(holder));
+    if (typeof window !== 'undefined') {
+      (window as unknown as { __kitKeys?: string[] }).__kitKeys = [...ASSETS.kit.keys()];
+    }
   }
 }
 

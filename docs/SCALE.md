@@ -1,72 +1,132 @@
-# Échelle du monde — 1 H = un héros
+# Échelle et cadrage — E2
 
-Référence unique : **1 H = hauteur du héros au sol = 34,4 unités monde**
-(1,81 m, 6,07 têtes). Tout le reste est exprimé en H pour que le château, les
-maisons et les remparts restent cohérents quand le Donjon grandit.
+Référence unique : **1 H = 34 unités monde** (`HERO_HEIGHT` dans
+`src/data/balance.ts`). Toutes les cibles ci-dessous sont en H ; `kit.ts`,
+`game.ts`, `scene-audit.ts` et `check:scale` lisent les mêmes tables
+(`src/data/building-scale.ts`). Il n'y a pas de seconde table.
 
-Mesures du héros (`window.__drHero()`, rendu 1280 × 720) :
+## Cibles E2 (remplacent toutes les anciennes)
 
-| Mesure | Valeur | Cible |
+| Élément | Hauteur | Emprise au sol |
 | --- | --- | --- |
-| Hauteur | 34,40 u | — |
-| Têtes | 6,07 | ≥ 5 |
-| Verticalité | 2,0° | ≤ 3° |
-| Pieds au sol | −0,18 u | ± 1 cm |
-| Épée / main | 6,99 u | ≤ 8 |
-| Hauteur à l'écran | 6,6 % | 6–7 % |
+| Donjon niveau 1 | **3,4 H** (116 u) | 3,0 H (102 u) |
+| Donjon niveau 10 | **4,6 H** (156 u) max | 4,4 H (150 u), plafond 5 × 5 H |
+| Tours de guet / tourelles / tours de porte | **≤ 2,3 H** | ≤ 1,8 × 1,8 H |
+| Maison | 1,6–1,9 H | — |
+| Ferme / grange | ≤ 2,0 H | ≤ 3,5 × 3,5 H, champs plats |
+| Caserne | ≤ 2,4 H | ≤ 4 × 3 H |
+| Forge, taverne, chapelle, marché | ≤ 2,2 H | ≤ 3 × 3 H |
+| Murs d'enceinte | 1,3–1,6 H | — |
+| Portes | ≤ 2,0 H | — |
+| Tentes | ≤ 1,6 H | — |
+| Arbres | 2–3 H | — |
+| Rochers | ≤ 1 H | — |
+| Buissons | ≤ 0,6 H | — |
 
-## Normalisation au chargement
+Le Donjon est **toujours** le bâtiment le plus haut et le plus imposant.
+`donjonHeight(level)` interpole 3,4 → 4,6 H ; `donjonFootprint(level)`
+interpole 3,0 → 4,4 H ; `courtRadius(level)` = demi-emprise + 62 u.
 
-`src/render/three/kit.ts` porte deux tables, `HEIGHT` et `FOOT`, et un
-`normalise(root, hauteur, emprise)` appelé sur chaque bâtiment assemblé :
+## Table implémentée par type
 
-1. le groupe est mesuré (`Box3`) ;
-2. `scale.y = hauteur cible / hauteur mesurée` ;
-3. `scale.x = scale.z = min(scale.y, emprise / largeur)` — un bâtiment peut donc
-   être étiré verticalement sans déborder de sa parcelle ;
-4. le groupe est recentré et posé à `y = 0` pour que le cercle de construction
-   corresponde à son emprise au sol.
+Valeurs de `BUILDING_HEIGHT_H` / `BUILDING_FOOT_H`, converties en unités
+(× 34) pour le kit. Les tolérances d'audit sont de ±12 % sur la hauteur.
 
-Le Donjon utilise la même mesure, avec une cible de 190 → 244 u selon le niveau
-et une emprise plafonnée à 180 u pour ne pas avaler les parcelles voisines
-(les trois premières sont à 150 u du château).
+| Type | Hauteur H | Hauteur u | Emprise H | Emprise u |
+| --- | ---: | ---: | ---: | ---: |
+| archers (tour de guet) | 2,20 | 74,8 | 1,8 | 61,2 |
+| barracks | 2,30 | 78,2 | 3,8 | 129,2 |
+| chapel | 2,20 | 74,8 | 2,9 | 98,6 |
+| farm | 1,90 | 64,6 | 3,4 | 115,6 |
+| forge | 2,10 | 71,4 | 2,9 | 98,6 |
+| fountain | 1,35 | 45,9 | 2,0 | 68,0 |
+| garden | 0,90 | 30,6 | 2,0 | 68,0 |
+| mage (tourelle) | 2,25 | 76,5 | 1,8 | 61,2 |
+| market | 2,10 | 71,4 | 2,9 | 98,6 |
+| mine | 2,10 | 71,4 | 2,9 | 98,6 |
+| siege | 2,00 | 68,0 | 2,8 | 95,2 |
+| stable | 2,00 | 68,0 | 2,9 | 98,6 |
+| statue | 1,50 | 51,0 | 1,8 | 61,2 |
+| tavern | 2,10 | 71,4 | 2,9 | 98,6 |
+| torch | 1,00 | 34,0 | 0,9 | 30,6 |
+| trap | 0,75 | 25,5 | 1,4 | 47,6 |
+| wall | 1,50 | 51,0 | 1,8 | 61,2 |
+| flag | 1,25 | 42,5 | 1,0 | 34,0 |
 
-## Table implémentée
+`buildRadiusFor(type)` = demi-emprise + 6 u (minimum 30 u) : les cercles de
+construction ont donc la taille de l'emprise réelle, plus une marge.
 
-| Type | Hauteur | Emprise max |
-| --- | --- | --- |
-| Ferme | 2,6 H (88 u) | 118 u |
-| Maison / écurie / marché / forge / taverne | 2,8–3,2 H (95–109 u) | 108–126 u |
-| Caserne | 3,8 H (129 u) | 140 u |
-| Chapelle / mage | 3,4–3,5 H (116–119 u) | 116–118 u |
-| Tour de garde (parcelle `wall`) | 3,4 H (116 u) | 92 u |
-| Donjon | 5,5–7,1 H (190–244 u) | 180 u |
-| Palissade (Donjon 1–3) | 1,3 H (43–46 u) | — |
-| Muraille pierre (Donjon 4+) | 1,9–2,3 H (64–78 u) | — |
-| Portes | ~2,9 H (96 u) | 36–48 u |
+## Règles de hiérarchie (tests bloquants)
 
-Multiplicateur de palier : `[0,8, 0,9, 1, 1,08, 1,16]`. Une ferme de palier 5
-reste donc sous 3 H, une caserne sous 4,4 H.
+1. Aucun bâtiment, aucune tour ni aucun arbre n'est plus haut que le Donjon du
+   niveau courant.
+2. Toute tour est ≤ 2,3 H **et** ≤ 0,7 × Donjon niveau 1 (2,38 H) : c'est la
+   borne 2,3 H qui s'applique.
+3. Améliorer un bâtiment change sa hauteur de ≤ ±8 % et son emprise de ≤ ±10 %.
+   La constante actuelle est volontairement dans l'enveloppe :
+   `GROWTH = [1, 1.06, 1, 0.95, 1.0]`, `FOOT_STEP = [1, 1.07, 1.0, 1.09, 0.99]`.
+   Ce sont les détails et les annexes qui évoluent, pas le volume.
+4. La boîte projetée à l'écran de toute tour est plus petite que celle du
+   Donjon au même viewport.
+5. Donjon niveau 10 + tous les bâtiments au palier maximum : **≥ 45 %** de la
+   surface intérieure de l'enceinte reste libre (rastérisation des emprises).
+6. Un couloir libre de **≥ 2 H** relie chaque cercle de construction au Donjon
+   et aux portes.
+7. Les cercles de construction suivent l'emprise de la nouvelle échelle.
 
-## Écarts assumés
+## Cadrage de la caméra (E1)
 
-- **Donjon 5,5–7,1 H** au lieu de 8–12 H : à 8 H le kit actuel occupe ~250 u de
-  large et recouvre les parcelles d'ouverture (150 u). Le château reste 2× plus
-  haut qu'une caserne et domine la silhouette ; passer à 8 H demande de
-  réorganiser les 31 parcelles, pas seulement une échelle.
-- Arbres, rochers et ennemis ne sont pas encore normalisés par cette table.
-- L'emprise réelle des bâtiments de kit n'est pas testée automatiquement : le
-  test de boîtes englobantes prévu en B3 n'a pas été écrit, seule la galerie
-  permet de la vérifier à l'œil.
+Le zoom par défaut est de type **contain** : il dépend de la dimension la plus
+contraignante, jamais de la largeur seule. Sur un écran ultra-large on voit
+plus de terrain, pas des objets plus gros.
 
-## Galerie
+| Contrainte | Cible |
+| --- | --- |
+| Héros, paysage et bureau | **5,5–7,5 %** de la hauteur d'écran |
+| Héros, portrait | **8–11 %** de la largeur d'écran |
+| Donjon, héros à sa porte | **≤ 25 %** de la hauteur d'écran |
+| Zoom manuel (molette / pincement) | ×0,7 à ×1,4 |
+| Occlusion | fondu des bâtiments qui masquent le héros |
 
-`?debug=gallery&view=scale` place les 11 bâtiments types, leurs libellés et un
-repère rouge de 34 u (1 H) sur un plateau au-dessus de la carte, brouillard
-coupé. Capture : `docs/screenshots/scale-lineup.png`.
+Dernier relevé local avec la vraie caméra (`?debug=village`, 1280 × 720,
+`window.__sceneAudit()`) : héros **6,22 %** de la hauteur, Donjon **12,34 %**,
+`framingIssues()` vide. Ces valeurs sont à re-mesurer sur les six viewports
+avant de clore E1.
 
-```bash
-# vérification visuelle locale
-npx vite --host 0.0.0.0
-# puis /?debug=gallery&view=scale
-```
+### Viewports de la porte CI
+
+`npm run check:scale` doit auditer, sans exception :
+
+| Viewport | Usage |
+| --- | --- |
+| 390 × 844 | téléphone portrait |
+| 844 × 390 | téléphone paysage |
+| 1280 × 720 | bureau de référence |
+| 1920 × 1080 | bureau plein HD |
+| 2576 × 973 | ultra-large, format de la capture utilisateur |
+| 3440 × 1440 | ultra-large 21:9 |
+
+Chaque passage écrit `docs/screenshots/scale-audit-<viewport>.png`, avec les
+boîtes projetées, les hauteurs en H, les emprises et les pourcentages écran.
+La porte échoue si `framingIssues()` n'est pas vide.
+
+**État actuel** : `scripts/check-scale.mjs` couvre bien les six viewports et
+bloque sur `issues`, `framing` et `hierarchy`. Les douze captures
+(`scale-audit-<viewport>.png` et `-donjon1.png`) existent. Le dernier relevé
+(`docs/screenshots/scale-audit.json`) n'est toutefois **pas vert** : arbres à
+3,13–3,16 H pour un plafond de 3,05 H dans le script, et mur d'enceinte à
+2,03 H sur les états `village`/`wave60`. Ces deux écarts sont à corriger dans
+le code avant de déclarer E1/E2 verts.
+
+## Mesure réelle
+
+`window.__sceneAudit()` renvoie, pour chaque catégorie :
+
+- `min` / `max` de hauteur en H ;
+- `footMin` / `footMax` d'emprise en H ;
+- `heroScreen` / `donjonScreen` : largeur, hauteur, `pctW`, `pctH` des boîtes
+  projetées avec la caméra par défaut ;
+- `framing`, la liste des violations de cadrage.
+
+Le Donjon est mesuré par un segment vertical à son centre (et non par la boîte
+3D de la cour), sinon la cible 4,6 H à 52° de caméra est impossible à tenir.

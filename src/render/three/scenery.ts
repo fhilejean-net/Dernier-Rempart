@@ -416,6 +416,47 @@ export class Scenery {
       );
       return prepareForMerge(geo, matrix);
     };
+    // E8 — the bridge crossing is needed before the road ribbons are baked,
+    // because the sand must stop at the abutments instead of running into the
+    // river. The river/deck geometry itself is built further below.
+    const bridgeLane = lanes.find((lane) => laneBridge(lane));
+    const bridgeAnchor = bridgeLane ? laneBridge(bridgeLane) : null;
+    const BRIDGE_HALF = 42;
+    /** Cut a polyline at `gap` units on both sides of the crossing point. */
+    const splitAtBridge = (
+      points: { x: number; y: number }[],
+      anchor: { x: number; y: number },
+      gap: number,
+    ): { before: { x: number; y: number }[]; after: { x: number; y: number }[] } => {
+      let index = 0;
+      let best = Infinity;
+      points.forEach((point, i) => {
+        const d = (point.x - anchor.x) ** 2 + (point.y - anchor.y) ** 2;
+        if (d < best) {
+          best = d;
+          index = i;
+        }
+      });
+      const walk = (dir: -1 | 1): { x: number; y: number } => {
+        let left = gap;
+        let from = points[index];
+        for (let i = index + dir; i >= 0 && i < points.length; i += dir) {
+          const to = points[i];
+          const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+          if (len >= left) {
+            const t = left / len;
+            return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+          }
+          left -= len;
+          from = to;
+        }
+        return from;
+      };
+      return {
+        before: [...points.slice(0, index + 1), walk(1)],
+        after: [walk(-1), ...points.slice(index + 1)],
+      };
+    };
     for (const lane of lanes) {
       // The roads used to stop dead on a square edge at the far spawn. They
       // now taper over their last metres into a mustering clearing: a pale
@@ -423,16 +464,25 @@ export class Scenery {
       // camp at the gate, so neither end of a road reads as a cut ribbon.
       const start = lane.points[0];
       const gate = lane.points[lane.points.length - 1];
+      // The bridge lane is drawn in two ribbons. The gap is filled by the
+      // timber deck and its stone abutments, so no sand is painted on water.
+      const segments =
+        bridgeLane === lane && bridgeAnchor
+          ? (() => {
+              const split = splitAtBridge(lane.points, bridgeAnchor, BRIDGE_HALF);
+              return [split.before, split.after];
+            })()
+          : [lane.points];
       addMerged(
         [
-          prepareForMerge(this.roadGeometry(lane.points, lane.width + 22, 0.5, lane.width * 2.4)),
+          ...segments.map((segment) => prepareForMerge(this.roadGeometry(segment, lane.width + 22, 0.5, lane.width * 2.4))),
           disc(lane.width * 1.35, 22, (lane.width * 2.7) / 44, 0.56, 1.18, 0.92, start.x, start.y),
         ],
         earthMat,
       );
       addMerged(
         [
-          prepareForMerge(this.roadGeometry(lane.points, lane.width, 0.58, lane.width * 2)),
+          ...segments.map((segment) => prepareForMerge(this.roadGeometry(segment, lane.width, 0.58, lane.width * 2))),
           disc(lane.width * 1.02, 20, (lane.width * 2.04) / 44, 0.62, 1.15, 0.88, start.x, start.y),
           disc(lane.width * 0.72, 18, (lane.width * 1.44) / 44, 0.66, 1.12, 1, gate.x, gate.y),
         ],
@@ -467,8 +517,7 @@ export class Scenery {
     // A river crosses the bridge road: a real water ribbon under a timber
     // deck, so the fourth column visibly comes over a bridge instead of
     // walking on grass.
-    const bridgeLane = lanes.find((lane) => laneBridge(lane));
-    const anchor = bridgeLane ? laneBridge(bridgeLane) : null;
+    const anchor = bridgeAnchor;
     if (bridgeLane && anchor) {
       let index = 0;
       let best = Infinity;
@@ -504,17 +553,37 @@ export class Scenery {
       const river = new THREE.Mesh(this.roadGeometry(riverPoints, 54, 0.3), groundLayer(waterMat, 8));
       river.receiveShadow = true;
       g.add(river);
+      // E8 — a readable timber bridge: individual deck planks, two long
+      // stringers underneath, a post-and-rail guard on both sides, and stone
+      // abutments at the banks. Three materials → three draw calls.
       const bridge = new GeoBuilder();
       const span = bridgeLane.width + 16;
-      bridge.box(74, 2.6, span, MAT.wood, [anchor.x, 1.5, anchor.y], [0, -angle, 0]);
-      for (let p = -3; p <= 3; p++) {
-        bridge.box(2.4, 3.2, span + 2, MAT.woodDark, [anchor.x + Math.cos(angle) * p * 10, 1.9, anchor.y + Math.sin(angle) * p * 10], [0, -angle, 0]);
+      const deckLength = BRIDGE_HALF * 2;
+      const dirX = Math.cos(angle);
+      const dirZ = Math.sin(angle);
+      const plankCount = 13;
+      for (let i = 0; i < plankCount; i++) {
+        const along = (i / (plankCount - 1) - 0.5) * (deckLength - 4);
+        bridge.box(5.6, 2.2, span, MAT.wood, [anchor.x + dirX * along, 2.4, anchor.y + dirZ * along], [0, -angle, 0]);
       }
       for (const side of [-1, 1]) {
-        bridge.box(80, 5.4, 3.4, MAT.woodDark, [anchor.x + nx * side * (span / 2), 4.2, anchor.y + ny * side * (span / 2)], [0, -angle, 0]);
-        for (let p = -3; p <= 3; p++) {
-          bridge.box(2.2, 7, 2.2, MAT.woodDark, [anchor.x + Math.cos(angle) * p * 11 + nx * side * (span / 2), 4.4, anchor.y + Math.sin(angle) * p * 11 + ny * side * (span / 2)], [0, -angle, 0]);
+        // Stringers run the whole span; they are what makes the deck read as
+        // a bridge rather than a raft of floating boards.
+        bridge.box(deckLength, 3.4, 3.2, MAT.woodDark, [anchor.x + nx * side * (span * 0.34), 1.0, anchor.y + ny * side * (span * 0.34)], [0, -angle, 0]);
+        // Top rail + posts on both edges.
+        bridge.box(deckLength + 2, 2.2, 2.8, MAT.woodDark, [anchor.x + nx * side * (span / 2), 8.6, anchor.y + ny * side * (span / 2)], [0, -angle, 0]);
+        bridge.box(deckLength + 2, 1.6, 2.2, MAT.woodDark, [anchor.x + nx * side * (span / 2), 4.6, anchor.y + ny * side * (span / 2)], [0, -angle, 0]);
+        for (let p = -4; p <= 4; p++) {
+          bridge.box(2.2, 8, 2.2, MAT.woodDark, [anchor.x + dirX * p * 10 + nx * side * (span / 2), 4.4, anchor.y + dirZ * p * 10 + ny * side * (span / 2)], [0, -angle, 0]);
         }
+      }
+      // Culée: a stone block under each end, wider than the deck, plus a low
+      // wing wall so the bank does not look cut by a knife.
+      for (const end of [-1, 1]) {
+        const ax = anchor.x + dirX * end * (BRIDGE_HALF - 3);
+        const az = anchor.y + dirZ * end * (BRIDGE_HALF - 3);
+        bridge.box(12, 8, span + 10, MAT.stone, [ax, 3.2, az], [0, -angle, 0]);
+        bridge.box(4, 5, span + 14, MAT.stoneDark, [ax + dirX * end * 7, 2.2, az + dirZ * end * 7], [0, -angle, 0]);
       }
       g.add(bridge.build());
     }
@@ -763,15 +832,15 @@ export class Scenery {
     };
 
     const treeCount = chapter === 2 ? 58 : chapter === 4 ? 34 : chapter === 1 ? 38 : 46;
-    // 3–4.5 H: the old 48–60 unit trees were barely taller than a house and
-    // the "forest wall" read as shrubs.
+    // E2: 2–3 H. The previous 118–132 unit trees were 3.5–3.9 H, taller than
+    // the watchtowers and as tall as the Donjon's lower levels.
     const trees = points(treeCount, 100, 200);
-    addInstances('tree_default', trees.slice(0, Math.ceil(trees.length * 0.45)), 120);
-    addInstances('tree_detailed', trees.slice(Math.ceil(trees.length * 0.45)), 126);
+    addInstances('tree_default', trees.slice(0, Math.ceil(trees.length * 0.45)), 84);
+    addInstances('tree_detailed', trees.slice(Math.ceil(trees.length * 0.45)), 84);
     const pines = points(Math.floor(treeCount * 0.3), 120, 230);
-    addInstances('tree_cone', pines, 132);
+    addInstances('tree_cone', pines, 94);
     const oaks = points(Math.floor(treeCount * 0.22), 100, 190);
-    addInstances('tree_oak', oaks, 118);
+    addInstances('tree_oak', oaks, 84);
 
     // The GLBs already ship a detailed bush and a grass clump; placing them
     // breaks up the big empty meadows without another texture or draw call.

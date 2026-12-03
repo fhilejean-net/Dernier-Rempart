@@ -72,6 +72,18 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * E5: the pause menu fades music and ambience to silence instead of cutting
+   * them; resuming ramps the same master back over a quarter second.
+   */
+  setPaused(paused: boolean): void {
+    if (!this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+    const target = paused ? 0.0001 : this.muted ? 0 : 0.55;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setTargetAtTime(target, now, 0.18);
+  }
+
   suspend(): void {
     if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend();
   }

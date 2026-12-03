@@ -133,6 +133,11 @@ if (new URLSearchParams(location.search).get('debug') === 'village') {
     game.save.buildings[slot.id] = state;
   }
   game.refreshAll();
+  // Put the hero at the keep's gate, not 360 units off-axis: the default
+  // camera follows the hero, and the scale captures must actually frame the
+  // Donjon the audit is measuring.
+  game.hero.x = game.keepX - 120;
+  game.hero.y = game.keepY + 96;
 }
 
 // `?debug=audio`: every candidate track with a player, its licence and the

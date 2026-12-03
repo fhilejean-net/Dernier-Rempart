@@ -16,8 +16,9 @@ import type {
   Soldier,
   WavePlan,
 } from '../types';
-import { BALANCE, clamp, courtRadius, dungeonCost, dungeonForTier, dungeonHp, dungeonName, fmt, tierCap } from '../data/balance';
+import { BALANCE, clamp, courtRadius, dungeonCost, dungeonForTier, dungeonHp, dungeonName, fmt, prepSecondsFor, tierCap } from '../data/balance';
 import { BUILDINGS, buildingStats, canUpgrade, nextTierCost, SLOTS } from '../data/buildings';
+import { buildRadiusFor } from '../data/building-scale';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { HEROES } from '../data/heroes';
 import { ENEMIES, enemyScale } from '../data/enemies';
@@ -34,6 +35,7 @@ import { makeGround } from '../render/ground';
 import type { DerivedHero } from './progress';
 import { damageEnemy, updateWorld } from './world';
 import { spawnCoinBurst, spawnParticle, spawnShock, spawnText } from './world';
+import { createFieldZones, endPitRound, pitLootMultiplier, trainingBonus, updatePit, updateTraining, type FieldZones } from './field-zones';
 
 export interface WaveResult {
   wave: number;
@@ -64,6 +66,8 @@ export interface GameHost {
   showBranchMenu(slot: SlotRuntime | null): void;
   closeModal(): void;
   showPause(): void;
+  /** E6: open the Force/Endurance/Speed picker on first training. */
+  showTrainingChoice(domain: 'force' | 'endurance' | 'speed'): void;
   onTutorial(step: number): void;
   refreshAll(): void;
 }
@@ -132,6 +136,10 @@ export class Game {
   ground: HTMLCanvasElement | null = null;
   groundKey = '';
   paused = false;
+  /** E5: 3-second countdown after unpausing, world still frozen. */
+  resumeIn = 0;
+  /** E6/E7: training ground and enemy pit, outside the walls. */
+  zones!: FieldZones;
   tutorialStep = 0;
   /** Cards chosen this chapter: they last until the chapter ends. */
   cards: CardId[] = [];
@@ -197,6 +205,7 @@ export class Game {
     this.plan = generateWave(this.wave);
     this.tutorialStep = save.tutorial;
     this.initSlots();
+    this.zones = createFieldZones(this);
     this.placeHeroAtGate();
     this.refundPendingBuilds();
     this.donjonMax = dungeonHp(save.dungeon) * (1 + (save.prestige.bonuses.vigor ?? 0) * 0.1);
@@ -204,7 +213,7 @@ export class Game {
     this.rebuildGround();
     this.applySettings();
     const calm = this.wave === 1 && !this.firstBuildDone;
-    this.enterPrep(calm ? BALANCE.initialPrepSeconds : BALANCE.prepSeconds, true);
+    this.enterPrep(calm ? BALANCE.initialPrepSeconds : prepSecondsFor(this.wave), true);
     this.debug = new URLSearchParams(location.search).get('debug') === '1';
     this.refreshHud();
   }
@@ -249,7 +258,9 @@ export class Game {
   initSlots(): void {
     // A wider realm than before: build circles need real breathing room, and
     // the four approach roads need a long, readable outside stretch.
-    const size = 1220 + 58 * (this.save.dungeon - 1);
+    // E6/E7 need real land outside the wall for two 8–10 H zones. The old
+    // 1220-unit island left a 245-unit strip, less than the pit's diameter.
+    const size = 1600 + 70 * (this.save.dungeon - 1);
     this.worldSize = size;
     const half = size / 2;
     this.keepX = half + size * 0.07;
@@ -321,6 +332,8 @@ export class Game {
         armed: true,
       });
     }
+    // E2.7: separate the circles before anything reads their positions.
+    this.relaxSlots(maxRadius, court, lanes);
     this.firstBuildDone = !!this.save.flags.firstBuild || Object.keys(this.save.buildings ?? {}).length > 0;
     this.refreshVisibleSlots();
   }
@@ -330,6 +343,68 @@ export class Game {
    * plots are saved for the ad-like opening (second circle after wave 1,
    * barracks after wave 2) instead of showing 31 rings at once.
    */
+  /** E2: a build circle is sized to its plot's footprint, plus a margin. */
+  slotRadius(slot: Pick<SlotRuntime, 'kind'>): number {
+    return slot.kind === 'free' ? BALANCE.buildRadius : buildRadiusFor(slot.kind);
+  }
+
+  /**
+   * E2.7 — circles never overlap. The hand-authored slots keep their character,
+   * then unlocked circles are separated by a few relaxation passes (and pushed
+   * off the roads again), so a new scale never leaves two rings on top of each
+   * other. Locked plots still overlap at low Donjon levels, where they are not
+   * drawn; they separate as the bailey grows.
+   */
+  private relaxSlots(maxRadius: number, court: number, lanes: ReturnType<typeof approachLanes>): void {
+    const active = this.slots.filter((slot) => slot.guard || slot.unlock <= this.save.dungeon);
+    for (let pass = 0; pass < 60; pass++) {
+      let moved = false;
+      for (let i = 0; i < active.length; i++) {
+        for (let j = i + 1; j < active.length; j++) {
+          const a = active[i];
+          const b = active[j];
+          const min = this.slotRadius(a) + this.slotRadius(b) + 10;
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          let d = Math.hypot(dx, dy);
+          if (d >= min) continue;
+          if (d < 0.01) {
+            dx = 1;
+            dy = 0;
+            d = 1;
+          }
+          const push = (min - d) / 2;
+          a.x -= (dx / d) * push;
+          a.y -= (dy / d) * push;
+          b.x += (dx / d) * push;
+          b.y += (dy / d) * push;
+          moved = true;
+        }
+      }
+      for (const slot of active) {
+        if (slot.guard) continue;
+        const dx = slot.x - this.keepX;
+        const dy = slot.y - this.keepY;
+        const d = Math.hypot(dx, dy) || 1;
+        const room = Math.max(court + 12, Math.min(maxRadius, d));
+        slot.x = this.keepX + (dx / d) * room;
+        slot.y = this.keepY + (dy / d) * room;
+      }
+      if (!moved) break;
+    }
+    // Any circle pushed back onto a road is nudged outwards, as before.
+    for (const slot of active) {
+      if (slot.guard) continue;
+      for (let attempt = 0; attempt < 10 && distanceToLanes(slot.x, slot.y, lanes) < 72; attempt++) {
+        const dx = slot.x - this.keepX;
+        const dy = slot.y - this.keepY;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        slot.x += (dx / len) * 22;
+        slot.y += (dy / len) * 22;
+      }
+    }
+  }
+
   isSlotUnlocked(slot: SlotRuntime): boolean {
     // A gate guard is always offered: it defends the walls and never competes
     // with the three cheapest circles the ad reveals.
@@ -428,11 +503,14 @@ export class Game {
   refreshDerived(): void {
     this.derived = computeHero(this.save);
     const h = this.hero;
-    h.maxHp = this.derived.maxHp;
-    h.damage = this.derived.damage;
+    // E6: permanent, small training gains (never a replacement for levels).
+    const trained = trainingBonus(this);
+    h.maxHp = this.derived.maxHp * trained.hp;
+    h.damage = this.derived.damage * trained.damage;
     h.rate = this.derived.rate;
     h.range = this.derived.range;
-    h.speed = this.derived.speed;
+    h.speed = this.derived.speed * trained.speed;
+    h.hp = Math.min(h.hp, h.maxHp);
     h.magnet = this.derived.magnet;
     h.coinBonus = this.derived.coinMult;
     h.regen = this.derived.regen;
@@ -502,6 +580,11 @@ export class Game {
     this.phase = 'wave';
     audio.setMusicState(this.plan.isBoss ? 'boss' : 'wave');
     this.prepLeft = 0;
+    if (this.zones?.pit.active) endPitRound(this, 'wave');
+    if (this.zones) {
+      this.zones.training.active = false;
+      this.zones.training.dwell = 0;
+    }
     this.bossKilled = false;
     this.bossEnemy = null;
     this.radialSlot = null;
@@ -741,6 +824,18 @@ export class Game {
     this.phase = 'prep';
     audio.setMusicState('prep');
     this.prepLeft = seconds;
+    this.prepWarn15 = false;
+    this.prepWarn5 = false;
+    if (this.zones) {
+      this.zones.training.active = false;
+      this.zones.training.dwell = 0;
+      this.zones.training.fatigue = 0;
+      this.zones.pit.active = false;
+      this.zones.pit.dwell = 0;
+      this.zones.pit.gateOpen = true;
+      this.zones.pit.cooldown = 0;
+      this.zones.pit.countdown = 0;
+    }
     this.plan = generateWave(this.wave);
     this.rebuildGround();
     this.donjonHp = this.donjonMax;
@@ -776,7 +871,7 @@ export class Game {
     this.wave = Math.max(1, this.save.currentWave);
     this.plan = generateWave(this.wave);
     this.host.closeModal();
-    this.enterPrep(BALANCE.prepSeconds);
+    this.enterPrep(prepSecondsFor(this.wave));
     this.host.refreshAll();
   }
 
@@ -784,7 +879,7 @@ export class Game {
     this.phase = 'prep';
     this.donjonHp = this.donjonMax;
     this.host.closeModal();
-    this.enterPrep(BALANCE.prepSeconds);
+    this.enterPrep(prepSecondsFor(this.wave));
     this.host.refreshAll();
   }
 
@@ -792,7 +887,7 @@ export class Game {
     this.wave = clamp(Math.floor(wave), 1, Math.max(1, this.save.maxWave));
     this.phase = 'prep';
     this.host.closeModal();
-    this.enterPrep(BALANCE.prepSeconds, true);
+    this.enterPrep(prepSecondsFor(this.wave), true);
     this.host.refreshAll();
   }
 
@@ -941,11 +1036,11 @@ export class Game {
    * the ring completes.
    */
   interactBuildings(dt: number): void {
-    const radius = BALANCE.buildRadius;
     let target: SlotRuntime | null = null;
-    let best: number = radius;
+    let best = Infinity;
     for (const slot of this.slots) {
       if (!this.isSlotUnlocked(slot)) continue;
+      const radius = this.slotRadius(slot);
       const d = Math.hypot(this.hero.x - slot.x, this.hero.y - slot.y);
       if (d > radius * 1.2) {
         slot.armed = true;
@@ -1013,7 +1108,7 @@ export class Game {
     const dx = this.hero.x - target.x;
     const dy = this.hero.y - target.y;
     const dist = Math.hypot(dx, dy);
-    const out = radius + 12;
+    const out = this.slotRadius(target) + 12;
     if (dist < out) {
       const nx = dist > 0.01 ? dx / dist : 0;
       const ny = dist > 0.01 ? dy / dist : 1;
@@ -1215,6 +1310,11 @@ export class Game {
     if (this.paused) return;
     if (!Number.isFinite(dtRaw) || dtRaw <= 0) return;
     const dt0 = Math.min(0.05, Math.max(0, dtRaw));
+    // E5: resuming runs a real 3 s countdown before the world moves again.
+    if (this.resumeIn > 0) {
+      this.resumeIn = Math.max(0, this.resumeIn - dt0);
+      return;
+    }
     this.totalPlaytime += dt0;
     if (this.cardDelay > 0) {
       // A real 0.5 s beat: the world stops, then three cards slide in.
@@ -1251,7 +1351,10 @@ export class Game {
     if (this.wave === 0) this.wave = 1;
     this.plan = this.phase === 'prep' || this.phase === 'wave' ? this.plan : this.plan;
     if (this.phase === 'prep') {
-      this.prepLeft -= dt;
+      // E4.2: a purchase in progress freezes the countdown, like a pause.
+      const busy = this.slots.some((slot) => !!slot.task);
+      if (!busy) this.prepLeft -= dt;
+      this.checkPrepWarnings();
       if (this.prepLeft <= 0) this.startWave();
     }
     if (this.phase === 'defeat') {
@@ -1270,6 +1373,8 @@ export class Game {
     }
     if (this.phase === 'wave') this.updateSpawner(dt);
     this.spatial.clear();
+    updateTraining(this, dt);
+    updatePit(this, dt);
     for (const e of this.enemies) if (e.alive) this.spatial.insert(e);
     updateWorld(this, dt);
     updateSkillEffects(this, dt);
@@ -1298,6 +1403,39 @@ export class Game {
     }
     if (!Number.isFinite(this.hero.hp)) this.hero.hp = this.hero.maxHp;
     if (!Number.isFinite(this.donjonHp)) this.donjonHp = this.donjonMax;
+  }
+
+  /** E4.3: two sober warnings, once each, at T-15 and T-5. */
+  prepWarn15 = false;
+  prepWarn5 = false;
+  checkPrepWarnings(): void {
+    if (this.phase !== 'prep') return;
+    if (!this.prepWarn15 && this.prepLeft <= BALANCE.prepWarnEarly) {
+      this.prepWarn15 = true;
+      this.host.toast(t('toast.waveSoon', { n: '15' }), 'info');
+      audio.play('click', { volume: 0.45 });
+    }
+    if (!this.prepWarn5 && this.prepLeft <= BALANCE.prepWarnLate) {
+      this.prepWarn5 = true;
+      this.host.toast(t('toast.waveSoon', { n: '5' }), 'bad');
+      audio.play('click', { volume: 0.7, pitch: 0.8 });
+    }
+  }
+
+  /** E5: pause is a real freeze; music and ambience fade under the menu. */
+  pauseGame(): void {
+    if (this.paused) return;
+    this.paused = true;
+    this.resumeIn = 0;
+    audio.setPaused(true);
+  }
+
+  resumeGame(): void {
+    if (!this.paused && this.resumeIn <= 0) return;
+    this.paused = false;
+    this.resumeIn = BALANCE.resumeCountdown;
+    audio.setPaused(false);
+    this.host.toast(t('toast.resume', { n: String(BALANCE.resumeCountdown) }), 'info');
   }
 
   /**
@@ -1406,7 +1544,9 @@ export class Game {
     this.save.stats.maxCombo = Math.max(this.save.stats.maxCombo, this.combo);
     addQuestProgress(this.save, 'kills', 1);
     const scale = Math.max(1, Math.sqrt(e.maxHp / 30));
-    const coinValue = e.def.coins * (1 + this.wave * 0.05) * (e.elite ? 2.5 : 1) * Math.max(1, scale * 0.35);
+    // E7: pit loot is a capped share of a wave, shrinking with the streak.
+    const loot = e.pit ? pitLootMultiplier(this) : 1;
+    const coinValue = e.def.coins * (1 + this.wave * 0.05) * (e.elite ? 2.5 : 1) * Math.max(1, scale * 0.35) * loot;
     const pieces = 2 + Math.floor(Math.random() * 3) + (e.boss ? 8 : 0);
     spawnCoinBurst(this, e.x, e.y, coinValue, pieces);
     if (e.boss) {

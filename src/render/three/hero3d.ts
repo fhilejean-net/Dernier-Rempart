@@ -29,6 +29,9 @@ export class HeroView {
   private stride = 0;
 
   constructor() {
+    // The scale audit measures the body, never the ground ring or the slash
+    // arc: those flat decals project as a much taller box than the hero.
+    this.visual.userData.scaleAudit = 'hero';
     this.group.add(this.visual);
     this.visual.add(this.body);
     this.ring = new THREE.Mesh(

@@ -1,0 +1,585 @@
+[
+  {
+    "type": "archers",
+    "from": 1,
+    "to": 2,
+    "iou": 0.405,
+    "changed": 0.18,
+    "luminance": [
+      137,
+      101
+    ]
+  },
+  {
+    "type": "archers",
+    "from": 2,
+    "to": 3,
+    "iou": 0.81,
+    "changed": 0.098,
+    "luminance": [
+      101,
+      83
+    ]
+  },
+  {
+    "type": "archers",
+    "from": 3,
+    "to": 4,
+    "iou": 0.51,
+    "changed": 0.113,
+    "luminance": [
+      83,
+      61
+    ]
+  },
+  {
+    "type": "archers",
+    "from": 4,
+    "to": 5,
+    "iou": 0.71,
+    "changed": 0.089,
+    "luminance": [
+      61,
+      57
+    ]
+  },
+  {
+    "type": "barracks",
+    "from": 1,
+    "to": 2,
+    "iou": 0.326,
+    "changed": 0.324,
+    "luminance": [
+      134,
+      113
+    ]
+  },
+  {
+    "type": "barracks",
+    "from": 2,
+    "to": 3,
+    "iou": 0.746,
+    "changed": 0.14,
+    "luminance": [
+      113,
+      112
+    ]
+  },
+  {
+    "type": "barracks",
+    "from": 3,
+    "to": 4,
+    "iou": 0.499,
+    "changed": 0.187,
+    "luminance": [
+      112,
+      81
+    ]
+  },
+  {
+    "type": "barracks",
+    "from": 4,
+    "to": 5,
+    "iou": 0.696,
+    "changed": 0.157,
+    "luminance": [
+      81,
+      76
+    ]
+  },
+  {
+    "type": "forge",
+    "from": 1,
+    "to": 2,
+    "iou": 0.344,
+    "changed": 0.251,
+    "luminance": [
+      143,
+      118
+    ]
+  },
+  {
+    "type": "forge",
+    "from": 2,
+    "to": 3,
+    "iou": 0.758,
+    "changed": 0.118,
+    "luminance": [
+      118,
+      97
+    ]
+  },
+  {
+    "type": "forge",
+    "from": 3,
+    "to": 4,
+    "iou": 0.489,
+    "changed": 0.164,
+    "luminance": [
+      97,
+      68
+    ]
+  },
+  {
+    "type": "forge",
+    "from": 4,
+    "to": 5,
+    "iou": 0.71,
+    "changed": 0.138,
+    "luminance": [
+      68,
+      65
+    ]
+  },
+  {
+    "type": "farm",
+    "from": 1,
+    "to": 2,
+    "iou": 0.375,
+    "changed": 0.145,
+    "luminance": [
+      126,
+      101
+    ]
+  },
+  {
+    "type": "farm",
+    "from": 2,
+    "to": 3,
+    "iou": 0.58,
+    "changed": 0.096,
+    "luminance": [
+      101,
+      87
+    ]
+  },
+  {
+    "type": "farm",
+    "from": 3,
+    "to": 4,
+    "iou": 0.423,
+    "changed": 0.137,
+    "luminance": [
+      87,
+      64
+    ]
+  },
+  {
+    "type": "farm",
+    "from": 4,
+    "to": 5,
+    "iou": 0.635,
+    "changed": 0.116,
+    "luminance": [
+      64,
+      61
+    ]
+  },
+  {
+    "type": "tavern",
+    "from": 1,
+    "to": 2,
+    "iou": 0.36,
+    "changed": 0.211,
+    "luminance": [
+      123,
+      97
+    ]
+  },
+  {
+    "type": "tavern",
+    "from": 2,
+    "to": 3,
+    "iou": 0.706,
+    "changed": 0.105,
+    "luminance": [
+      97,
+      88
+    ]
+  },
+  {
+    "type": "tavern",
+    "from": 3,
+    "to": 4,
+    "iou": 0.442,
+    "changed": 0.15,
+    "luminance": [
+      88,
+      65
+    ]
+  },
+  {
+    "type": "tavern",
+    "from": 4,
+    "to": 5,
+    "iou": 0.694,
+    "changed": 0.126,
+    "luminance": [
+      65,
+      61
+    ]
+  },
+  {
+    "type": "chapel",
+    "from": 1,
+    "to": 2,
+    "iou": 0.424,
+    "changed": 0.121,
+    "luminance": [
+      139,
+      85
+    ]
+  },
+  {
+    "type": "chapel",
+    "from": 2,
+    "to": 3,
+    "iou": 0.565,
+    "changed": 0.092,
+    "luminance": [
+      85,
+      74
+    ]
+  },
+  {
+    "type": "chapel",
+    "from": 3,
+    "to": 4,
+    "iou": 0.423,
+    "changed": 0.135,
+    "luminance": [
+      74,
+      56
+    ]
+  },
+  {
+    "type": "chapel",
+    "from": 4,
+    "to": 5,
+    "iou": 0.655,
+    "changed": 0.124,
+    "luminance": [
+      56,
+      53
+    ]
+  },
+  {
+    "type": "market",
+    "from": 1,
+    "to": 2,
+    "iou": 0.487,
+    "changed": 0.261,
+    "luminance": [
+      139,
+      126
+    ]
+  },
+  {
+    "type": "market",
+    "from": 2,
+    "to": 3,
+    "iou": 0.553,
+    "changed": 0.189,
+    "luminance": [
+      126,
+      95
+    ]
+  },
+  {
+    "type": "market",
+    "from": 3,
+    "to": 4,
+    "iou": 0.579,
+    "changed": 0.208,
+    "luminance": [
+      95,
+      75
+    ]
+  },
+  {
+    "type": "market",
+    "from": 4,
+    "to": 5,
+    "iou": 0.799,
+    "changed": 0.18,
+    "luminance": [
+      75,
+      72
+    ]
+  },
+  {
+    "type": "mine",
+    "from": 1,
+    "to": 2,
+    "iou": 0.433,
+    "changed": 0.289,
+    "luminance": [
+      136,
+      128
+    ]
+  },
+  {
+    "type": "mine",
+    "from": 2,
+    "to": 3,
+    "iou": 0.788,
+    "changed": 0.157,
+    "luminance": [
+      128,
+      126
+    ]
+  },
+  {
+    "type": "mine",
+    "from": 3,
+    "to": 4,
+    "iou": 0.532,
+    "changed": 0.195,
+    "luminance": [
+      126,
+      98
+    ]
+  },
+  {
+    "type": "mine",
+    "from": 4,
+    "to": 5,
+    "iou": 0.714,
+    "changed": 0.155,
+    "luminance": [
+      98,
+      92
+    ]
+  },
+  {
+    "type": "siege",
+    "from": 1,
+    "to": 2,
+    "iou": 0.388,
+    "changed": 0.163,
+    "luminance": [
+      119,
+      92
+    ]
+  },
+  {
+    "type": "siege",
+    "from": 2,
+    "to": 3,
+    "iou": 0.48,
+    "changed": 0.12,
+    "luminance": [
+      92,
+      75
+    ]
+  },
+  {
+    "type": "siege",
+    "from": 3,
+    "to": 4,
+    "iou": 0.523,
+    "changed": 0.146,
+    "luminance": [
+      75,
+      63
+    ]
+  },
+  {
+    "type": "siege",
+    "from": 4,
+    "to": 5,
+    "iou": 0.702,
+    "changed": 0.124,
+    "luminance": [
+      63,
+      59
+    ]
+  },
+  {
+    "type": "mage",
+    "from": 1,
+    "to": 2,
+    "iou": 0.419,
+    "changed": 0.128,
+    "luminance": [
+      139,
+      83
+    ]
+  },
+  {
+    "type": "mage",
+    "from": 2,
+    "to": 3,
+    "iou": 0.614,
+    "changed": 0.086,
+    "luminance": [
+      83,
+      73
+    ]
+  },
+  {
+    "type": "mage",
+    "from": 3,
+    "to": 4,
+    "iou": 0.543,
+    "changed": 0.096,
+    "luminance": [
+      73,
+      53
+    ]
+  },
+  {
+    "type": "mage",
+    "from": 4,
+    "to": 5,
+    "iou": 0.68,
+    "changed": 0.084,
+    "luminance": [
+      53,
+      51
+    ]
+  },
+  {
+    "type": "stable",
+    "from": 1,
+    "to": 2,
+    "iou": 0.395,
+    "changed": 0.176,
+    "luminance": [
+      142,
+      107
+    ]
+  },
+  {
+    "type": "stable",
+    "from": 2,
+    "to": 3,
+    "iou": 0.773,
+    "changed": 0.102,
+    "luminance": [
+      107,
+      96
+    ]
+  },
+  {
+    "type": "stable",
+    "from": 3,
+    "to": 4,
+    "iou": 0.462,
+    "changed": 0.144,
+    "luminance": [
+      96,
+      73
+    ]
+  },
+  {
+    "type": "stable",
+    "from": 4,
+    "to": 5,
+    "iou": 0.707,
+    "changed": 0.119,
+    "luminance": [
+      73,
+      67
+    ]
+  },
+  {
+    "type": "donjon",
+    "from": 1,
+    "to": 2,
+    "iou": 0.917,
+    "changed": 0.095,
+    "luminance": [
+      116,
+      115
+    ]
+  },
+  {
+    "type": "donjon",
+    "from": 2,
+    "to": 3,
+    "iou": 0.896,
+    "changed": 0.104,
+    "luminance": [
+      115,
+      115
+    ]
+  },
+  {
+    "type": "donjon",
+    "from": 3,
+    "to": 4,
+    "iou": 0.886,
+    "changed": 0.116,
+    "luminance": [
+      115,
+      115
+    ]
+  },
+  {
+    "type": "donjon",
+    "from": 4,
+    "to": 5,
+    "iou": 0.616,
+    "changed": 0.138,
+    "luminance": [
+      115,
+      119
+    ]
+  },
+  {
+    "type": "donjon",
+    "from": 5,
+    "to": 6,
+    "iou": 0.824,
+    "changed": 0.124,
+    "luminance": [
+      119,
+      119
+    ]
+  },
+  {
+    "type": "donjon",
+    "from": 6,
+    "to": 7,
+    "iou": 0.739,
+    "changed": 0.152,
+    "luminance": [
+      119,
+      123
+    ]
+  },
+  {
+    "type": "donjon",
+    "from": 7,
+    "to": 8,
+    "iou": 0.847,
+    "changed": 0.166,
+    "luminance": [
+      123,
+      123
+    ]
+  },
+  {
+    "type": "donjon",
+    "from": 8,
+    "to": 9,
+    "iou": 0.801,
+    "changed": 0.193,
+    "luminance": [
+      123,
+      119
+    ]
+  },
+  {
+    "type": "donjon",
+    "from": 9,
+    "to": 10,
+    "iou": 0.854,
+    "changed": 0.213,
+    "luminance": [
+      119,
+      119
+    ]
+  }
+]

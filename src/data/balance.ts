@@ -2,11 +2,27 @@
 // can be re-balanced without touching the simulation code.
 
 export const BALANCE = {
-  /** Preparation time between waves once the run is going. Short on purpose:
-   * the ad never lets the player stand idle, and a purchase is always close. */
-  prepSeconds: 20,
-  /** The opening is one build away from the first fight. */
-  initialPrepSeconds: 8,
+  /** E4: long, quiet preparation windows. 90 s for waves 1–5, 100 s after,
+   * and 120 s from chapter 3 (wave 21). The first build still releases wave 1
+   * early, so the opening never feels like a waiting room. */
+  prepSeconds: 90,
+  initialPrepSeconds: 90,
+  /** Seconds at which the preparation warning fires. */
+  prepWarnEarly: 15,
+  prepWarnLate: 5,
+  /** Training: seconds per point, fatigue slopes and caps. */
+  trainingDwell: 0.6,
+  trainingGainSeconds: 12,
+  trainingFatiguePerSecond: 6.5,
+  trainingRestPerSecond: 9,
+  /** Pit: round cadence and loot share of an equivalent wave. */
+  pitDwell: 0.6,
+  pitCountdown: 3,
+  pitRoundSeconds: 90,
+  pitCooldown: 10,
+  pitLootShare: 0.35,
+  /** Pause resume countdown. */
+  resumeCountdown: 3,
   /** Wave-end mini report, then the next prep starts on its own. */
   summarySeconds: 3,
   /** Frozen beat before the three level-up cards appear. */
@@ -65,6 +81,13 @@ export function fmt(n: number): string {
 function trim(v: number): string {
   const s = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
   return s.replace(/\.0+$/, '').replace(/(\.\d)0$/, '$1');
+}
+
+/** E4.1 — long preparation windows, longer as the campaign escalates. */
+export function prepSecondsFor(wave: number): number {
+  if (wave <= 5) return 90;
+  if (wave <= 20) return 100;
+  return 120;
 }
 
 /** Cost to upgrade a building from `tier` to `tier + 1`: base x 1.5^tier. */
@@ -163,21 +186,22 @@ export function damageState(hp: number, maxHp: number): DamageState {
 export const HERO_HEIGHT = 34;
 
 /**
- * The Donjon dominates without towering over the diorama: 4 H at level 1 and
- * 6.5 H at level 10. The old 8→12 H keep was taller than the camera could
- * frame, so its roof left the screen and the castle read as a wall of stone.
+ * E2: the keep is the tallest and widest thing in the realm, but at hero
+ * scale: 3.4 H at level 1 and 4.6 H at level 10 (maximum allowed). The old
+ * 4→6.5 H keep made the watchtowers look like toys and filled the frame on a
+ * wide screen.
  */
 export function donjonHeight(level: number): number {
   const lv = clamp(Math.round(level), 1, 10);
-  return Math.round(HERO_HEIGHT * (4 + (lv - 1) * (2.5 / 9)));
+  return Math.round(HERO_HEIGHT * (3.4 + (lv - 1) * (1.2 / 9)));
 }
 
-/** Largest horizontal dimension of the Donjon, in world units. */
+/** Largest horizontal dimension of the Donjon, in world units (≤ 5 H). */
 export function donjonFootprint(level: number): number {
   const lv = clamp(Math.round(level), 1, 10);
-  // Wide enough that the footprint clamp never eats the height target: the
-  // kit castle is roughly square, so a 136-unit keep needs ~230 units of base.
-  return Math.round(230 + (lv - 1) * 6);
+  // 3.0 H at level 1 → 4.4 H at level 10: always under the E2 5×5 H cap,
+  // even after the keep is yawed a few degrees on the map.
+  return Math.round(HERO_HEIGHT * (3.0 + (lv - 1) * (1.4 / 9)));
 }
 
 /**

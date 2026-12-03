@@ -17,6 +17,23 @@
   font-style: normal;
   font-display: swap;
 }
+/* E0: the CI and capture machines have no system font at all, so HUD text,
+ * prices and damage numbers rendered as invisible boxes. Ship the body face
+ * with the game instead of trusting the host. */
+@font-face {
+  font-family: 'Noto Sans';
+  src: url('./ui/fonts/NotoSans-Regular.ttf') format('truetype');
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans';
+  src: url('./ui/fonts/NotoSans-Bold.ttf') format('truetype');
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
   --bg: #12100d;
@@ -34,7 +51,7 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
-  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font: "Noto Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
   --serif: "Cinzel", "Palatino Linotype", "Times New Roman", serif;
 }
 
@@ -1905,6 +1922,50 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
 }
 .base-status:not(:empty) { display: inline-flex; }
 .base-status.warn { color: #ffb4a0; border-color: rgba(255, 120, 90, 0.42); }
+
+/* E3 studio shots: no HUD, no vignette, only the building and the grey box. */
+body.tier-studio #ui,
+body.tier-studio #vignette,
+body.tier-studio #boot,
+body.tier-studio .debug-fps,
+body.tier-studio .debug-version {
+  display: none !important;
+}
+
+/* E5: pause is always reachable and meets the 44 px touch target. */
+.pause-btn {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pause-help { margin-top: 10px; color: var(--muted); }
+.pause-help summary { cursor: pointer; color: var(--gold-2); }
+.pause-help p { margin: 8px 0 0; font-size: 13px; line-height: 1.45; }
+
+/* E6/E7: fatigue and pit streak, sober and out of the build HUD's way. */
+.zone-hud {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 74px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(12, 22, 32, 0.72);
+  border: 1px solid rgba(240, 207, 116, 0.3);
+  color: #f4e6c4;
+  font: 600 11px/1.2 var(--font);
+  max-width: min(78vw, 420px);
+}
+.zone-hud[hidden] { display: none; }
+.zone-hud .progress { width: 84px; height: 5px; }
+.zone-hud .progress i { display: block; height: 100%; background: var(--gold-2); border-radius: 99px; }
+.zone-hud.pit { border-color: rgba(255, 120, 90, 0.5); }
 
 .overlay.cards-overlay {
   position: fixed;
