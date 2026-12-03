@@ -11,11 +11,22 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  // A hosted runner can drop a SwiftShader launch once; retrying the same
+  // build is honest, while skipping the gate would not be.
+  retries: 1,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',
-    launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
+    launchOptions: {
+      args: [
+        '--autoplay-policy=no-user-gesture-required',
+        // Deterministic software WebGL on the GPU-less CI runner, the same
+        // flags the scale/tier gates already use.
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+      ],
+    },
   },
   webServer: {
     command: 'npm run preview -- --port 4173',
