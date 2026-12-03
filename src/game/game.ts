@@ -21,7 +21,7 @@ import { BUILDINGS, buildingStats, canUpgrade, nextTierCost, SLOTS } from '../da
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { HEROES } from '../data/heroes';
 import { ENEMIES, enemyScale } from '../data/enemies';
-import { approachLanes, distanceToLanes, gateRadius } from '../data/lanes';
+import { approachLanes, distanceToLanes, GATE_GUARD_KIND, gateGuardPoints, gateRadius } from '../data/lanes';
 import { castSkill, updateSkillEffects } from './skills';
 import { pick, t } from '../data/i18n';
 import { audio } from '../core/audio';
@@ -297,6 +297,30 @@ export class Game {
         armed: true,
       });
     }
+    // One guard plot per gate enemies can reach: every arrival point gets a
+    // build circle for a watchpost, independent of the three-circle rotation
+    // of the ad below. Clearance is measured against the plots already laid
+    // out, so no guard circle overlaps a normal one.
+    let guardIndex = 0;
+    for (const guard of gateGuardPoints(size, this.keepX, this.keepY, this.save.dungeon, this.slots.map((s) => ({ x: s.x, y: s.y })))) {
+      this.slots.push({
+        id: `gate${guardIndex++}`,
+        nx: 0,
+        ny: 0,
+        unlock: 1,
+        kind: GATE_GUARD_KIND,
+        guard: true,
+        x: guard.x,
+        y: guard.y,
+        building: null,
+        task: null,
+        pulse: Math.random() * Math.PI * 2,
+        touched: 0,
+        dwell: 0,
+        buildProgress: 0,
+        armed: true,
+      });
+    }
     this.firstBuildDone = !!this.save.flags.firstBuild || Object.keys(this.save.buildings ?? {}).length > 0;
     this.refreshVisibleSlots();
   }
@@ -307,6 +331,9 @@ export class Game {
    * barracks after wave 2) instead of showing 31 rings at once.
    */
   isSlotUnlocked(slot: SlotRuntime): boolean {
+    // A gate guard is always offered: it defends the walls and never competes
+    // with the three cheapest circles the ad reveals.
+    if (slot.guard) return true;
     if (slot.unlock > this.save.dungeon) return false;
     if (slot.id === 's2' && this.save.stats.waves < 1) return false;
     if (slot.id === 's3' && this.save.stats.waves < 2) return false;
@@ -321,6 +348,9 @@ export class Game {
   refreshVisibleSlots(): void {
     const candidates: { slot: SlotRuntime; cost: number }[] = [];
     for (const slot of this.slots) {
+      // Gate guards stay unlocked on their own; keep the rotating three
+      // circles for farms, mines and the rest of the bailey.
+      if (slot.guard) continue;
       if (slot.task) {
         // A site under construction keeps its ring: leaving must never erase
         // the one action the player already paid for.

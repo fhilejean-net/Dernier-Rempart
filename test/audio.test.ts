@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import {
+  COIN_MIX,
   CROSSFADE_SECONDS,
   DUCK_RATIO,
   MUSIC_VOLUME,
@@ -76,6 +77,17 @@ describe('bande-son enregistrée (D5)', () => {
     expect(engine).not.toContain('scheduleStep');
     expect(engine).not.toContain('musicHit');
     expect(engine).toContain('music.attach');
+  });
+
+  it('la pièce ramassée est adoucie : filtre, gain et chaîne courts', () => {
+    expect(COIN_MIX.volume).toBeLessThan(0.4);
+    expect(COIN_MIX.lowpass).toBeGreaterThan(2000);
+    expect(COIN_MIX.lowpass).toBeLessThan(6000);
+    expect(COIN_MIX.maxChain).toBeLessThanOrEqual(10);
+    expect(COIN_MIX.pitchStep).toBeLessThan(1.06);
+    const engine = readFileSync(`${root}/src/core/audio.ts`, 'utf8');
+    expect(engine).toContain('COIN_MIX.lowpass');
+    expect(engine).toContain('COIN_MIX.chainFalloff');
   });
 
   it('le mixage demandé est câblé : 35 %, ducking, fondu de 2 s', () => {

@@ -4,6 +4,18 @@
 > Les cases ouvertes sont des manques assumés, détaillés dans
 > `docs/PASS_C_REPORT.md`.
 
+## D7. Retours de jeu (3 décembre)
+- [x] Routes : extrémité effilée + clairière de rassemblement, apron de porte
+  élargi — `docs/screenshots/pass-d-road-end.png`
+- [x] Améliorations : `GROWTH` constant, détails par palier au lieu du volume —
+  `pass-d-tier1.png` / `pass-d-tier5.png`, `test/buildings.test.ts`
+- [x] Un emplacement de tour par angle de porte — `test/gates.test.ts`,
+  `pass-d-gate-guard.png`
+- [x] Pièce adoucie (passe-bas, volume, chaîne) — `test/audio.test.ts`
+- [x] Partie réelle : 4 vagues, 26 kills, 0 erreur — `docs/pass-d-play.json`
+- [ ] Suite : assaut réparti, châtelets de porte, ponts sur les rivières
+  (propositions détaillées dans `docs/PASS_D7.md`)
+
 ## C1. Débloquer le déploiement
 - [x] Cause racine du job rouge : le jeu **perdait le temps réel** (dt plafonné
   à 0,1 s puis 5 pas de 1/60 → 12× plus lent à 1 fps). Rattrapage par pas de

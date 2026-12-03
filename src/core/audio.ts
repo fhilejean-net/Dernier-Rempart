@@ -25,7 +25,7 @@ export type SoundName =
   | 'coinBig';
 
 import { music, type MusicState } from '../audio/music';
-import { SFX_FILES, type MusicStyle } from '../audio/manifest';
+import { COIN_MIX, SFX_FILES, type MusicStyle } from '../audio/manifest';
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -94,7 +94,7 @@ export class AudioEngine {
   /** Plays a recorded sample; returns false so the caller can fall back. */
   private sample(
     key: keyof typeof SFX_FILES,
-    opts: { rate?: number; volume?: number; duck?: number } = {},
+    opts: { rate?: number; volume?: number; duck?: number; lowpass?: number } = {},
   ): boolean {
     const entry = SFX_FILES[key];
     const buffer = entry ? this.samples.get(entry.file) : undefined;
@@ -104,7 +104,18 @@ export class AudioEngine {
     source.playbackRate.value = Math.max(0.4, Math.min(3, opts.rate ?? 1));
     const gain = this.ctx.createGain();
     gain.gain.value = Math.max(0, Math.min(1.5, opts.volume ?? 1));
-    source.connect(gain).connect(this.master);
+    // Optional tone filter: a bright recorded pickup can be tamed without
+    // replacing it with a synthesised blip.
+    if (opts.lowpass) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = Math.max(400, Math.min(12000, opts.lowpass));
+      filter.Q.value = 0.7;
+      source.connect(filter).connect(gain);
+    } else {
+      source.connect(gain);
+    }
+    gain.connect(this.master);
     source.start();
     if (opts.duck) music.duck(opts.duck);
     return true;
@@ -179,13 +190,20 @@ export class AudioEngine {
     switch (name) {
       case 'coin': {
         const now = performance.now();
-        if (now - this.coinChainAt < 350) this.coinChain = Math.min(this.coinChain + 1, 14);
+        if (now - this.coinChainAt < 350) this.coinChain = Math.min(this.coinChain + 1, COIN_MIX.maxChain);
         else this.coinChain = 0;
         this.coinChainAt = now;
-        // Recorded coin, pitched by the chain — the one synthesiser the brief
-        // keeps for the pickup ladder.
-        if (this.sample('coin', { rate: pitch * Math.pow(1.055, this.coinChain), volume: 0.55 * v })) break;
-        this.tone(1180 * pitch, 0.09, { type: 'triangle', vol: 0.075 * v, slide: 1.35 });
+        // Recorded coin, low-passed and pitched by a short chain: the one
+        // synthesiser the brief keeps for the pickup ladder. A long chain used
+        // to climb into a sharp whistle, which is what hurt on headphones.
+        const chain = this.coinChain;
+        const sample = this.sample('coin', {
+          rate: pitch * Math.pow(COIN_MIX.pitchStep, chain),
+          volume: COIN_MIX.volume * v * Math.pow(COIN_MIX.chainFalloff, chain),
+          lowpass: COIN_MIX.lowpass,
+        });
+        if (sample) break;
+        this.tone(940 * pitch, 0.085, { type: 'sine', vol: 0.05 * v, slide: 1.2 });
         break;
       }
       case 'coinBig':

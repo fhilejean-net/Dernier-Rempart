@@ -1,3 +1,5 @@
+import type { BuildingType } from '../types';
+
 /**
  * The four invasion roads, generated from a fixed seed per chapter.
  *
@@ -213,6 +215,67 @@ export function gateAngles(lanes: ApproachLane[]): number[] {
   for (const lane of lanes) {
     if (!out.some((angle) => Math.abs(Math.atan2(Math.sin(angle - lane.gateAngle), Math.cos(angle - lane.gateAngle))) < 0.02)) {
       out.push(lane.gateAngle);
+    }
+  }
+  return out;
+}
+
+/** The tower a gate guard plot offers: a watchpost, cheap and direct. */
+export const GATE_GUARD_KIND: BuildingType = 'archers';
+
+/** A buildable tower plot watching one gate. */
+export interface GateGuardPoint {
+  /** Bearing of the arrival road this plot guards, in radians. */
+  angle: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * One guard plot per gate enemies can actually reach.
+ *
+ * Two roads can share a gate (the west column merges into the north one), so
+ * `gateAngles` dedupes them: what matters is that every *arrival point* has a
+ * build circle for a tower, not every lane. The plot sits inside the bailey,
+ * close to its gate and clear of the roads and of the existing plots, so a
+ * watchpost built there covers the column while it crosses the gate.
+ */
+export function gateGuardPoints(
+  worldSize: number,
+  keepX: number,
+  keepY: number,
+  dungeon = 1,
+  taken: { x: number; y: number }[] = [],
+  seed = 1,
+): GateGuardPoint[] {
+  const lanes = approachLanes(worldSize, keepX, keepY, dungeon, seed);
+  const radius = gateRadius(worldSize, dungeon);
+  const occupied = taken.map((point) => ({ ...point }));
+  const out: GateGuardPoint[] = [];
+  for (const angle of gateAngles(lanes)) {
+    let best: GateGuardPoint | null = null;
+    let bestScore = -Infinity;
+    // Scan from just inside the wall inwards: the outer ring is closest to
+    // the gate, and the clearance term keeps the circle off its neighbours.
+    for (let r = radius - 95; r >= worldSize * 0.2; r -= 5) {
+      for (const offset of [0, 0.08, -0.08, 0.16, -0.16, 0.24, -0.24]) {
+        const x = keepX + Math.cos(angle + offset) * r;
+        const y = keepY + Math.sin(angle + offset) * r;
+        if (distanceToLanes(x, y, lanes) < 62) continue;
+        let clear = Infinity;
+        for (const point of occupied) clear = Math.min(clear, Math.hypot(x - point.x, y - point.y));
+        // Clearance matters up to 100 units; beyond that, staying near the
+        // gate wins.
+        const score = Math.min(clear, 100) - (radius - r) * 0.08 - Math.abs(offset) * 30;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { angle, x, y };
+        }
+      }
+    }
+    if (best) {
+      out.push(best);
+      occupied.push({ x: best.x, y: best.y });
     }
   }
   return out;

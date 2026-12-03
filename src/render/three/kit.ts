@@ -97,7 +97,11 @@ function normalise(root: THREE.Group, height: number, footprint: number): void {
 export const KIT_HEIGHT = HEIGHT;
 export const KIT_FOOT = FOOT;
 
-export const GROWTH = [0.8, 0.9, 1, 1.08, 1.16];
+// Upgrades make a building more solid and more decorated, never bigger. The
+// old 0.8 → 1.16 height ramp turned every purchase into a fatter block and
+// left the bailey with no room; the plot footprint is fixed and each tier now
+// adds masonry, banners and a tower instead of volume.
+export const GROWTH = [1, 1, 1, 1, 1];
 
 function measure(group: THREE.Object3D): THREE.Box3 {
   return new THREE.Box3().setFromObject(group);
@@ -195,23 +199,34 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0): THREE
   const body = place(model, baseHeight * growth, 0, 0, branch * 0.12, assembly);
   if (body) bodyHolder.add(body);
 
-  // A second wing at tier 3, stone wall at 4, corner tower at 5: the plot reads
-  // as a different building from across the field, not a recoloured copy.
+  // A stone terrace at 2, a second wing at 3, a parapet at 4, a corner tower
+  // at 5: the plot reads as a sturdier, wealthier building from across the
+  // field. Every addition stays inside the plot footprint, so upgrading never
+  // pushes the neighbours out of the bailey.
+  if (tier >= 2) {
+    for (const z of [-1, 1]) {
+      const ledge = place('wall_straight', baseHeight * 0.1, 0, z * baseHeight * 0.3, Math.PI / 2);
+      if (ledge) detailHolder.add(ledge);
+    }
+  }
   if (tier >= 3 && type !== 'flag' && type !== 'torch' && type !== 'garden') {
-    const wing = place('building_home_B_blue', baseHeight * 0.42, -baseHeight * 0.42, baseHeight * 0.18, 0.5);
+    // Home A, not Home B: the B model ships a decorative tree whose foliage
+    // texture is an alpha mask, and merging it into a plot turned into a
+    // black-and-white confetti bush at gameplay distance.
+    const wing = place('building_home_A_blue', baseHeight * 0.38, -baseHeight * 0.3, baseHeight * 0.16, 0.5);
     if (wing) detailHolder.add(wing);
   }
-  if (tier >= 3) bannerBeside(detailHolder, 1, baseHeight * 0.46, baseHeight * 0.6);
+  if (tier >= 3) bannerBeside(detailHolder, 1, baseHeight * 0.34, baseHeight * 0.58);
   if (tier >= 4) {
-    const wallA = place('wall_straight', baseHeight * 0.24, 0, baseHeight * 0.52, 0);
-    const wallB = place('wall_straight', baseHeight * 0.24, 0, -baseHeight * 0.52, Math.PI);
+    const wallA = place('wall_straight', baseHeight * 0.2, 0, baseHeight * 0.4, 0);
+    const wallB = place('wall_straight', baseHeight * 0.2, 0, -baseHeight * 0.4, Math.PI);
     if (wallA) detailHolder.add(wallA);
     if (wallB) detailHolder.add(wallB);
   }
   if (tier >= 5) {
-    const tower = place('building_tower_A_blue', baseHeight * 0.82, baseHeight * 0.5, -baseHeight * 0.42, 0.2, true);
+    const tower = place('building_tower_A_blue', baseHeight * 0.72, baseHeight * 0.34, -baseHeight * 0.3, 0.2, true);
     if (tower) detailHolder.add(tower);
-    bannerBeside(detailHolder, -1, baseHeight * 0.48, baseHeight * 0.62);
+    bannerBeside(detailHolder, -1, baseHeight * 0.34, baseHeight * 0.6);
   }
   collapse(bodyHolder);
   collapse(detailHolder);

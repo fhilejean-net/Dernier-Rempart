@@ -1,0 +1,722 @@
+[
+  {
+    "phase": "wave",
+    "wave": 1,
+    "coins": 178,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 2
+  },
+  {
+    "phase": "wave",
+    "wave": 1,
+    "coins": 178,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 2
+  },
+  {
+    "phase": "wave",
+    "wave": 1,
+    "coins": 204,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 2
+  },
+  {
+    "phase": "summary",
+    "wave": 1,
+    "coins": 310,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "summary",
+    "wave": 1,
+    "coins": 310,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "summary",
+    "wave": 1,
+    "coins": 310,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "prep",
+    "wave": 2,
+    "coins": 310,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "prep",
+    "wave": 2,
+    "coins": 310,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "prep",
+    "wave": 2,
+    "coins": 318,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "prep",
+    "wave": 2,
+    "coins": 323,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "prep",
+    "wave": 2,
+    "coins": 323,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "prep",
+    "wave": 2,
+    "coins": 323,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "wave",
+    "wave": 2,
+    "coins": 379,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 3
+  },
+  {
+    "phase": "wave",
+    "wave": 2,
+    "coins": 539,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 8
+  },
+  {
+    "phase": "wave",
+    "wave": 2,
+    "coins": 539,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 8
+  },
+  {
+    "phase": "wave",
+    "wave": 2,
+    "coins": 551,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 8
+  },
+  {
+    "phase": "wave",
+    "wave": 2,
+    "coins": 551,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 8
+  },
+  {
+    "phase": "wave",
+    "wave": 2,
+    "coins": 551,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 8
+  },
+  {
+    "phase": "wave",
+    "wave": 2,
+    "coins": 559,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 8
+  },
+  {
+    "phase": "wave",
+    "wave": 2,
+    "coins": 565,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 8
+  },
+  {
+    "phase": "wave",
+    "wave": 2,
+    "coins": 580,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 0,
+    "kills": 8
+  },
+  {
+    "phase": "summary",
+    "wave": 2,
+    "coins": 676,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "summary",
+    "wave": 2,
+    "coins": 676,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "summary",
+    "wave": 2,
+    "coins": 676,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "summary",
+    "wave": 2,
+    "coins": 676,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "summary",
+    "wave": 2,
+    "coins": 676,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "summary",
+    "wave": 2,
+    "coins": 676,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "summary",
+    "wave": 2,
+    "coins": 676,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "summary",
+    "wave": 2,
+    "coins": 676,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "prep",
+    "wave": 3,
+    "coins": 713,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "prep",
+    "wave": 3,
+    "coins": 713,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "prep",
+    "wave": 3,
+    "coins": 713,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "prep",
+    "wave": 3,
+    "coins": 714,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "prep",
+    "wave": 3,
+    "coins": 714,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "prep",
+    "wave": 3,
+    "coins": 714,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "prep",
+    "wave": 3,
+    "coins": 714,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 777,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 777,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 784,
+    "enemies": 2,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 784,
+    "enemies": 2,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 791,
+    "enemies": 2,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 791,
+    "enemies": 2,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 791,
+    "enemies": 2,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 791,
+    "enemies": 2,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 803,
+    "enemies": 4,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 803,
+    "enemies": 5,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 817,
+    "enemies": 7,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 817,
+    "enemies": 7,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 755,
+    "enemies": 8,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 9
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 792,
+    "enemies": 9,
+    "donjon": 1200,
+    "buildings": 1,
+    "kills": 10
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 761,
+    "enemies": 10,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 11
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 761,
+    "enemies": 10,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 11
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 761,
+    "enemies": 10,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 11
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 770,
+    "enemies": 8,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 13
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 770,
+    "enemies": 8,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 13
+  },
+  {
+    "phase": "wave",
+    "wave": 3,
+    "coins": 770,
+    "enemies": 8,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 13
+  },
+  {
+    "phase": "prep",
+    "wave": 4,
+    "coins": 1037,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "prep",
+    "wave": 4,
+    "coins": 1037,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "prep",
+    "wave": 4,
+    "coins": 1037,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "prep",
+    "wave": 4,
+    "coins": 1037,
+    "enemies": 0,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1070,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1070,
+    "enemies": 1,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1082,
+    "enemies": 2,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1091,
+    "enemies": 2,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1091,
+    "enemies": 2,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1097,
+    "enemies": 4,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1097,
+    "enemies": 4,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 21
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1110,
+    "enemies": 4,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 22
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1116,
+    "enemies": 5,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 23
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1009,
+    "enemies": 5,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 23
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1016,
+    "enemies": 6,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 24
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1016,
+    "enemies": 6,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 24
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1016,
+    "enemies": 6,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 24
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1016,
+    "enemies": 6,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 24
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1016,
+    "enemies": 6,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 24
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1037,
+    "enemies": 12,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 25
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1037,
+    "enemies": 12,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 25
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1037,
+    "enemies": 12,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 25
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1037,
+    "enemies": 12,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 25
+  },
+  {
+    "phase": "wave",
+    "wave": 4,
+    "coins": 1060,
+    "enemies": 14,
+    "donjon": 1200,
+    "buildings": 2,
+    "kills": 26
+  }
+]

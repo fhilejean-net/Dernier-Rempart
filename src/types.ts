@@ -40,6 +40,12 @@ export interface SlotDef {
   ny: number;
   unlock: number;
   kind: BuildingType | 'free';
+  /**
+   * Gate guard plot: one per arrival road, always available so no invasion
+   * road reaches the walls unwatched. It never takes part in the three-circle
+   * rotation of the ad.
+   */
+  guard?: boolean;
 }
 
 export interface BuildingState {

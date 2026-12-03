@@ -232,8 +232,14 @@ export class Scenery {
     mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** Flat ribbon following a polyline; used for every invasion road. */
-  private roadGeometry(points: { x: number; y: number }[], width: number, y: number): THREE.BufferGeometry {
+  /**
+   * Flat ribbon following a polyline; used for every invasion road.
+   *
+   * `taperWorld` narrows the ribbon over its first metres (0 = no taper), so
+   * the road melts into its mustering clearing instead of ending on a hard,
+   * square cut across the grass.
+   */
+  private roadGeometry(points: { x: number; y: number }[], width: number, y: number, taperWorld = 0): THREE.BufferGeometry {
     const positions: number[] = [];
     const uvs: number[] = [];
     const indices: number[] = [];
@@ -249,9 +255,12 @@ export class Scenery {
       dz /= length;
       const nx = -dz;
       const nz = dx;
-      // A little width variation stops the shoulders looking extruded.
-      const half = (width * (0.94 + ((i * 37) % 7) / 100)) / 2;
       if (i > 0) distance += Math.hypot(point.x - prev.x, point.y - prev.y);
+      // A little width variation stops the shoulders looking extruded. The
+      // taper starts at 62 % of the width and reaches it over `taperWorld`
+      // units, which the clearing disc then hides completely.
+      const taper = taperWorld > 0 ? 0.62 + 0.38 * Math.min(1, distance / taperWorld) : 1;
+      const half = (width * taper * (0.94 + ((i * 37) % 7) / 100)) / 2;
       positions.push(point.x + nx * half, y, point.y + nz * half);
       positions.push(point.x - nx * half, y, point.y - nz * half);
       const v = distance / 44;
@@ -370,14 +379,40 @@ export class Scenery {
     if (roadMat.map) roadMat.map.repeat.set(0.055, 0.055);
     if (roadMat.normalMap) roadMat.normalMap.repeat.set(0.055, 0.055);
     for (const lane of lanes) {
-      const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 22, 0.5), earthMat);
+      // The roads used to stop dead on a square edge at the far spawn. They
+      // now taper over their last metres into a mustering clearing: a pale
+      // earth ring with the track unfolding in the middle, exactly like the
+      // camp at the gate, so neither end of a road reads as a cut ribbon.
+      const shoulder = new THREE.Mesh(
+        this.roadGeometry(lane.points, lane.width + 22, 0.5, lane.width * 2.4),
+        earthMat,
+      );
       shoulder.receiveShadow = true;
       g.add(shoulder);
-      const road = new THREE.Mesh(this.roadGeometry(lane.points, lane.width, 0.58), roadMat);
+      const road = new THREE.Mesh(this.roadGeometry(lane.points, lane.width, 0.58, lane.width * 2), roadMat);
       road.receiveShadow = true;
       g.add(road);
+      const start = lane.points[0];
+      const musterEarth = new THREE.Mesh(
+        this.scaleUv(new THREE.CircleGeometry(lane.width * 1.35, 22), (lane.width * 2.7) / 44),
+        earthMat,
+      );
+      musterEarth.rotation.x = -Math.PI / 2;
+      musterEarth.scale.set(1.18, 1, 0.92);
+      musterEarth.position.set(start.x, 0.56, start.y);
+      musterEarth.receiveShadow = true;
+      g.add(musterEarth);
+      const muster = new THREE.Mesh(
+        this.scaleUv(new THREE.CircleGeometry(lane.width * 1.02, 20), (lane.width * 2.04) / 44),
+        roadMat,
+      );
+      muster.rotation.x = -Math.PI / 2;
+      muster.scale.set(1.15, 1, 0.88);
+      muster.position.set(start.x, 0.62, start.y);
+      muster.receiveShadow = true;
+      g.add(muster);
       const gate = lane.points[lane.points.length - 1];
-      const apron = new THREE.Mesh(this.scaleUv(new THREE.CircleGeometry(lane.width * 0.55, 18), (lane.width * 1.1) / 44), roadMat);
+      const apron = new THREE.Mesh(this.scaleUv(new THREE.CircleGeometry(lane.width * 0.72, 18), (lane.width * 1.44) / 44), roadMat);
       apron.rotation.x = -Math.PI / 2;
       apron.scale.set(1.12, 1, 1);
       apron.position.set(gate.x, 0.66, gate.y);

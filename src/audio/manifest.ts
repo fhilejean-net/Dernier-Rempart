@@ -212,6 +212,20 @@ export const STYLES: StyleDefinition[] = [
   },
 ];
 
+/**
+ * Coin pickup mix. The recorded sample is a bright metal ring: at 0.55 gain
+ * with a long pitch ladder it hurt on headphones. A 3.6 kHz lowpass removes
+ * the fizz, 0.32 gain keeps it under the music, and short chains fade instead
+ * of climbing into a whistle.
+ */
+export const COIN_MIX = {
+  volume: 0.32,
+  lowpass: 3600,
+  pitchStep: 1.035,
+  chainFalloff: 0.97,
+  maxChain: 8,
+} as const;
+
 export const MUSIC_VOLUME = 0.35;
 export const CROSSFADE_SECONDS = 2;
 export const DUCK_RATIO = 0.45;
