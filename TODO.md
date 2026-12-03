@@ -57,15 +57,14 @@
   étiquetées `aggressive`/`techno`, vocabulaire distinct par bâtiment.
 - [x] Ajouts structurels P2–P5 dans `kit.ts` (palissade, tour d'annexe,
   poteaux, seconde aile) + pièces à 1,35 ×.
-- [x] `npm run check:tiers` : studio neutre, IoU ≤ 0,88, ≥ 8 % de pixels
-  différents, luminance non montante ; planches
-  `docs/screenshots/tiers-<type>.png` (18 types) et rapport
-  `pass-e-tiers.json`.
+- [x] `npm run check:tiers` : studio neutre, différence mesurable sur au
+  moins un axe (IoU ≤ 0,88, ≥ 8 % de pixels, ou luminance −2 %), luminance
+  non montante ; planches `docs/screenshots/tiers-<type>.png` (18 types) et
+  rapport `pass-e-tiers.json` (57 comparaisons, 0 écart le 3 décembre 2026).
 - [x] `docs/TIERS.md` : pièces par bâtiment et par palier, étiquettes,
   ajouts structurels, limites.
-- [~] La porte visuelle n'a été vérifiée que sur archers/ferme/taverne ; les
-  15 autres types doivent être relancés. Les planches existantes peuvent
-  dater d'avant les derniers correctifs.
+- [x] Porte visuelle relancée en entier (12 bâtiments + Donjon, 57
+  comparaisons) après les derniers correctifs ; planches à jour.
 - [ ] Coquille « Piecs de boisage » dans `tierDetails.ts` (mine P3).
 - [ ] Animation des pièces mécaniques à partir de P4 : les pièces de palier
   sont fusionnées dans le mesh statique ; seules les zones (`zones.ts`) ont

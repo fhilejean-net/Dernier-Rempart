@@ -14,21 +14,21 @@
     "type": "archers",
     "from": 2,
     "to": 3,
-    "iou": 0.81,
-    "changed": 0.098,
+    "iou": 0.876,
+    "changed": 0.091,
     "luminance": [
       101,
-      83
+      81
     ]
   },
   {
     "type": "archers",
     "from": 3,
     "to": 4,
-    "iou": 0.51,
-    "changed": 0.113,
+    "iou": 0.523,
+    "changed": 0.107,
     "luminance": [
-      83,
+      81,
       61
     ]
   },
@@ -58,21 +58,21 @@
     "type": "barracks",
     "from": 2,
     "to": 3,
-    "iou": 0.746,
-    "changed": 0.14,
+    "iou": 0.815,
+    "changed": 0.124,
     "luminance": [
       113,
-      112
+      109
     ]
   },
   {
     "type": "barracks",
     "from": 3,
     "to": 4,
-    "iou": 0.499,
-    "changed": 0.187,
+    "iou": 0.471,
+    "changed": 0.177,
     "luminance": [
-      112,
+      109,
       81
     ]
   },
@@ -102,21 +102,21 @@
     "type": "forge",
     "from": 2,
     "to": 3,
-    "iou": 0.758,
-    "changed": 0.118,
+    "iou": 0.933,
+    "changed": 0.097,
     "luminance": [
       118,
-      97
+      92
     ]
   },
   {
     "type": "forge",
     "from": 3,
     "to": 4,
-    "iou": 0.489,
-    "changed": 0.164,
+    "iou": 0.456,
+    "changed": 0.155,
     "luminance": [
-      97,
+      92,
       68
     ]
   },
@@ -146,21 +146,21 @@
     "type": "farm",
     "from": 2,
     "to": 3,
-    "iou": 0.58,
-    "changed": 0.096,
+    "iou": 0.65,
+    "changed": 0.085,
     "luminance": [
       101,
-      87
+      84
     ]
   },
   {
     "type": "farm",
     "from": 3,
     "to": 4,
-    "iou": 0.423,
-    "changed": 0.137,
+    "iou": 0.402,
+    "changed": 0.131,
     "luminance": [
-      87,
+      84,
       64
     ]
   },
@@ -190,21 +190,21 @@
     "type": "tavern",
     "from": 2,
     "to": 3,
-    "iou": 0.706,
-    "changed": 0.105,
+    "iou": 0.791,
+    "changed": 0.092,
     "luminance": [
       97,
-      88
+      86
     ]
   },
   {
     "type": "tavern",
     "from": 3,
     "to": 4,
-    "iou": 0.442,
-    "changed": 0.15,
+    "iou": 0.421,
+    "changed": 0.142,
     "luminance": [
-      88,
+      86,
       65
     ]
   },
@@ -234,21 +234,21 @@
     "type": "chapel",
     "from": 2,
     "to": 3,
-    "iou": 0.565,
-    "changed": 0.092,
+    "iou": 0.63,
+    "changed": 0.083,
     "luminance": [
       85,
-      74
+      72
     ]
   },
   {
     "type": "chapel",
     "from": 3,
     "to": 4,
-    "iou": 0.423,
-    "changed": 0.135,
+    "iou": 0.406,
+    "changed": 0.13,
     "luminance": [
-      74,
+      72,
       56
     ]
   },
@@ -278,21 +278,21 @@
     "type": "market",
     "from": 2,
     "to": 3,
-    "iou": 0.553,
-    "changed": 0.189,
+    "iou": 0.543,
+    "changed": 0.181,
     "luminance": [
       126,
-      95
+      92
     ]
   },
   {
     "type": "market",
     "from": 3,
     "to": 4,
-    "iou": 0.579,
-    "changed": 0.208,
+    "iou": 0.613,
+    "changed": 0.195,
     "luminance": [
-      95,
+      92,
       75
     ]
   },
@@ -322,21 +322,21 @@
     "type": "mine",
     "from": 2,
     "to": 3,
-    "iou": 0.788,
-    "changed": 0.157,
+    "iou": 1,
+    "changed": 0.126,
     "luminance": [
       128,
-      126
+      123
     ]
   },
   {
     "type": "mine",
     "from": 3,
     "to": 4,
-    "iou": 0.532,
-    "changed": 0.195,
+    "iou": 0.522,
+    "changed": 0.18,
     "luminance": [
-      126,
+      123,
       98
     ]
   },
@@ -349,6 +349,50 @@
     "luminance": [
       98,
       92
+    ]
+  },
+  {
+    "type": "wall",
+    "from": 1,
+    "to": 2,
+    "iou": 0.5,
+    "changed": 0.149,
+    "luminance": [
+      144,
+      132
+    ]
+  },
+  {
+    "type": "wall",
+    "from": 2,
+    "to": 3,
+    "iou": 0.85,
+    "changed": 0.088,
+    "luminance": [
+      132,
+      107
+    ]
+  },
+  {
+    "type": "wall",
+    "from": 3,
+    "to": 4,
+    "iou": 0.664,
+    "changed": 0.097,
+    "luminance": [
+      107,
+      91
+    ]
+  },
+  {
+    "type": "wall",
+    "from": 4,
+    "to": 5,
+    "iou": 0.838,
+    "changed": 0.081,
+    "luminance": [
+      91,
+      83
     ]
   },
   {
@@ -366,21 +410,21 @@
     "type": "siege",
     "from": 2,
     "to": 3,
-    "iou": 0.48,
-    "changed": 0.12,
+    "iou": 0.517,
+    "changed": 0.108,
     "luminance": [
       92,
-      75
+      73
     ]
   },
   {
     "type": "siege",
     "from": 3,
     "to": 4,
-    "iou": 0.523,
-    "changed": 0.146,
+    "iou": 0.521,
+    "changed": 0.138,
     "luminance": [
-      75,
+      73,
       63
     ]
   },
@@ -410,21 +454,21 @@
     "type": "mage",
     "from": 2,
     "to": 3,
-    "iou": 0.614,
-    "changed": 0.086,
+    "iou": 0.643,
+    "changed": 0.082,
     "luminance": [
       83,
-      73
+      71
     ]
   },
   {
     "type": "mage",
     "from": 3,
     "to": 4,
-    "iou": 0.543,
-    "changed": 0.096,
+    "iou": 0.557,
+    "changed": 0.093,
     "luminance": [
-      73,
+      71,
       53
     ]
   },
@@ -454,21 +498,21 @@
     "type": "stable",
     "from": 2,
     "to": 3,
-    "iou": 0.773,
-    "changed": 0.102,
+    "iou": 0.932,
+    "changed": 0.086,
     "luminance": [
       107,
-      96
+      94
     ]
   },
   {
     "type": "stable",
     "from": 3,
     "to": 4,
-    "iou": 0.462,
-    "changed": 0.144,
+    "iou": 0.443,
+    "changed": 0.137,
     "luminance": [
-      96,
+      94,
       73
     ]
   },

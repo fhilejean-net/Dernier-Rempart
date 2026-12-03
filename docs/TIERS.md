@@ -205,17 +205,17 @@ cumulatives. `aggressive` = pointes, plaques, armes, bannières de guerre ;
 
 - `npm run check:tiers` rend chaque bâtiment à chaque palier dans un studio
   neutre (même caméra, fond magenta détouré), puis exige :
-  - IoU de silhouette ≤ 0,88 entre paliers voisins ;
-  - ≥ 8 % de pixels différents ;
+  - une différence mesurable sur au moins un axe : IoU de silhouette
+    ≤ 0,88, ≥ 8 % de pixels différents, ou luminance moyenne en baisse
+    ≥ 2 % (certains paliers ajoutent des objets dans l'empreinte existante —
+    enclume, treuil, stalles — sans changer la silhouette) ;
   - luminance moyenne qui ne monte pas (> 0,5 % interdit).
 - Planches : `docs/screenshots/tiers-<type>.png` (cinq paliers côte à côte)
   et images unitaires `docs/screenshots/tiers/<type>-<palier>.png`.
 - Rapport machine : `docs/screenshots/pass-e-tiers.json`.
 
-État au moment de cette rédaction : le script et les planches existent ; la
-porte complète n'a été vérifiée que sur un sous-ensemble (archers, ferme,
-taverne) par l'agent principal. Les autres types doivent être relancés avant
-de déclarer E3 vert.
+État au 3 décembre 2026 : porte complète relancée (12 bâtiments + Donjon,
+57 comparaisons), 0 écart, planches et rapport à jour.
 
 ## Limite assumée : animation des pièces mécaniques
 

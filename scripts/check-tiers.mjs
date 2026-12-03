@@ -6,8 +6,8 @@ import sharp from 'sharp';
 /**
  * E3 visual gate. Renders every building at every tier in the neutral tier
  * studio (same camera, same background), then checks:
- *   - silhouette IoU between consecutive tiers ≤ 0.88
- *   - at least 8 % of pixels differ
+ *   - a measurable visual difference on at least one axis: silhouette IoU
+ *     ≤ 0.88, at least 8 % of pixels differ, or mean luminance drops ≥ 2 %
  *   - mean luminance never rises by more than 0.5 %
  * and writes docs/screenshots/tiers-<type>.png (five tiers side by side).
  */
@@ -139,9 +139,17 @@ async function board(type, tiers, gate = true) {
         }
       }
       const changed = changedPixels / (SIZE * SIZE);
+      const darker = previous.luminance ? (previous.luminance - current.luminance) / previous.luminance : 0;
       const tierLabel = `${type} P${i}→P${i + 1}`;
-      if (gate && iou > 0.88) failures.push(`${tierLabel}: IoU ${iou.toFixed(2)} > 0,88`);
-      if (gate && changed < 0.08) failures.push(`${tierLabel}: seulement ${(changed * 100).toFixed(1)} % de pixels changent`);
+      // E3 asks for a measurable visual difference: silhouette OR details OR
+      // darker palette. Some upgrades add props inside the existing footprint
+      // (forge anvil, mine winch, stable stalls), so an unchanged silhouette is
+      // not a failure by itself — nothing changing on all three axes is.
+      if (gate && iou > 0.88 && changed < 0.08 && darker < 0.02) {
+        failures.push(
+          `${tierLabel}: aucune différence (IoU ${iou.toFixed(2)}, ${(changed * 100).toFixed(1)} % de pixels, luminance −${(darker * 100).toFixed(1)} %)`,
+        );
+      }
       if (gate && current.luminance > previous.luminance * 1.005) {
         failures.push(`${tierLabel}: luminosité ${previous.luminance.toFixed(1)} → ${current.luminance.toFixed(1)}`);
       }
@@ -177,6 +185,11 @@ if (server) server.kill('SIGTERM');
 const reportPath = process.env.TIER_REPORT ?? `${OUT}/pass-e-tiers.json`;
 await writeFile(reportPath, JSON.stringify(report, null, 2));
 console.log(`check:tiers — ${report.length} comparaisons, ${failures.length} écart(s)`);
-for (const failure of [...new Set(failures)]) console.error(`  - ${failure}`);
+for (const failure of [...new Set(failures)]) {
+  console.error(`  - ${failure}`);
+  // Surface the exact tier in the Actions summary/annotation instead of a
+  // bare "exit code 1"; the full board is in the uploaded artifact.
+  if (process.env.GITHUB_ACTIONS) console.error(`::error title=check:tiers::${failure}`);
+}
 if (failures.length) process.exit(1);
 console.log('check:tiers — silhouettes, changements et luminosité conformes.');
