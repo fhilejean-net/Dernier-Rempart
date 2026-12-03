@@ -35,11 +35,8 @@ jobs:
       - run: npm run build
       - name: Version construite
         run: cat dist/version.json && grep -o 'assets/[^"]*' dist/index.html
-      - name: Poids initial ≤ 12 Mo
-        run: |
-          BYTES=$(du -sb dist | cut -f1)
-          echo "dist = $BYTES octets"
-          test "$BYTES" -le 12582912
+      - name: Poids initial ≤ 12 Mo (audio différé exclu, D5.6)
+        run: node scripts/check-initial-weight.mjs
       - run: npx playwright install --with-deps chromium
       - name: Budgets de rendu (village plein ≤ 150 draw calls) et palette
         run: npx playwright test -c playwright.art.config.ts

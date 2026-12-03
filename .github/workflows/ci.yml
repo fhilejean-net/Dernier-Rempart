@@ -22,11 +22,8 @@ jobs:
       - run: npm run check:i18n
       - run: npm test
       - run: npm run build
-      - name: Poids initial ≤ 12 Mo
-        run: |
-          BYTES=$(du -sb dist | cut -f1)
-          echo "dist = $BYTES octets"
-          test "$BYTES" -le 12582912
+      - name: Poids initial ≤ 12 Mo (audio différé exclu, D5.6)
+        run: node scripts/check-initial-weight.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: dist
