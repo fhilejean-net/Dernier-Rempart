@@ -109,6 +109,8 @@ export class Renderer {
   private enemies: EnemyViews;
   private donjonGroup: THREE.Group | null = null;
   private donjonLevel = 0;
+  private donjonKeepX = 0;
+  private donjonKeepY = 0;
   private ramparts: THREE.Group | null = null;
   private galleryKey = '';
   readonly gallery = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === 'gallery';
@@ -847,7 +849,17 @@ export class Renderer {
   }
 
   private syncDonjon(g: Game): void {
-    if (this.donjonLevel === g.save.dungeon && this.donjonGroup) return;
+    // Follow the keep as well as the level: changing the Donjon level grows
+    // the realm and moves its centre, and a keep left behind on the old
+    // centre sat outside the bailey it is supposed to rule.
+    if (
+      this.donjonLevel === g.save.dungeon &&
+      this.donjonKeepX === g.keepX &&
+      this.donjonKeepY === g.keepY &&
+      this.donjonGroup
+    ) {
+      return;
+    }
     if (this.donjonGroup) {
       this.scene.remove(this.donjonGroup);
       this.donjonGroup = null;
@@ -874,17 +886,24 @@ export class Renderer {
       ['flag_red', 36, 52, -34, 0.1],
       ['crate_long_A', 7, -45, 56, 1.1],
     ];
+    // The courtyard props are merged on their own holder, never with the
+    // already-merged keep: a second collapse over an existing merged mesh
+    // scattered its triangles into confetti. One extra draw call keeps the
+    // keep solid.
+    const courtyard = new THREE.Group();
     for (const [name, height, dx, dz, rot] of campSpots) {
       const prop = campProp(name, height, dx, dz, rot);
-      if (prop) group.add(prop);
+      if (prop) courtyard.add(prop);
     }
-    // Keep, pavilions and stores all share the kit atlas: one geometry.
-    collapse(group);
+    collapse(courtyard);
+    group.add(courtyard);
     group.userData.scaleAudit = 'donjon';
     this.makeOccludable(group);
     this.scene.add(group);
     this.donjonGroup = group;
     this.donjonLevel = g.save.dungeon;
+    this.donjonKeepX = g.keepX;
+    this.donjonKeepY = g.keepY;
   }
 
   private syncRamparts(g: Game): void {
