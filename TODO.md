@@ -29,7 +29,7 @@
 - [x] Fondu d'occlusion conservé pour les bâtiments qui masquent le héros.
 - [x] Relevé complet des 6 viewports : héros 6,0–6,2 %H paysage / 9,8 %W
   portrait, Donjon 12,2–15,2 %H, `framingIssues()` vide partout.
-- [x] `check:scale` bloquant en CI (voir E0/E9), vert sur le run 71.
+- [x] `check:scale` bloquant en CI (voir E0/E9), vert sur le run 72.
 
 ## E2. Hiérarchie des tailles et place dans la forteresse
 - [x] Table unique `src/data/building-scale.ts` (hauteurs/emprises en H,
@@ -139,15 +139,15 @@
 
 ## E9. CI et validation honnête
 - [x] Jobs « entrées réelles 15 s » et « WebKit complet » bloquants : verts
-  sur le run 71 (commit `887b670`), sans `continue-on-error`.
+  sur le run 72 (commit `f7e9599`), sans `continue-on-error`.
 - [x] `npm run check:tiers` et `check:scale` branchés comme étapes
   bloquantes du job `checks` ; les 6 viewports sont couverts (24 états).
 - [x] Budgets mesurés en village plein : **106 draw calls / 213 485
   triangles** (test art-budget, 3 décembre 2026), sous 150 / 300 000.
 - [x] Rapport final : `docs/PASS_E_REPORT.md` (URL, hash, run, grille,
   captures, faiblesses).
-- [x] Redéploiement final : `version.json` en ligne = **`887b670`**, run
-  CI 71 (47152436329) entièrement vert, tous les jobs.
+- [x] Redéploiement final : `version.json` en ligne = **`f7e9599`**, run
+  CI 72 (47161896678) entièrement vert, tous les jobs.
 
 ---
 

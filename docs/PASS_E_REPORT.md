@@ -5,16 +5,16 @@
 | | |
 | --- | --- |
 | URL | <https://fhilejean-net.github.io/Dernier-Rempart/> |
-| Version servie (`version.json`) | **`887b670`** |
-| Build | 2026-12-03T16:36:32.486Z |
-| Run CI | [run 71 · 47152436329](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47152436329) — **tous les jobs verts** |
-| Commit déployé | `887b670` (`main` ; documentation `b59970b`) |
+| Version servie (`version.json`) | **`f7e9599`** |
+| Build | 2026-12-03T17:24:17.520Z |
+| Run CI | [run 72 · 47161896678](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47161896678) — **tous les jobs verts** |
+| Commit déployé | `f7e9599` (`main`) |
 
 Les huit jobs sont verts : vérifications/build, e2e bureau Chromium,
 entrées réelles 15 s, téléphone Chromium, WebKit complet, boucle addictive
 (bot 10 min), publication Pages et vérification de la version en ligne.
 
-`version.json` renvoie bien `887b670` et le run 71 est vert sur les huit
+`version.json` renvoie bien `f7e9599` et le run 72 est vert sur les huit
 jobs, y compris WebKit complet et les entrées réelles 15 s.
 
 ## Portes mesurées
@@ -47,7 +47,7 @@ jobs, y compris WebKit complet et les entrées réelles 15 s.
 | Fosse (E7) | **4** | 10 tests unitaires : démarrage naturel, 4–6 coups par ennemi, manches 1 et 5 terminées <90 s avec butin ; capture des niveaux 1/3/5, ennemis peu lisibles |
 | Assaut, châtelets, ponts (E8) | **4** | 30 ennemis / route bloquée : atteinte réelle de l'enceinte, immobilité continue ; captures de contrôle absentes |
 | Performance | **5** | 106 appels / 213 485 triangles, sous les deux plafonds |
-| CI et publication (E9) | **5** | run 71 entièrement vert, version en ligne `887b670` vérifiée |
+| CI et publication (E9) | **5** | run 72 entièrement vert, version en ligne `f7e9599` vérifiée |
 
 ## Faiblesses restantes, sans détour
 
