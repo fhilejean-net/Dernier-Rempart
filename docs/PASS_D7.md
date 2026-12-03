@@ -21,15 +21,19 @@ Les paliers gagnent des **détails** et non du volume :
 - palier 2 : terrasse de pierre ;
 - palier 3 : aile latérale ;
 - palier 4 : parapet ;
-- palier 5 : tour d'angle.
+- palier 5 : seconde aile et second fanion.
 
 Les offsets sont restés sous 0,4 H pour ne pas empiéter sur la cour. L'aile
 utilise `building_home_A_blue` : la variante B embarque un arbre dont la
 texture de feuillage est un masque alpha, qui devenait un buisson de bruit
-noir et blanc une fois fusionné dans la parcelle.
+noir et blanc une fois fusionné dans la parcelle. Même problème pour les tours
+du kit (Donjon niveau 2+ et palier 5) : elles portaient ce feuillage et se
+voyaient de loin comme un nuage coloré. Elles sont remplacées par des remparts
+et une seconde aile ; le château du niveau 10 reste propre.
 
-Preuve : `docs/screenshots/pass-d-tier1.png` et `pass-d-tier5.png`, même caméra
-et même héro : les emprises sont identiques, seuls les détails apparaissent.
+Preuve : `docs/pass-d-tiers.json` mesure les trois bâtiments à chaque palier :
+la **hauteur ne bouge pas** (archers 146,2 ; taverne 98,6 ; ferme 78,2 du
+niveau 1 au niveau 5), seules les annexes ajoutent quelques unités de largeur.
 `test/buildings.test.ts` vérifie l'amplitude de `GROWTH` et le fait que chaque
 palier tient dans sa parcelle ; `docs/pass-d-audit.json` ne signale aucun
 modèle hors bornes (Donjon 1→10, archers 1→5).
@@ -43,6 +47,24 @@ déverrouillés et `GATE_GUARD_KIND = 'archers'` : chacun offre une tour.
 
 Preuve : `test/gates.test.ts` (3 tests, donjons 1/2/5/10),
 `docs/screenshots/pass-d-gate-guard.png` (rond et fantôme de tour à la porte).
+
+## Budget de rendu
+
+Les emplacements de porte et les clairières de rassemblement ajoutaient des
+appels de dessin ; le village plein est passé au-dessus du plafond de 150.
+Trois regroupements gardent la même image :
+
+- un bâtiment intact (corps + annexes, même atlas) tient en **un seul mesh** ;
+  les états de dégâts gardent leurs deux holders pour retirer les annexes ;
+- chaque route est cuite en deux meshes (terre + sable) au lieu de cinq, et le
+  merge reste **par route** pour que le frustum culling continue de travailler ;
+- le disque lumineux des cercles est cuit dans la texture du rond pointillé ;
+- le fantôme d'une tour de porte n'apparaît qu'à l'approche (300 u).
+
+Mesure locale sur `?debug=village` (34 parcelles, Donjon 10, palier 3) :
+**133 appels, 260 098 triangles** ; la porte CI `playwright.art.config.ts`
+passe, et les captures `pass-d-village.png` / `pass-d-gate-guard.png` sont
+identiques après ces regroupements.
 
 ## 4. Pièce plus douce
 

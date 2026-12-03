@@ -378,46 +378,66 @@ export class Scenery {
     );
     if (roadMat.map) roadMat.map.repeat.set(0.055, 0.055);
     if (roadMat.normalMap) roadMat.normalMap.repeat.set(0.055, 0.055);
+    // Every lane is baked into two meshes (earth shoulder + sand track) instead
+    // of one mesh per ribbon, pad and apron: four lanes used to cost 24 draw
+    // calls for the same pixels, which pushed the full village over the
+    // 150-call budget once the gate plots were added. The merge stays per lane
+    // so a road behind the camera is still frustum-culled.
+    const addMerged = (parts: THREE.BufferGeometry[], material: THREE.Material): void => {
+      const merged = mergeGeometries(parts, false);
+      if (merged) {
+        const mesh = new THREE.Mesh(merged, material);
+        mesh.receiveShadow = true;
+        g.add(mesh);
+        for (const part of parts) part.dispose();
+      } else {
+        for (const part of parts) {
+          const mesh = new THREE.Mesh(part, material);
+          mesh.receiveShadow = true;
+          g.add(mesh);
+        }
+      }
+    };
+    const disc = (
+      radius: number,
+      segments: number,
+      uvScale: number,
+      layerY: number,
+      scaleX: number,
+      scaleZ: number,
+      x: number,
+      z: number,
+    ): THREE.BufferGeometry => {
+      const geo = this.scaleUv(new THREE.CircleGeometry(radius, segments), uvScale);
+      const matrix = new THREE.Matrix4().compose(
+        new THREE.Vector3(x, layerY, z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)),
+        new THREE.Vector3(scaleX, 1, scaleZ),
+      );
+      return prepareForMerge(geo, matrix);
+    };
     for (const lane of lanes) {
       // The roads used to stop dead on a square edge at the far spawn. They
       // now taper over their last metres into a mustering clearing: a pale
       // earth ring with the track unfolding in the middle, exactly like the
       // camp at the gate, so neither end of a road reads as a cut ribbon.
-      const shoulder = new THREE.Mesh(
-        this.roadGeometry(lane.points, lane.width + 22, 0.5, lane.width * 2.4),
-        earthMat,
-      );
-      shoulder.receiveShadow = true;
-      g.add(shoulder);
-      const road = new THREE.Mesh(this.roadGeometry(lane.points, lane.width, 0.58, lane.width * 2), roadMat);
-      road.receiveShadow = true;
-      g.add(road);
       const start = lane.points[0];
-      const musterEarth = new THREE.Mesh(
-        this.scaleUv(new THREE.CircleGeometry(lane.width * 1.35, 22), (lane.width * 2.7) / 44),
+      const gate = lane.points[lane.points.length - 1];
+      addMerged(
+        [
+          prepareForMerge(this.roadGeometry(lane.points, lane.width + 22, 0.5, lane.width * 2.4)),
+          disc(lane.width * 1.35, 22, (lane.width * 2.7) / 44, 0.56, 1.18, 0.92, start.x, start.y),
+        ],
         earthMat,
       );
-      musterEarth.rotation.x = -Math.PI / 2;
-      musterEarth.scale.set(1.18, 1, 0.92);
-      musterEarth.position.set(start.x, 0.56, start.y);
-      musterEarth.receiveShadow = true;
-      g.add(musterEarth);
-      const muster = new THREE.Mesh(
-        this.scaleUv(new THREE.CircleGeometry(lane.width * 1.02, 20), (lane.width * 2.04) / 44),
+      addMerged(
+        [
+          prepareForMerge(this.roadGeometry(lane.points, lane.width, 0.58, lane.width * 2)),
+          disc(lane.width * 1.02, 20, (lane.width * 2.04) / 44, 0.62, 1.15, 0.88, start.x, start.y),
+          disc(lane.width * 0.72, 18, (lane.width * 1.44) / 44, 0.66, 1.12, 1, gate.x, gate.y),
+        ],
         roadMat,
       );
-      muster.rotation.x = -Math.PI / 2;
-      muster.scale.set(1.15, 1, 0.88);
-      muster.position.set(start.x, 0.62, start.y);
-      muster.receiveShadow = true;
-      g.add(muster);
-      const gate = lane.points[lane.points.length - 1];
-      const apron = new THREE.Mesh(this.scaleUv(new THREE.CircleGeometry(lane.width * 0.72, 18), (lane.width * 1.44) / 44), roadMat);
-      apron.rotation.x = -Math.PI / 2;
-      apron.scale.set(1.12, 1, 1);
-      apron.position.set(gate.x, 0.66, gate.y);
-      apron.receiveShadow = true;
-      g.add(apron);
       // Rubble along the shoulders breaks the clean extruded edge.
       const rubble = new GeoBuilder();
       for (let i = 0; i < lane.points.length - 1; i++) {

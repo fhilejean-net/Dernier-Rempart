@@ -187,7 +187,7 @@ function bannerBeside(root: THREE.Group, side: number, radius: number, height: n
  * draw call each, and the attachments can be removed for the damage states
  * without touching the standing structure.
  */
-export function kitBuilding(type: BuildingType, tier: number, branch = 0): THREE.Group {
+export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeIntact = false): THREE.Group {
   const root = new THREE.Group();
   const bodyHolder = new THREE.Group();
   const detailHolder = new THREE.Group();
@@ -224,13 +224,33 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0): THREE
     if (wallB) detailHolder.add(wallB);
   }
   if (tier >= 5) {
-    const tower = place('building_tower_A_blue', baseHeight * 0.72, baseHeight * 0.34, -baseHeight * 0.3, 0.2, true);
-    if (tower) detailHolder.add(tower);
+    // A second annex, on the opposite corner: Home A renders cleanly (Home B's
+    // tree and the kit tower blueprints both carried a foliage prop whose
+    // cutout alpha the shared atlas does not honour). The double wing plus a
+    // second banner reads as a wealthier, more built-up plot.
+    const wing2 = place('building_home_A_blue', baseHeight * 0.3, baseHeight * 0.3, baseHeight * 0.26, -0.7);
+    if (wing2) detailHolder.add(wing2);
     bannerBeside(detailHolder, -1, baseHeight * 0.34, baseHeight * 0.6);
   }
-  collapse(bodyHolder);
-  collapse(detailHolder);
-  root.userData.damage = { detail: detailHolder, body: bodyHolder };
+  if (mergeIntact) {
+    // An intact plot draws its walls and its annexes in one mesh: they share
+    // the kit atlas, and 30+ intact plots is exactly the draw-call headroom
+    // the full village needed. Collapse once over the still-separate parts:
+    // merging meshes that were already merged is what turned the Donjon into
+    // confetti. Damage states keep the two holders so annexes can disappear.
+    const all = new THREE.Group();
+    for (const holder of [bodyHolder, detailHolder]) {
+      while (holder.children.length) all.add(holder.children[0]);
+    }
+    collapse(all);
+    root.clear();
+    root.add(all);
+    root.userData.damage = { detail: new THREE.Group(), body: all };
+  } else {
+    collapse(bodyHolder);
+    collapse(detailHolder);
+    root.userData.damage = { detail: detailHolder, body: bodyHolder };
+  }
   normalise(root, baseHeight * growth, FOOT[type] ?? 130);
   return marking(root);
 }
@@ -268,12 +288,10 @@ export function kitDonjon(level: number): THREE.Group {
   const lv = Math.max(1, Math.min(10, level));
   const body = place('building_castle_blue', 132 + lv * 4.4, 0, 0, 0, true);
   if (body) holder.add(body);
-  if (lv >= 2) {
-    const towerA = place('building_tower_A_blue', 78 + lv * 3, -64, -28, 0.2, true);
-    const towerB = place('building_tower_B_blue', 72 + lv * 2.8, 60, 30, -0.1, true);
-    if (towerA) holder.add(towerA);
-    if (towerB) holder.add(towerB);
-  }
+  // The kit tower blueprints carry a foliage prop whose cutout alpha the
+  // shared atlas does not honour; their side towers became a bush of noise at
+  // high levels. The castle body already has its own towers, so the keep grows
+  // through walls, a gate and more banners instead.
   if (lv >= 5) {
     const wallL = place('wall_straight', 26, -84, 44, Math.PI / 2);
     const wallR = place('wall_straight', 26, 84, 44, -Math.PI / 2);

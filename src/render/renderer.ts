@@ -51,12 +51,20 @@ function dashedRingTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
+  // The soft fill used to be a second disc mesh per plot, which cost one draw
+  // call for every upgrade circle in a full village (~30). Baking it into the
+  // same texture keeps the look and halves the cost.
+  const radius = size / 2 - 22;
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, radius, 0, Math.PI * 2);
+  ctx.fill();
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 9;
   ctx.setLineDash([22, 15]);
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(size / 2, size / 2, size / 2 - 22, 0, Math.PI * 2);
+  ctx.arc(size / 2, size / 2, radius, 0, Math.PI * 2);
   ctx.stroke();
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -115,7 +123,7 @@ export class Renderer {
   private galleryKey = '';
   readonly gallery = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === 'gallery';
   private rampartKey = '';
-  private slotViews = new Map<string, { group: THREE.Group | null; ring: THREE.Mesh | null; glow: THREE.Mesh | null; ghost: THREE.Group | null; key: string }>();
+  private slotViews = new Map<string, { group: THREE.Group | null; ring: THREE.Mesh | null; ghost: THREE.Group | null; key: string }>();
   private coinMesh: THREE.InstancedMesh;
   private soldierMeshes: THREE.InstancedMesh[] = [];
   private projectileMeshes: THREE.InstancedMesh[] = [];
@@ -1120,7 +1128,7 @@ export class Renderer {
       let view = this.slotViews.get(slot.id);
       const key = this.slotKey(slot);
       if (!view) {
-        view = { group: null, ring: null, glow: null, ghost: null, key: '' };
+        view = { group: null, ring: null, ghost: null, key: '' };
         this.slotViews.set(slot.id, view);
       }
         if (view.key !== key) {
@@ -1133,11 +1141,12 @@ export class Renderer {
         view.ghost = null;
         view.key = key;
         if (slot.building) {
-          const group = kitBuilding(slot.building.type, slot.building.tier, slot.building.branch);
+          const state = damageState(slot.building.hp, slot.building.maxHp);
+          const group = kitBuilding(slot.building.type, slot.building.tier, slot.building.branch, state === 'intact');
           group.position.set(slot.x, 0, slot.y);
           group.rotation.y = 0.08;
           group.userData.scaleAudit = `building:${slot.building.type}`;
-          this.applyDamageState(group, damageState(slot.building.hp, slot.building.maxHp));
+          this.applyDamageState(group, state);
           this.makeOccludable(group);
           this.scene.add(group);
           view.group = group;
@@ -1161,18 +1170,9 @@ export class Renderer {
         ring.rotation.x = -Math.PI / 2;
         ring.position.set(slot.x, 0.35, slot.y);
         this.scene.add(ring);
-        const glow = new THREE.Mesh(
-          new THREE.CircleGeometry(radius - 3, 48),
-          new THREE.MeshBasicMaterial({ color: 0xffd7a0, transparent: true, opacity: 0.05, depthWrite: false, toneMapped: false }),
-        );
-        glow.rotation.x = -Math.PI / 2;
-        glow.position.set(slot.x, 0.28, slot.y);
-        this.scene.add(glow);
         view.ring = ring;
-        view.glow = glow;
       }
       view.ring.position.set(slot.x, 0.35, slot.y);
-      if (view.glow) view.glow.position.set(slot.x, 0.28, slot.y);
       const unlocked = g.isSlotUnlocked(slot);
       const empty = !slot.building && unlocked;
       const dist = Math.hypot(slot.x - g.hero.x, slot.y - g.hero.y);
@@ -1189,19 +1189,18 @@ export class Renderer {
         // nothing left to buy lose the big circle entirely.
         const showRing = unlocked && (!slot.building || !!action || !!slot.task);
         view.ring.visible = showRing;
-        view.glow!.visible = showRing;
         view.ring.scale.setScalar(pulse * (nearby ? 1 : 0.94));
         const active = !!slot.task;
         (view.ring.material as THREE.MeshBasicMaterial).opacity = active ? 0.98 : nearby ? 0.9 : 0.66;
         (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color);
-        (view.glow!.material as THREE.MeshBasicMaterial).opacity = active ? 0.1 : nearby ? 0.045 : 0.025;
-        (view.glow!.material as THREE.MeshBasicMaterial).color.setHex(color);
       }
       if (view.ghost) {
         // Standing in the circle means the banner already names the building:
-        // the translucent tower must not swallow the hero.
+        // the translucent tower must not swallow the hero. A gate ghost only
+        // appears on approach: three towers floating at the far gates cost
+        // draws and clutter without telling the player anything yet.
         const heroInside = dist < BALANCE.buildRadius + 30;
-        view.ghost.visible = empty && !heroInside;
+        view.ghost.visible = empty && !heroInside && (!slot.guard || nearby);
         view.ghost.position.y = 0.2 + (nearby ? Math.sin(this.time * 2.2) * 1.2 : 0);
       }
       if (view.group) {
@@ -1224,7 +1223,6 @@ export class Renderer {
       if (view.group) this.scene.remove(view.group);
       if (view.ghost) this.scene.remove(view.ghost);
       if (view.ring) this.scene.remove(view.ring);
-      if (view.glow) this.scene.remove(view.glow);
       this.slotViews.delete(id);
       this.slotLabels.get(id)?.remove();
       this.slotLabels.delete(id);

@@ -7,8 +7,11 @@
 ## D7. Retours de jeu (3 décembre)
 - [x] Routes : extrémité effilée + clairière de rassemblement, apron de porte
   élargi — `docs/screenshots/pass-d-road-end.png`
-- [x] Améliorations : `GROWTH` constant, détails par palier au lieu du volume —
-  `pass-d-tier1.png` / `pass-d-tier5.png`, `test/buildings.test.ts`
+- [x] Améliorations : `GROWTH` constant, hauteur mesurée identique aux cinq
+  paliers, annexes à la place du volume — `docs/pass-d-tiers.json`,
+  `test/buildings.test.ts`
+- [x] Village plein sous le plafond : 133 appel·s / 260 098 triangles —
+  `playwright.art.config.ts` local, `pass-d-village.png`
 - [x] Un emplacement de tour par angle de porte — `test/gates.test.ts`,
   `pass-d-gate-guard.png`
 - [x] Pièce adoucie (passe-bas, volume, chaîne) — `test/audio.test.ts`
