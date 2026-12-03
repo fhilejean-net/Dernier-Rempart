@@ -32,34 +32,35 @@ describe('E8 — répartition de l’assaut', () => {
     expect(game.enemies.length).toBe(30);
 
     const reached = new Set<number>();
-    const blockerD = 80;
     const history = new Map<number, { x: number; y: number }>();
+    // Continuous immobility, not a 3 s spot check: a queue that forms and
+    // dissolves between samples must still be caught.
+    const staticFor = new Map<number, number>();
     let maxStaticCluster = 0;
-    const checkQueue = () => {
+    const dt = 0.05;
+
+    const frames = Math.round(40 / dt);
+    for (let i = 0; i < frames; i++) {
+      game.update(dt);
       const cells = new Map<string, number>();
       for (const e of game.enemies) {
         if (!e.alive || e.pit) continue;
+        const keepD = Math.hypot(e.x - game.keepX, e.y - game.keepY);
+        // `attackFlash` is only set while the enemy really swings (at the
+        // blocker or at the walls); merely standing next to the blocker is
+        // not counted as an attack.
+        if (keepD <= gate + 70 || e.attackFlash > 0) reached.add(e.id);
         const previous = history.get(e.id);
         history.set(e.id, { x: e.x, y: e.y });
-        if (!previous) continue;
-        const moved = Math.hypot(e.x - previous.x, e.y - previous.y);
-        if (moved > 2) continue;
-        const key = `${Math.round(e.x / 40)}:${Math.round(e.y / 40)}`;
-        cells.set(key, (cells.get(key) ?? 0) + 1);
+        const moved = previous ? Math.hypot(e.x - previous.x, e.y - previous.y) : Infinity;
+        const still = moved > 2 ? 0 : (staticFor.get(e.id) ?? 0) + dt;
+        staticFor.set(e.id, still);
+        if (still >= 3) {
+          const key = `${Math.round(e.x / 40)}:${Math.round(e.y / 40)}`;
+          cells.set(key, (cells.get(key) ?? 0) + 1);
+        }
       }
       for (const count of cells.values()) maxStaticCluster = Math.max(maxStaticCluster, count);
-    };
-
-    const frames = Math.round(40 / 0.05);
-    for (let i = 0; i < frames; i++) {
-      game.update(0.05);
-      for (const e of game.enemies) {
-        if (!e.alive) continue;
-        const keepD = Math.hypot(e.x - game.keepX, e.y - game.keepY);
-        const atBlocker = Math.hypot(e.x - slot.x, e.y - slot.y) <= blockerD;
-        if (keepD <= gate + 70 || atBlocker) reached.add(e.id);
-      }
-      if (i % 60 === 59) checkQueue();
     }
 
     const ratio = reached.size / 30;

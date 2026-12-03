@@ -60,4 +60,30 @@ describe('E4 — temps de préparation', () => {
     expect(game.prepLeft).toBe(BALANCE.initialPrepSeconds);
     expect(BALANCE.initialPrepSeconds).toBe(90);
   });
+
+  it('le premier bâtiment lance la manche 1 après 14 s, les suivantes gardent le temps plein', () => {
+    const { game } = makeGame();
+    const task = {
+      type: 'farm',
+      branch: 0,
+      upgrade: false,
+      progress: 1,
+      duration: 0,
+      cost: 0,
+    } as const;
+    game.phase = 'prep';
+    game.wave = 1;
+    game.prepLeft = 70;
+    game.firstBuildDone = false;
+    game.slots[0].task = { ...task };
+    game.completeBuildTask(game.slots[0]);
+    expect(game.firstBuildDone).toBe(true);
+    expect(game.prepLeft).toBe(14);
+
+    game.wave = 2;
+    game.prepLeft = 70;
+    game.slots[1].task = { ...task };
+    game.completeBuildTask(game.slots[1]);
+    expect(game.prepLeft).toBe(70);
+  });
 });

@@ -280,6 +280,32 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
     stack.position.set(baseHeight * 0.26, baseHeight * 1.28, baseHeight * 0.1);
     detailHolder.add(stack);
   }
+  if (tier >= 3 && type === 'mine') {
+    // Mine signature: a headframe straddling the entrance. The P3 winch and
+    // wagon were hidden inside the rock from the game camera; the frame gives
+    // the tier a readable silhouette without raising the roof (scale audit).
+    const frame = new THREE.Group();
+    for (const x of [-1, 1]) {
+      const post = new THREE.Mesh(
+        new THREE.BoxGeometry(baseHeight * 0.055, baseHeight * 0.72, baseHeight * 0.055),
+        detailSoot(),
+      );
+      post.position.set(x * baseHeight * 0.38, baseHeight * 0.36, baseHeight * 0.3);
+      frame.add(post);
+    }
+    const beam = new THREE.Mesh(
+      new THREE.BoxGeometry(baseHeight * 0.82, baseHeight * 0.06, baseHeight * 0.06),
+      detailSoot(),
+    );
+    beam.position.set(0, baseHeight * 0.72, baseHeight * 0.3);
+    frame.add(beam);
+    const wheel = place('building_watermill_wheel_blue', baseHeight * 0.24, 0, baseHeight * 0.3, 0);
+    if (wheel) {
+      wheel.position.y += baseHeight * 0.46;
+      frame.add(wheel);
+    }
+    detailHolder.add(frame);
+  }
   if (tier >= 3 && type === 'farm') {
     // Minoterie silo: farm P3 was one hair under the 8 % pixel delta.
     const silo = new THREE.Mesh(new THREE.CylinderGeometry(baseHeight * 0.16, baseHeight * 0.18, baseHeight * 0.9, 10), detailSoot());

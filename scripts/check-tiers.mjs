@@ -7,7 +7,8 @@ import sharp from 'sharp';
  * E3 visual gate. Renders every building at every tier in the neutral tier
  * studio (same camera, same background), then checks:
  *   - a measurable visual difference on at least one axis: silhouette IoU
- *     ≤ 0.88, at least 8 % of pixels differ, or mean luminance drops ≥ 2 %
+ *     ≤ 0.88, at least 8 % of the footprint's pixels differ, or mean
+ *     luminance drops ≥ 2 %
  *   - mean luminance never rises by more than 0.5 %
  * and writes docs/screenshots/tiers-<type>.png (five tiers side by side).
  */
@@ -119,35 +120,34 @@ async function board(type, tiers, gate = true) {
     const current = analyse(data);
     if (previous) {
       let union = 0;
-      let diff = 0;
-      for (let p = 0; p < SIZE * SIZE; p++) {
-        if (current.mask[p] || previous.mask[p]) union++;
-        if (current.mask[p] !== previous.mask[p]) diff++;
-      }
-      const iou = union ? 1 - diff / union : 1;
+      let silhouetteDiff = 0;
       let changedPixels = 0;
       for (let p = 0; p < SIZE * SIZE; p++) {
-        if (
-          current.mask[p] ||
-          previous.mask[p] ||
+        if (current.mask[p] || previous.mask[p]) union++;
+        const maskDiff = current.mask[p] !== previous.mask[p];
+        if (maskDiff) silhouetteDiff++;
+        // Count only real differences. Counting `current.mask || previous.mask`
+        // made a large building "change" on footprint alone even when the two
+        // tiers were identical, so the gate certified nothing.
+        const colourDiff =
           Math.abs(current.data[p * 3] - previous.data[p * 3]) +
             Math.abs(current.data[p * 3 + 1] - previous.data[p * 3 + 1]) +
             Math.abs(current.data[p * 3 + 2] - previous.data[p * 3 + 2]) >
-            24
-        ) {
-          changedPixels++;
-        }
+          24;
+        if (maskDiff || colourDiff) changedPixels++;
       }
+      const iou = union ? 1 - silhouetteDiff / union : 1;
       const changed = changedPixels / (SIZE * SIZE);
+      const changedObject = changedPixels / Math.max(union, 1);
       const darker = previous.luminance ? (previous.luminance - current.luminance) / previous.luminance : 0;
       const tierLabel = `${type} P${i}→P${i + 1}`;
       // E3 asks for a measurable visual difference: silhouette OR details OR
       // darker palette. Some upgrades add props inside the existing footprint
       // (forge anvil, mine winch, stable stalls), so an unchanged silhouette is
       // not a failure by itself — nothing changing on all three axes is.
-      if (gate && iou > 0.88 && changed < 0.08 && darker < 0.02) {
+      if (gate && iou > 0.88 && changedObject < 0.08 && darker < 0.02) {
         failures.push(
-          `${tierLabel}: aucune différence (IoU ${iou.toFixed(2)}, ${(changed * 100).toFixed(1)} % de pixels, luminance −${(darker * 100).toFixed(1)} %)`,
+          `${tierLabel}: aucune différence (IoU ${iou.toFixed(2)}, ${(changedObject * 100).toFixed(1)} % de l'empreinte, luminance −${(darker * 100).toFixed(1)} %)`,
         );
       }
       if (gate && current.luminance > previous.luminance * 1.005) {
@@ -159,6 +159,7 @@ async function board(type, tiers, gate = true) {
         to: i + 1,
         iou: Math.round(iou * 1000) / 1000,
         changed: Math.round(changed * 1000) / 1000,
+        changedObject: Math.round(changedObject * 1000) / 1000,
         luminance: [Math.round(previous.luminance), Math.round(current.luminance)],
       });
     }

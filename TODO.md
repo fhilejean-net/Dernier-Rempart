@@ -75,11 +75,13 @@
   (`src/data/balance.ts`).
 - [x] Constantes d'alerte T-15 / T-5, gel pendant achat, reprise : présentes
   dans `BALANCE` et `game.ts` (à confirmer par test).
-- [x] `sim:flow` mis à jour (90/100/120 s, zones, cibles de rythme) et vert :
+- [x] `sim:flow` mis à jour (90/100/120 s, cibles de rythme) et vert :
   premier achat 3,2 s, première vague 17,4 s, collecte ≤ 3,5 s hors vague.
+  Les zones restent couvertes par leurs tests unitaires, pas par le bot.
   Le prochain achat abordable peut dépasser 20 s (34,9 s, SOFT) : suivi.
 - [x] Tests : compte à rebours gelé pendant un achat et en pause ; alertes
-  T-15/T-5 ; `test/prep.test.ts` vert.
+  T-15/T-5 ; premier bâtiment qui lance la manche 1 à 14 s ;
+  `test/prep.test.ts` vert (6 tests).
 - [x] Preuve d'action utile : `sim:flow` mesure 3,2 s avant le premier achat
   et 3,5 s maximum sans pièce à ramasser.
 
@@ -104,8 +106,9 @@
 - [x] Entrées HUD / i18n et action « domaine » (`ui.ts`, `i18n.ts`).
 - [x] Tests unitaires (`test/training.test.ts`) : verrouillage, activation
   après 0,6 s immobile, gain après 12 s, plafond, fatigue, éjection, domaine.
-- [~] Capture `docs/screenshots/training-anim.png` : la zone est visible mais
-  les six exercices ne sont pas distincts sur une planche. À refaire.
+- [~] Capture `docs/screenshots/training-anim.png` : la zone et la séance
+  sont visibles (plus de modale), mais les six exercices ne sont pas
+  distincts sur la planche. À refaire.
 
 ## E7. Fosse à ennemis
 - [x] `field-zones.ts` : arène, manches de 3–6 ennemis, butin ~35 % d'une
@@ -115,8 +118,9 @@
 - [x] Ennemis de fosse confinés et ciblant le héros (`world.ts`, `Enemy.pit`).
 - [x] Tests (`test/pit.test.ts`) : ennemis confinés, butin seulement en
   manche, fermeture avant vague, plafond, KO sans perte.
-- [ ] Capture `docs/screenshots/fosse-niveaux.png` (niveaux 1, 3, 5) :
-  absente ; la manche ne démarrait pas dans la session de capture précédente.
+- [~] Capture `docs/screenshots/fosse-niveaux.png` : présente (niveaux 1,
+  3, 5, manche active), mais les ennemis restent peu lisibles derrière la
+  végétation et la caméra large.
 
 ## E8. Répartition de l'assaut, châtelets, ponts
 - [x] Contournement d'un bâtiment bloquant puis attaque après 2 s
@@ -126,8 +130,9 @@
 - [x] Vrais ponts : tablier, garde-corps, culées, route arrêtée aux berges
   (`ramparts.ts`, `scenery.ts`) ; `test/gates.test.ts` et
   `test/lanes.test.ts` verts lors du dernier passage.
-- [x] Test « 30 ennemis sur route bloquée » : `test/assault.test.ts` (≥ 70 %
-  atteignent/attaquent en < 40 s, pas de file > 8 immobile > 3 s).
+- [x] Test « 30 ennemis sur route bloquée » : `test/assault.test.ts`
+  (≥ 70 % atteignent l'enceinte ou attaquent réellement en < 40 s,
+  immobilité continue mesurée, pas d'échantillonnage toutes les 3 s).
 - [ ] Captures de contrôle des châtelets et des ponts avec la vraie caméra.
 
 ## E9. CI et validation honnête

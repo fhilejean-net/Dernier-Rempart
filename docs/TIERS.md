@@ -206,16 +206,20 @@ cumulatives. `aggressive` = pointes, plaques, armes, bannières de guerre ;
 - `npm run check:tiers` rend chaque bâtiment à chaque palier dans un studio
   neutre (même caméra, fond magenta détouré), puis exige :
   - une différence mesurable sur au moins un axe : IoU de silhouette
-    ≤ 0,88, ≥ 8 % de pixels différents, ou luminance moyenne en baisse
-    ≥ 2 % (certains paliers ajoutent des objets dans l'empreinte existante —
-    enclume, treuil, stalles — sans changer la silhouette) ;
+    ≤ 0,88, ≥ 8 % des pixels de l'empreinte différents, ou luminance
+    moyenne en baisse ≥ 2 % (certains paliers ajoutent des objets dans
+    l'empreinte existante — enclume, treuil, stalles — sans changer la
+    silhouette) ;
   - luminance moyenne qui ne monte pas (> 0,5 % interdit).
 - Planches : `docs/screenshots/tiers-<type>.png` (cinq paliers côte à côte)
   et images unitaires `docs/screenshots/tiers/<type>-<palier>.png`.
 - Rapport machine : `docs/screenshots/pass-e-tiers.json`.
 
 État au 3 décembre 2026 : porte complète relancée (12 bâtiments + Donjon,
-57 comparaisons), 0 écart, planches et rapport à jour.
+57 comparaisons), 0 écart, planches et rapport à jour. Les six décors
+(fontaine, jardin, statue, torche, drapeau, piège) plafonnent à P3 et ne font
+pas partie du brief E3 des cinq paliers ; leurs planches restent des
+références d'art, hors porte.
 
 ## Limite assumée : animation des pièces mécaniques
 

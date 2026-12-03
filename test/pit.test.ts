@@ -27,6 +27,18 @@ describe('E7 — fosse à ennemis', () => {
     expect(game.enemies.length).toBe(0);
   });
 
+  it('démarre la manche après 0,6 s immobile dans l’arène, jamais en mouvement', () => {
+    game.hero.moving = true;
+    for (let i = 0; i < 20; i++) updatePit(game, 0.1);
+    expect(game.zones.pit.active).toBe(false);
+    game.hero.moving = false;
+    for (let i = 0; i < 5; i++) updatePit(game, 0.1);
+    expect(game.zones.pit.active).toBe(false);
+    for (let i = 0; i < 2; i++) updatePit(game, 0.1);
+    expect(game.zones.pit.active).toBe(true);
+    expect(game.enemies.every((e) => e.pit)).toBe(true);
+  });
+
   it('une manche fait apparaître 3 à 6 ennemis dans l’arène, tous marqués pit', () => {
     startPitRound(game);
     expect(game.zones.pit.active).toBe(true);

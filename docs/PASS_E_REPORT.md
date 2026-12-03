@@ -21,7 +21,7 @@ Le bundle servi répond en HTTP 200 (`assets/index-B4-HQV4o.js`,
 
 | Porte | Résultat | Preuve |
 | --- | --- | --- |
-| Unités + i18n | **106 tests / 18 fichiers, 0 échec** | `npx vitest run` |
+| Unités + i18n | **108 tests / 18 fichiers, 0 échec** | `npx vitest run` |
 | Build + poids initial | OK, `dist/` ≈ 6,7 Mo (plafond 12 Mo) | job 1 |
 | Budget de rendu, village plein | **106 draw calls / 212 597 triangles** (≤ 150 / ≤ 300 000) | `tests/e2e/art-budget.spec.ts` |
 | Palette | luminance, saturation, herbe et pixels noirs dans les plages | même test |
@@ -41,27 +41,33 @@ Le bundle servi répond en HTTP 200 (`assets/index-B4-HQV4o.js`,
 | Cadrage caméra (E1) | **5** | 24 états mesurés, `framingIssues()` vide, captures relues |
 | Hiérarchie et place (E2) | **5** | audit vert, tests `test/scale.test.ts`, Donjon toujours dominant |
 | Paliers (E3) | **4** | 57/57 comparaisons vertes ; pièces mécaniques encore statiques (P4+) |
-| Préparation longue (E4) | **4** | durées 90/100/120 s, alertes, gel pendant achat/pause ; achat suivant parfois à 34,9 s (SOFT) |
+| Préparation longue (E4) | **4** | durées 90/100/120 s, alertes, gel pendant achat/pause ; le **premier** bâtiment lance la manche 1 à 14 s (raccourci volontaire, testé) ; achat suivant parfois à 34,9 s (SOFT) |
 | Pause (E5) | **5** | 3 tests dédiés, gel strict sur 5 s, reprise après 3 s |
 | Entraînement (E6) | **4** | 7 tests unitaires ; planche des 6 exercices encore faible |
-| Fosse (E7) | **3** | 7 tests unitaires ; capture des niveaux 1/3/5 absente, la manche n'avait pas démarré en session de capture |
-| Assaut, châtelets, ponts (E8) | **4** | test 30 ennemis / route bloquée vert ; captures de contrôle absentes |
+| Fosse (E7) | **4** | 8 tests unitaires dont le démarrage naturel par dwell ; capture des niveaux 1/3/5 avec manche active, ennemis peu lisibles |
+| Assaut, châtelets, ponts (E8) | **4** | test 30 ennemis / route bloquée vert (attaque réelle, immobilité continue) ; captures de contrôle absentes |
 | Performance | **5** | 106 appels / 212 597 triangles, sous les deux plafonds |
 | CI et publication (E9) | **5** | run 69 entièrement vert, version en ligne vérifiée |
 
 ## Faiblesses restantes, sans détour
 
 1. **Preuves visuelles E6/E7/E8 incomplètes.** Les tests couvrent la
-   mécanique, mais il manque une planche lisible des six exercices, une
-   capture des niveaux 1/3/5 de la fosse et des captures de contrôle des
-   châtelets/ponts.
+   mécanique. La fosse a désormais sa planche des niveaux 1/3/5 (manche
+   active), mais les ennemis y sont peu lisibles ; la planche d'entraînement
+   ne distingue pas les six exercices ; les captures des châtelets et des
+   ponts manquent encore.
 2. **Pièces mécaniques statiques.** Les pièces de palier sont fusionnées dans
    le mesh statique ; seules les zones tournent/animent. Écart assumé par
    rapport à E3.5.
 3. **Achat abordable.** `sim:flow` mesure un trou de 34,9 s sans achat
    abordable (cible souple 20 s). La collecte de pièces, elle, reste ≤ 3,5 s.
-4. **Fosse non capturée.** La mécanique est testée et la porte CI est verte,
-   mais le scénario de capture n'a pas reproduit un démarrage de manche.
+4. **Démarrage de la manche 1.** Construire le premier bâtiment ramène le
+   compte à rebours à 14 s (raccourci de tutoriel volontaire). Les manches
+   suivantes gardent 90/100/120 s ; c'est désormais testé et documenté, mais
+   ce n'est pas 90 s pour la toute première manche.
+5. **Fosse peu lisible en capture.** La mécanique est testée (dwell naturel
+   inclus) et la manche démarre ; la planche existe, mais la végétation
+   masque les ennemis et la caméra reste large.
 
 ## Captures de référence
 
@@ -73,3 +79,4 @@ Le bundle servi répond en HTTP 200 (`assets/index-B4-HQV4o.js`,
   `test-art-budget-full.png`
 - HUD : `docs/screenshots/wave-hud.png`
 - Entraînement (faible) : `docs/screenshots/training-anim.png`
+- Fosse niveaux 1/3/5 : `docs/screenshots/fosse-niveaux.png`
