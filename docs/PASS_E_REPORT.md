@@ -5,17 +5,17 @@
 | | |
 | --- | --- |
 | URL | <https://fhilejean-net.github.io/Dernier-Rempart/> |
-| Version servie (`version.json`) | **`75d0d51`** |
-| Build | 2026-12-03T14:47:20.009Z |
-| Run CI | [run 69 · 47130571786](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47130571786) — **tous les jobs verts** |
-| Commit | `75d0d51` (`main`) |
+| Version servie (`version.json`) | **`887b670`** |
+| Build | 2026-12-03T16:36:32.486Z |
+| Run CI | [run 71 · 47152436329](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47152436329) — **tous les jobs verts** |
+| Commit | `887b670` (`main`) |
 
 Les huit jobs sont verts : vérifications/build, e2e bureau Chromium,
 entrées réelles 15 s, téléphone Chromium, WebKit complet, boucle addictive
 (bot 10 min), publication Pages et vérification de la version en ligne.
 
-Le bundle servi répond en HTTP 200 (`assets/index-B4-HQV4o.js`,
-502 524 octets) et `version.json` renvoie bien `75d0d51`.
+`version.json` renvoie bien `887b670` et le run 71 est vert sur les huit
+jobs, y compris WebKit complet et les entrées réelles 15 s.
 
 ## Portes mesurées
 
@@ -23,7 +23,7 @@ Le bundle servi répond en HTTP 200 (`assets/index-B4-HQV4o.js`,
 | --- | --- | --- |
 | Unités + i18n | **109 tests / 18 fichiers, 0 échec** | `npx vitest run` |
 | Build + poids initial | OK, `dist/` ≈ 6,7 Mo (plafond 12 Mo) | job 1 |
-| Budget de rendu, village plein | **106 draw calls / 212 597 triangles** (≤ 150 / ≤ 300 000) | `tests/e2e/art-budget.spec.ts` |
+| Budget de rendu, village plein | **106 draw calls / 213 485 triangles** (≤ 150 / ≤ 300 000) | `tests/e2e/art-budget.spec.ts` |
 | Palette | luminance, saturation, herbe et pixels noirs dans les plages | même test |
 | Cadrage et échelle, 6 viewports | **24 états, 0 écart, 0 problème de cadrage** | `docs/screenshots/scale-audit.json` |
 | Héros / Donjon à l'écran | héros 6,0–6,2 %H paysage, 9,8 %W portrait ; Donjon 12,2–15,2 %H | même relevé |
@@ -47,7 +47,7 @@ Le bundle servi répond en HTTP 200 (`assets/index-B4-HQV4o.js`,
 | Fosse (E7) | **4** | 9 tests unitaires dont le démarrage naturel par dwell et la survie face à un héros maxé ; capture des niveaux 1/3/5 avec manche active, ennemis peu lisibles |
 | Assaut, châtelets, ponts (E8) | **4** | 30 ennemis / route bloquée : atteinte réelle de l'enceinte, immobilité continue ; captures de contrôle absentes |
 | Performance | **5** | 106 appels / 212 597 triangles, sous les deux plafonds |
-| CI et publication (E9) | **5** | run 69 entièrement vert, version en ligne vérifiée |
+| CI et publication (E9) | **5** | run 71 entièrement vert, version en ligne `887b670` vérifiée |
 
 ## Faiblesses restantes, sans détour
 

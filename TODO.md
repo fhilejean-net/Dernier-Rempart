@@ -145,8 +145,8 @@
   triangles** (test art-budget, 3 décembre 2026), sous 150 / 300 000.
 - [x] Rapport final : `docs/PASS_E_REPORT.md` (URL, hash, run, grille,
   captures, faiblesses).
-- [x] Redéploiement final : `version.json` en ligne = `75d0d51`, run CI 69
-  entièrement vert.
+- [x] Redéploiement final : `version.json` en ligne = **`887b670`**, run
+  CI 71 (47152436329) entièrement vert, tous les jobs.
 
 ---
 
