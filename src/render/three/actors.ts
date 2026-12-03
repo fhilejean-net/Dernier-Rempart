@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Enemy, RuntimeHero, SaveData } from '../../types';
 import { ASSETS, tintedMaterial } from './assets';
@@ -529,6 +530,14 @@ function bakePose(model: 'male', clipName: string, time: number): THREE.BufferGe
   const source = skinned as THREE.SkinnedMesh;
   source.skeleton.update();
   const geometry = source.geometry.clone();
+  // Quantized GLB skinning: a normalized Uint16 skinIndex makes getX() divide
+  // the bone index by 65535, so every vertex follows bone 0 and the baked mesh
+  // explodes into coloured shards (the "castle exploded" report). Bone indices
+  // are integers: clear the flag before three reads them.
+  const skinIndex = geometry.getAttribute('skinIndex');
+  if (skinIndex) skinIndex.normalized = false;
+  const skinWeight = geometry.getAttribute('skinWeight');
+  if (skinWeight && skinWeight.array instanceof Uint16Array) skinWeight.normalized = true;
   // The human GLB also ships quantized positions. Writing world-space vertex
   // positions back into a normalized Uint16 buffer truncates them to integers
   // and divides by 65535: the baked crowd came out 0.02 H tall (invisible).
@@ -544,9 +553,45 @@ function bakePose(model: 'male', clipName: string, time: number): THREE.BufferGe
   geometry.deleteAttribute('skinIndex');
   geometry.deleteAttribute('skinWeight');
   geometry.computeVertexNormals();
+  // The rig bakes in its own unit (the shipped model is ~0.03 tall once bone
+  // space is applied), so normalise the baked mesh to the real character
+  // height: the far crowd then measures 1 H instead of a 0.02 H speck.
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox;
+  const baked = box ? box.max.y - box.min.y : 0;
+  const target = ASSETS.human?.height ?? 1.81;
+  if (baked > 1e-6) {
+    const k = target / baked;
+    geometry.scale(k, k, k);
+    geometry.translate(0, -(box!.min.y * k), 0);
+  }
+  geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   void model;
   return geometry;
+}
+
+/**
+ * Distant horde impostor. Baking the skinned GLB into an InstancedMesh kept
+ * exploding into coloured shards (quantized skinning does not survive the
+ * bake), so the far crowd is a clean low-poly silhouette instead: torso, head,
+ * shoulders and legs merged into one geometry, 1.81 units tall, tinted per
+ * archetype. At gameplay distance it reads as a soldier without a single
+ * corrupted triangle.
+ */
+function crowdSilhouette(): THREE.BufferGeometry {
+  const torso = new THREE.CylinderGeometry(0.28, 0.4, 1.02, 7, 1);
+  torso.translate(0, 0.94, 0);
+  const legs = new THREE.CylinderGeometry(0.2, 0.25, 0.52, 6, 1);
+  legs.translate(0, 0.26, 0);
+  const shoulders = new THREE.SphereGeometry(0.38, 8, 6);
+  shoulders.scale(1, 0.62, 0.85);
+  shoulders.translate(0, 1.42, 0);
+  const head = new THREE.SphereGeometry(0.18, 8, 6);
+  head.translate(0, 1.63, 0);
+  const merged = mergeGeometries([torso, legs, shoulders, head], false) as THREE.BufferGeometry;
+  merged.computeBoundingBox();
+  return merged;
 }
 
 let crowdGeometry: THREE.BufferGeometry | null = null;
@@ -598,11 +643,14 @@ export class EnemyViews {
     // six draw calls.
     for (const [art, tint] of Object.entries(TINT_OF)) {
       if (art === 'wolf') continue;
-      const geometry = bakePose('male', CLIP.walk, 0.5);
-      if (!geometry) continue;
+      const geometry = crowdSilhouette();
       const material = bodyMaterial(tint);
       const im = new THREE.InstancedMesh(geometry, material, 180);
       im.count = 0;
+      // Zero-scale every slot: an unwritten slot must never render (or be
+      // measured) as a 1 m ghost at the origin for one frame.
+      const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+      for (let slot = 0; slot < 180; slot++) im.setMatrixAt(slot, hide);
       im.frustumCulled = false;
       im.castShadow = false;
       im.receiveShadow = true;

@@ -12,12 +12,17 @@ import { chromium } from '@playwright/test';
 const PORT = Number(process.env.SCALE_PORT ?? 4175);
 const BASE = `http://127.0.0.1:${PORT}`;
 const OUT = 'docs/screenshots';
-const VIEWPORTS = [
+const ALL_VIEWPORTS = [
   { name: '390x844', width: 390, height: 844, mobile: true },
   { name: '1280x720', width: 1280, height: 720 },
   { name: '1920x1080', width: 1920, height: 1080 },
   { name: '2576x973', width: 2576, height: 973 },
 ];
+// SCALE_ONLY=1280x720 lets a slow machine audit one viewport without skipping
+// the others in CI (the full matrix is the default).
+const VIEWPORTS = process.env.SCALE_ONLY
+  ? ALL_VIEWPORTS.filter((viewport) => viewport.name === process.env.SCALE_ONLY)
+  : ALL_VIEWPORTS;
 
 async function waitForServer(url, timeoutMs) {
   const started = Date.now();

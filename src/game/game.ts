@@ -415,6 +415,7 @@ export class Game {
 
   applySettings(): void {
     audio.setMuted(!this.save.settings.sound);
+    audio.setMusicStyle(this.save.settings.musicStyle);
     this.reducedFx = this.save.settings.reducedFx;
     this.quality =
       this.save.settings.quality === 'high'
@@ -469,6 +470,7 @@ export class Game {
     this.spawnIndex = 0;
     this.spawnTimer = 0;
     this.phase = 'wave';
+    audio.setMusicState(this.plan.isBoss ? 'boss' : 'wave');
     this.prepLeft = 0;
     this.bossKilled = false;
     this.bossEnemy = null;
@@ -707,6 +709,7 @@ export class Game {
 
   enterPrep(seconds: number, first = false): void {
     this.phase = 'prep';
+    audio.setMusicState('prep');
     this.prepLeft = seconds;
     this.plan = generateWave(this.wave);
     this.rebuildGround();
@@ -1201,23 +1204,6 @@ export class Game {
     }
     this.time += dt;
     this.flushDamageTexts(dt0);
-    // Layer the music with the base: bass after a first tower, drums with the
-    // barracks, brass for bosses and a developed keep.
-    if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) {
-      let stage = 0;
-      let towers = 0;
-      let barracks = false;
-      for (const slot of this.slots) {
-        const b = slot.building;
-        if (!b || b.hp <= 0) continue;
-        if (b.type === 'archers' || b.type === 'siege' || b.type === 'mage') towers += 1;
-        if (b.type === 'barracks') barracks = true;
-      }
-      if (towers > 0) stage = 1;
-      if (barracks) stage = 2;
-      if (this.save.dungeon >= 4 || this.plan?.isBoss) stage = 3;
-      audio.setStage(stage);
-    }
     this.shake = Math.max(0, this.shake - dt * 40);
     this.shakeX = (Math.random() - 0.5) * this.shake;
     this.shakeY = (Math.random() - 0.5) * this.shake;

@@ -38,7 +38,10 @@ function meshHeight(mesh: THREE.Mesh | THREE.InstancedMesh, matrixWorld: THREE.M
       mesh.getMatrixAt(i, local);
       world.multiplyMatrices(matrixWorld, local);
       world.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
-      add(report, category, measured * Math.abs(mesh.userData?.auditMeasure === 'width' ? Math.max(scale.x, scale.z) : scale.y));
+      const factor = Math.abs(mesh.userData?.auditMeasure === 'width' ? Math.max(scale.x, scale.z) : scale.y);
+      // Unwritten instance slots hold a zero-scale matrix and are not drawn.
+      if (factor < 1e-3) continue;
+      add(report, category, measured * factor);
     }
     return;
   }
@@ -51,6 +54,8 @@ export function auditScene(root: THREE.Object3D, heroHeight: number): AuditRepor
   const report: AuditReport = { heroHeight, categories: {} };
   root.updateMatrixWorld(true);
   const visit = (object: THREE.Object3D): void => {
+    // An invisible branch is not rendered, so it has no on-screen scale.
+    if (!object.visible) return;
     const category = object.userData?.scaleAudit as string | undefined;
     if (category) {
       if (object instanceof THREE.InstancedMesh || object instanceof THREE.Mesh) {

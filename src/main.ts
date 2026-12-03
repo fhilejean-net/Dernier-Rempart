@@ -11,6 +11,7 @@ import { installGlobalErrorHandlers, reportRuntimeError } from './core/fatal';
 import { BUILD_HASH, BUILD_LABEL, BUILD_TIME } from './core/build-info';
 import { loadAssets } from './render/three/assets';
 import { approachLanes } from './data/lanes';
+import { STYLES, TRACKS } from './audio/manifest';
 
 // Install before anything else so startup and loop failures are readable.
 installGlobalErrorHandlers();
@@ -65,6 +66,7 @@ import('three').then((three) => {
 (window as unknown as { __drMeasure?: () => ReturnType<Renderer['stats']> }).__drMeasure = () => renderer.measure();
 (window as unknown as { __drHero?: () => ReturnType<Renderer['heroMetrics']> }).__drHero = () => renderer.heroMetrics();
 (window as unknown as { __drHeroSheet?: (armorOnly?: boolean) => string }).__drHeroSheet = (armorOnly?: boolean) => renderer.heroSheet(armorOnly);
+(window as unknown as { __drMusic?: () => unknown }).__drMusic = () => audio.musicStatus();
 // D2: every category in the live scene, measured in hero heights, and the
 // occlusion fade state. `npm run check:scale` drives these in a real browser.
 (window as unknown as { __sceneAudit?: () => ReturnType<Renderer['sceneAudit']> }).__sceneAudit = () => renderer.sceneAudit();
@@ -131,6 +133,70 @@ if (new URLSearchParams(location.search).get('debug') === 'village') {
     game.save.buildings[slot.id] = state;
   }
   game.refreshAll();
+}
+
+// `?debug=audio`: every candidate track with a player, its licence and the
+// measurements from scripts/audio-tools.py, so the soundtrack can be chosen by
+// ear. The style buttons change the in-game playlist immediately.
+if (new URLSearchParams(location.search).get('debug') === 'audio') {
+  const panel = document.createElement('div');
+  panel.id = 'audio-debug';
+  panel.style.cssText =
+    'position:fixed;inset:0;z-index:9999;overflow:auto;background:#14110d;color:#efe3c8;font:14px/1.45 system-ui,sans-serif;padding:24px 28px 64px';
+  const groups: { slot: string; title: string }[] = [
+    { slot: 'prep', title: 'Préparation (chaleureux, 70-100 BPM)' },
+    { slot: 'wave', title: 'Vague (tension, percussions)' },
+    { slot: 'boss', title: 'Boss (épique)' },
+    { slot: 'ambience', title: 'Ambiances (jour / nuit)' },
+    { slot: 'stinger', title: 'Stinger (fin de vague, montée)' },
+  ];
+  const base = import.meta.env.BASE_URL;
+  panel.innerHTML = `<h1 style="margin:0 0 4px;font-size:22px">Bande-son — écoute et choisis</h1>
+    <p style="margin:0 0 14px;color:#b9ab8d">Pistes enregistrées, libres de droits. Le choix « Style de musique » des Réglages décide de la playlist en jeu ; chaque bouton ci-dessous l'applique tout de suite.</p>
+    <div id="audio-styles" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px"></div>
+    ${groups
+      .map((group) => {
+        const rows = TRACKS.filter((track) => track.slot === group.slot)
+          .map(
+            (track) => `<div style="border:1px solid #3b3327;border-radius:8px;padding:10px 12px;margin:8px 0;background:#1b1712">
+              <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+                <strong>${track.title}</strong>
+                <span style="color:#b9ab8d">${track.author} · ${track.licence} · ${track.duration.toFixed(1)} s${track.bpm ? ` · ~${track.bpm} BPM` : ''}</span>
+              </div>
+              ${track.note ? `<div style="color:#c9a86a;font-size:12px;margin:2px 0 4px">${track.note}</div>` : ''}
+              <audio controls preload="none" style="width:100%;margin-top:6px" src="${base}audio/music/${track.file}"></audio>
+              <div style="font-size:11px;color:#8d816b;margin-top:4px">${track.licenceUrl} · <a style="color:#d9b36a" href="${track.source}" target="_blank" rel="noreferrer">source</a></div>
+            </div>`,
+          )
+          .join('');
+        return `<h2 style="font-size:15px;margin:18px 0 4px;color:#d9b36a">${group.title}</h2>${rows}`;
+      })
+      .join('')}
+    <p style="color:#8d816b;font-size:12px;margin-top:22px">Analyse : durée, RMS, silence, BPM (autocorrélation d'attaques) et couture de boucle — voir docs/AUDIO.md. Aucun fichier n'est chargé avant que tu appuies sur play.</p>`;
+  document.body.appendChild(panel);
+  const styles = panel.querySelector('#audio-styles') as HTMLElement;
+  for (const style of STYLES) {
+    const button = document.createElement('button');
+    button.textContent = `${style.label} — ${style.description}`;
+    button.style.cssText =
+      'padding:8px 12px;border-radius:8px;border:1px solid #5a4a33;background:#241d15;color:#efe3c8;cursor:pointer';
+    const paint = () => {
+      const on = game.save.settings.musicStyle === style.id;
+      button.style.borderColor = on ? '#d9b36a' : '#5a4a33';
+      button.style.background = on ? '#3a2d1c' : '#241d15';
+    };
+    button.onclick = () => {
+      game.save.settings.musicStyle = style.id;
+      audio.setMusicStyle(style.id);
+      styles.querySelectorAll('button').forEach((node) => {
+        (node as HTMLButtonElement).style.borderColor = '#5a4a33';
+        (node as HTMLButtonElement).style.background = '#241d15';
+      });
+      paint();
+    };
+    paint();
+    styles.appendChild(button);
+  }
 }
 
 if (game.debug) {

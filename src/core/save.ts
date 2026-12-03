@@ -61,7 +61,7 @@ export function createSave(): SaveData {
     pendingBuilds: [],
     hero: freshHero(),
     auto: false,
-    settings: { sound: true, reducedFx: false, vibration: true, lang: 'fr', quality: 'auto', confirmBuy: false },
+    settings: { sound: true, reducedFx: false, vibration: true, lang: 'fr', quality: 'auto', confirmBuy: false, musicStyle: 'menestrel' },
     stats: {
       kills: 0,
       waves: 0,

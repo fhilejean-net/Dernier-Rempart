@@ -491,6 +491,14 @@ export function optionsPanel(g: Game, save: SaveData, today: string): string {
           <button class="${s.quality === 'low' ? 'on' : ''}" data-action="quality" data-arg="low">${t('opt.qualityLow')}</button>
         </div>
       </div>
+      <div class="seg-row"><span>${t('opt.musicStyle')}</span>
+        <div class="seg">
+          <button class="${s.musicStyle === 'menestrel' ? 'on' : ''}" data-action="music-style" data-arg="menestrel">${t('opt.musicMenestrel')}</button>
+          <button class="${s.musicStyle === 'tambours' ? 'on' : ''}" data-action="music-style" data-arg="tambours">${t('opt.musicTambours')}</button>
+          <button class="${s.musicStyle === 'solennel' ? 'on' : ''}" data-action="music-style" data-arg="solennel">${t('opt.musicSolennel')}</button>
+        </div>
+      </div>
+      <p class="muted">${esc(t('opt.musicDesc'))}</p>
       <button class="btn ghost" data-action="fullscreen">${icon('expand')} ${t('opt.fullscreen')}</button>
       <p class="muted">${esc(t('opt.about'))}</p>
       <p class="muted">${esc(t('opt.privacy'))}</p>

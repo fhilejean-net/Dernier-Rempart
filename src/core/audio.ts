@@ -1,5 +1,6 @@
-// Fully synthesised audio: no external files, no network requests.
-// Everything starts after the first user gesture (browser autoplay rules).
+// Sound: recorded CC0 samples and recorded music tracks (D5), decoded with
+// WebAudio after the first gesture. WebAudio is kept only for mixing, ducking
+// and the coin pitch ladder; the old synthesised score is gone.
 
 export type SoundName =
   | 'coin'
@@ -23,21 +24,18 @@ export type SoundName =
   | 'soldier'
   | 'coinBig';
 
+import { music, type MusicState } from '../audio/music';
+import { SFX_FILES, type MusicStyle } from '../audio/manifest';
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private muted = false;
   private started = false;
-  private musicTimer = 0;
-  private step = 0;
-  private nextNote = 0;
-  private bpm = 78;
   private coinChain = 0;
   private coinChainAt = 0;
-  private nodename = 0;
-  /** 0 = gong/lute, 1 = bass, 2 = drums, 3 = brass. */
-  private stage = 0;
+  private samples = new Map<string, AudioBuffer>();
 
   get enabled(): boolean {
     return this.started && !this.muted;
@@ -56,10 +54,11 @@ export class AudioEngine {
       this.master.gain.value = this.muted ? 0 : 0.55;
       this.master.connect(this.ctx.destination);
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.2;
+      this.musicGain.gain.value = 1;
       this.musicGain.connect(this.master);
       this.started = true;
-      this.nextNote = this.ctx.currentTime + 0.2;
+      music.attach(this.ctx, this.musicGain);
+      this.loadSamples();
     } catch {
       this.ctx = null;
     }
@@ -67,6 +66,7 @@ export class AudioEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    music.setMuted(muted);
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(muted ? 0 : 0.55, this.ctx.currentTime, 0.03);
     }
@@ -78,7 +78,52 @@ export class AudioEngine {
 
   resume(): void {
     if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
-    if (this.ctx) this.nextNote = Math.max(this.nextNote, this.ctx.currentTime + 0.1);
+  }
+
+  private loadSamples(): void {
+    if (!this.ctx) return;
+    for (const entry of Object.values(SFX_FILES)) {
+      void fetch(`${import.meta.env.BASE_URL}audio/sfx/${entry.file}`)
+        .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error('missing'))))
+        .then((data) => this.ctx!.decodeAudioData(data))
+        .then((buffer) => this.samples.set(entry.file, buffer))
+        .catch(() => undefined);
+    }
+  }
+
+  /** Plays a recorded sample; returns false so the caller can fall back. */
+  private sample(
+    key: keyof typeof SFX_FILES,
+    opts: { rate?: number; volume?: number; duck?: number } = {},
+  ): boolean {
+    const entry = SFX_FILES[key];
+    const buffer = entry ? this.samples.get(entry.file) : undefined;
+    if (!buffer || !this.ctx || !this.master) return false;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = Math.max(0.4, Math.min(3, opts.rate ?? 1));
+    const gain = this.ctx.createGain();
+    gain.gain.value = Math.max(0, Math.min(1.5, opts.volume ?? 1));
+    source.connect(gain).connect(this.master);
+    source.start();
+    if (opts.duck) music.duck(opts.duck);
+    return true;
+  }
+
+  setMusicStyle(style: MusicStyle): void {
+    music.setStyle(style);
+  }
+
+  setMusicState(state: MusicState): void {
+    void music.enter(state);
+  }
+
+  setNight(night: boolean): void {
+    music.setNight(night);
+  }
+
+  musicStatus(): ReturnType<typeof music.status> {
+    return music.status();
   }
 
   private tone(
@@ -137,9 +182,10 @@ export class AudioEngine {
         if (now - this.coinChainAt < 350) this.coinChain = Math.min(this.coinChain + 1, 14);
         else this.coinChain = 0;
         this.coinChainAt = now;
-        const p = pitch * Math.pow(1.045, this.coinChain);
-        this.tone(1180 * p, 0.09, { type: 'triangle', vol: 0.075 * v, slide: 1.35 });
-        this.tone(1760 * p, 0.06, { type: 'sine', vol: 0.04 * v });
+        // Recorded coin, pitched by the chain — the one synthesiser the brief
+        // keeps for the pickup ladder.
+        if (this.sample('coin', { rate: pitch * Math.pow(1.055, this.coinChain), volume: 0.55 * v })) break;
+        this.tone(1180 * pitch, 0.09, { type: 'triangle', vol: 0.075 * v, slide: 1.35 });
         break;
       }
       case 'coinBig':
@@ -147,23 +193,26 @@ export class AudioEngine {
         this.tone(1320, 0.18, { type: 'sine', vol: 0.08, slide: 1.2 });
         break;
       case 'hit':
+        if (this.sample('impact', { rate: (0.85 + Math.random() * 0.25) * pitch, volume: 0.5 * v, duck: 0.45 })) break;
         this.tone(150 * pitch, 0.08, { type: 'square', vol: 0.05 * v, slide: 0.5 });
-        this.noise(0.05, 0.03 * v, 900);
         break;
       case 'crit':
+        if (this.sample('swordHeavy', { rate: (0.9 + Math.random() * 0.2) * pitch, volume: 0.55 * v, duck: 0.5 })) break;
         this.tone(220 * pitch, 0.1, { type: 'sawtooth', vol: 0.07 * v, slide: 0.4 });
-        this.noise(0.09, 0.05 * v, 2400, 'highpass');
         break;
       case 'shoot':
+        // A real whip/loose sample pitched up: closer to a bowstring than the
+        // old sine sweep.
+        if (this.sample('sword', { rate: 1.9 * pitch, volume: 0.35 * v })) break;
         this.tone(760 * pitch, 0.05, { type: 'triangle', vol: 0.035 * v, slide: 1.8 });
         break;
       case 'stone':
+        if (this.sample('hammer', { rate: 0.8, volume: 0.5 * v })) break;
         this.tone(90, 0.18, { type: 'sine', vol: 0.1 * v, slide: 0.6 });
-        this.noise(0.12, 0.05 * v, 400);
         break;
       case 'build':
+        if (this.sample('hammer', { rate: 0.95 + Math.random() * 0.1, volume: 0.6 * v, duck: 0.35 })) break;
         this.tone(120, 0.16, { type: 'sine', vol: 0.11 * v, slide: 0.55 });
-        this.noise(0.18, 0.06 * v, 700);
         break;
       case 'upgrade':
         [523, 659, 784].forEach((f, i) =>
@@ -176,8 +225,8 @@ export class AudioEngine {
         );
         break;
       case 'boss':
+        if (this.sample('horn', { rate: 1, volume: 0.55, duck: 0.6 })) break;
         this.tone(70, 0.7, { type: 'sawtooth', vol: 0.1, slide: 0.6 });
-        this.tone(105, 0.6, { type: 'square', vol: 0.05, slide: 0.8 });
         break;
       case 'victory':
         [523, 659, 784, 1046, 1318].forEach((f, i) =>
@@ -190,6 +239,7 @@ export class AudioEngine {
         );
         break;
       case 'click':
+        if (this.sample('click', { volume: 0.4 })) break;
         this.tone(520, 0.04, { type: 'square', vol: 0.025 });
         break;
       case 'error':
@@ -229,85 +279,8 @@ export class AudioEngine {
     }
   }
 
-  /** The score thickens as the base grows, like the ad's layered music. */
-  setStage(stage: number): void {
-    this.stage = Math.max(0, Math.min(3, Math.floor(stage)));
-  }
-
-  /** Schedules the procedural score; call every frame with the frame time. */
-  update(_dt: number): void {
-    if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
-    const now = this.ctx.currentTime;
-    if (this.nextNote < now) this.nextNote = now + 0.05;
-    const stepDur = 60 / this.bpm / 2;
-    while (this.nextNote < now + 0.35) {
-      this.scheduleStep(this.step, this.nextNote);
-      this.step = (this.step + 1) % 128;
-      this.nextNote += stepDur;
-    }
-  }
-
-  private scheduleStep(step: number, time: number): void {
-    if (!this.ctx || !this.musicGain) return;
-    const bar = Math.floor(step / 8) % 4;
-    const progressions = [
-      [0, 3, 7, 10], // Dm
-      [10, 14, 17, 22], // Bb
-      [5, 9, 12, 17], // F
-      [7, 11, 14, 19], // C
-    ];
-    const chord = progressions[bar];
-    const beat = step % 8;
-    const base = 146.83; // D3
-    const note = chord[beat % 4];
-    const freq = base * Math.pow(2, note / 12);
-    this.musicNote(freq, 0.32, 'triangle', 0.05, time);
-    if (this.stage >= 1 && beat === 0) this.musicNote(freq / 2, 1.1, 'sine', 0.07, time);
-    if (beat === 4) this.musicNote(base * Math.pow(2, chord[2] / 12) / 2, 0.6, 'sine', 0.035, time);
-    if (step % 16 === 0) this.musicNote(freq * 2, 0.5, 'sine', 0.025, time);
-    if (this.stage >= 2) {
-      if (step % 2 === 0) this.musicHit(time, step % 4 === 0 ? 1 : 0.6);
-    } else if (step % 4 === 2) {
-      this.musicHit(time, 0.7);
-    }
-    if (this.stage >= 3 && step % 8 === 0) {
-      this.musicNote(base * Math.pow(2, (chord[2] + 12) / 12), 1.4, 'sawtooth', 0.02, time);
-    }
-    // sparse melody every other bar
-    if (step % 8 === 6) {
-      const mel = chord[Math.floor(step / 8) % chord.length];
-      this.musicNote(base * Math.pow(2, ((mel ?? 0) + 12) / 12), 0.22, 'triangle', 0.025, time);
-    }
-  }
-
-  private musicNote(freq: number, dur: number, type: OscillatorType, vol: number, time: number): void {
-    if (!this.ctx || !this.musicGain) return;
-    if (!Number.isFinite(freq) || !Number.isFinite(dur) || !Number.isFinite(vol) || !Number.isFinite(time)) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = Math.max(20, Math.min(8000, freq));
-    gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.linearRampToValueAtTime(Math.max(0.0001, vol), time + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + Math.max(0.05, dur));
-    osc.connect(gain).connect(this.musicGain);
-    osc.start(Math.max(0, time));
-    osc.stop(Math.max(0, time) + Math.max(0.05, dur) + 0.02);
-  }
-
-  private musicHit(time: number, power = 1): void {
-    if (!this.ctx || !this.musicGain) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(90, time);
-    osc.frequency.exponentialRampToValueAtTime(40, time + 0.08);
-    gain.gain.setValueAtTime(0.035 * power, time);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.12);
-    osc.connect(gain).connect(this.musicGain);
-    osc.start(time);
-    osc.stop(time + 0.14);
-  }
+  /** Kept for the frame loop: the recorded score needs no per-frame scheduling. */
+  update(_dt: number): void {}
 }
 
 export const audio = new AudioEngine();

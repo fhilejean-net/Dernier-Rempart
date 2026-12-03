@@ -87,3 +87,38 @@
 ## Historique
 Passe B : B1 boucle (`2fd4db4`), B2 héros adulte, B3 échelles, B4 enceinte,
 B5 camps de route (`dbec797`, `d6187cd`), rapport `docs/PASS_B_REPORT.md`.
+
+## D1–D8. Passe « captures en ligne »
+- [x] **D1 cause racine** : attributs quantifiés (Int16/`normalized`) conservés
+  dans les fusions → dénormalisation Float32 (`src/render/three/merge.ts`) +
+  garde-fous arêtes/boîte (`test/merge.test.ts`, 3/3). Donjon 1/5/10 intact
+  dans les captures d'audit.
+- [x] **D1 horde** : le bake skinné de la foule lointaine explosait en éclats
+  (indices d'os quantifiés) → remplacé par une silhouette bas-poly instanciée,
+  hauteur normalisée à 1,81 u. `__sceneAudit` mesure désormais 41 bandits à
+  1,00–1,08 H (avant : 0,02 H).
+- [x] **D2** : `__sceneAudit()` réel + `npm run check:scale` (SCALE_ONLY pour une
+  machine lente). 1280×720 et 390×844 verts : donjon 4,00/5,12/6,50 H, murs
+  1,84–2,19 H, arbres 2,93–4,35 H, pièces 0,12 H, loups 0,55 H.
+  Captures `scale-audit-*.png` regardées.
+- [ ] **D2** : 1920×1080 et 2576×973 pas relancés depuis le correctif horde ;
+  caméra : réglages FOV/zoom/occlusion codés, mais la composition reste proche
+  sur la capture de village.
+- [x] **D3** : routes seedées, Y-junction, pont, portes orientées
+  (`test/lanes.test.ts` 22/22), `map-overview.png` annoté.
+- [x] **D4** : plastron lofté elliptique (`test/armor.test.ts` 5/5, coupe 0,79),
+  `hero-sheet.png` régénéré.
+- [x] **D5** : 9 pistes + 8 samples CC0/CC-BY, `docs/AUDIO.md`, page
+  `?debug=audio` (9 lecteurs, 3 styles, 0 échec réseau), réglage « Style de
+  musique », `test/audio.test.ts` 9/9, crédits.
+- [ ] **D5** : la capture de la page debug ne montre pas le texte — le bac à
+  sable n'a **aucune police système** (`fc-list` → 0) ; l'`innerHTML` et les
+  dimensions DOM sont corrects, le navigateur de l'utilisateur affiche le texte.
+- [x] **D6** : cumul des dégâts 150 ms, barres ≈0,8 H collées à la tête,
+  pièces 0,12 H (audit), « 6 » parasite supprimé.
+- [ ] **D6** : `wave-hud.png` montre encore un **nuage de petites particules**
+  colorées à la porte d'apparition (pas des triangles du château, qui est
+  intact). À identifier (effet de spawn/impact) avant de clore D1/D6.
+- [ ] **D7** : villageois au marteau, camp vivant (C5), addictivité 10 min (C6)
+  non faits ; budget draw calls à re-mesurer.
+- [~] **D8** : rapport + grille honnête fournis ; CI/URL à vérifier après push.

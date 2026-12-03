@@ -991,6 +991,12 @@ export class UI implements GameHost {
         this.saveNowSafe();
         this.rebuildI18n();
         return;
+      case 'music-style':
+        this.save.settings.musicStyle = arg === 'tambours' ? 'tambours' : arg === 'solennel' ? 'solennel' : 'menestrel';
+        audio.setMusicStyle(this.save.settings.musicStyle);
+        this.saveNowSafe();
+        this.renderModal();
+        return;
       case 'quality':
         this.save.settings.quality = arg === 'high' ? 'high' : arg === 'medium' ? 'medium' : arg === 'low' ? 'low' : 'auto';
         g.applySettings();

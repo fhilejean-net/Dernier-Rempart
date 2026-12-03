@@ -1,0 +1,11 @@
+import { chromium } from '@playwright/test';
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.goto('http://127.0.0.1:4173/?debug=village', { waitUntil: 'load', timeout: 180000 });
+await page.waitForFunction(() => window.__drScenario, null, { timeout: 180000 });
+await page.waitForTimeout(5000);
+await page.evaluate(() => window.__drScenario('wave60'));
+await page.waitForTimeout(6000);
+await page.screenshot({ path: 'docs/screenshots/wave-hud.png' });
+console.log(JSON.stringify(await page.evaluate(() => window.__sceneAudit().categories['enemy:bandit'])));
+await browser.close();

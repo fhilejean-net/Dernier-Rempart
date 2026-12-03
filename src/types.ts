@@ -150,6 +150,8 @@ export interface Settings {
   quality: 'auto' | 'high' | 'medium' | 'low';
   /** Optional "Confirm" tap inside the build circle before spending. */
   confirmBuy: boolean;
+  /** Chosen soundtrack mood; see src/audio/manifest.ts. */
+  musicStyle: 'menestrel' | 'tambours' | 'solennel';
 }
 
 export interface HeroStatsSave {

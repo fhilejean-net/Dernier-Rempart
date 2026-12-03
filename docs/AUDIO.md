@@ -1,0 +1,116 @@
+# Audio — bande-son enregistrée (D5)
+
+Décision : **plus une seule note synthétisée**. La musique et les effets sont
+des enregistrements libres, téléchargés depuis OpenGameArt, ré-encodés en MP3
+et servis avec le jeu. Crédits complets dans `CREDITS.md`.
+
+## Pourquoi pas FreePD / Kenney
+
+- **FreePD** affiche « Site Closed » : le domaine public n'y est plus servi.
+- **Kenney** renvoie 403 depuis l'environnement de build ; ses packs n'ont donc
+  pas pu être récupérés ici. Les échantillons viennent du **RPG Sound Pack** de
+  artisticdude (CC0), équivalent fonctionnel.
+- OpenGameArt reste accessible et documente chaque licence : c'est la source
+  retenue.
+
+## Méthode d'analyse
+
+`scripts/audio-tools.py` (décodage **miniaudio**, calculs **numpy**, encodage
+**lameenc**). ffmpeg n'est pas installé dans le bac à sable et sudo est bloqué ;
+librosa n'est pas nécessaire. Pour chaque piste :
+
+- **durée** exacte, échantillonnage, RMS intégré et crête (dBFS) ;
+- **silences** : proportion de fenêtres de 100 ms sous −50 dBFS ;
+- **BPM estimé** par autocorrélation de la flux spectral (attaques), 55-180 ;
+- **couture de boucle** : écart entre les 100 premières et dernières millisecondes.
+
+Les MP3 contiennent un court silence d'amorçage propre au codec : la couture
+audio est donc mesurée sur l'énergie, pas sur le premier échantillon. En jeu, la
+boucle est jouée par `AudioBufferSourceNode.loop`, qui est échantillon-exacte
+après décodage.
+
+## Résultats mesurés
+
+| Piste | Emplacement | Auteur | Licence | Durée | RMS | Crête | Silence | BPM estimé |
+|---|---|---|---|---|---|---|---|---|
+| The Old Tower Inn | préparation | RandomMind | CC0 | 105,5 s | −21,4 dB | −3,4 dB | 8 % | 57 |
+| The Bard's Tale | préparation | RandomMind | CC0 | 158,6 s | −22,0 dB | −4,1 dB | 6 % | 110 |
+| King's Feast | préparation | RandomMind | CC0 | 130,2 s | −17,9 dB | −0,9 dB | 2 % | 72 |
+| Determined Pursuit | vague | Emma_MA | CC0 | 111,1 s | −17,1 dB | −3,0 dB | 2 % | 162 (≈81) |
+| Medieval: Battle | vague | RandomMind | CC0 | **78,9 s** | −17,2 dB | −1,1 dB | 10 % | 106 |
+| Epic Boss Battle | boss | SubspaceAudio | CC0 | 123,5 s | −10,8 dB | −0,3 dB | 0 % | 172 (≈86) |
+| Birds and Wind | ambiance jour | Spring Spring | CC0 | 83,8 s | −35,4 dB | −16,3 dB | 5 % | — |
+| Crickets Ambient Noise | ambiance nuit | Wolfgang_ | CC0 | 23,0 s | −36,9 dB | −20,8 dB | 0 % | — |
+| Battle March | stinger | PlayOnLoop | CC-BY 3.0 | 11,4 s | −17,8 dB | −2,8 dB | 0 % | 85 |
+
+**Limites assumées :**
+
+- `Medieval: Battle` dure 78,9 s, sous la cible de 90 s. La boucle est propre et
+  le morceau fonctionne, mais c'est à toi de trancher : garde-le ou retire-le de
+  la playlist.
+- Le BPM est **estimé**. Sur les morceaux à doubles croches, l'algorithme double
+  parfois le tempo (162 au lieu de 81 : les deux valeurs sont indiquées).
+- Je ne peux pas écouter : la sélection finale est la tienne, via
+  **`?debug=audio`** (tous les lecteurs, licences et mesures sur une page) ou le
+  réglage **Style de musique**.
+
+## Playlists (choix en jeu)
+
+`src/audio/manifest.ts` définit trois ambiances, mémorisées dans
+`save.settings.musicStyle` :
+
+| Style | Préparation | Vague | Boss |
+|---|---|---|---|
+| **Ménestrel** | Old Tower Inn, Bard's Tale | Medieval: Battle | Epic Boss Battle |
+| **Tambours** | King's Feast, Bard's Tale | Determined Pursuit, Medieval: Battle | Epic Boss Battle |
+| **Solennel** | King's Feast, Old Tower Inn | Determined Pursuit | Epic Boss Battle |
+
+## Mixage
+
+- musique à **35 %** du bus général (`MUSIC_VOLUME = 0.35`) ;
+- **ducking** sous les impacts : la musique descend à 55 % de son niveau
+  pendant 0,35 s puis remonte (`DUCK_RATIO`) ;
+- **fondu enchaîné de 2 s** entre préparation, vague et boss
+  (`CROSSFADE_SECONDS`) ;
+- **trim par piste** (colonne `gain` du manifeste) calculé sur le RMS mesuré :
+  le boss, enregistré 10,6 dB plus fort que le luth, ne saute plus au plafond ;
+- aucun clipping : crête la plus haute −0,3 dBFS, atténuée par le trim (×0,36),
+  le bus musique (×0,35) et le bus général.
+
+## Échantillons d'effets
+
+| Son | Fichier | Source | Licence |
+|---|---|---|---|
+| épée | `sword_swing.wav`, `sword_heavy.wav` | RPG Sound Pack | CC0 |
+| flèche | `sword_swing.wav` rejoué à ×1,9 (pas de vrai sample d'arc disponible) | RPG Sound Pack | CC0 |
+| impact | `impact.wav` | RPG Sound Pack | CC0 |
+| marteau / construction | `build_hammer.wav` | RPG Sound Pack | CC0 |
+| pièce | `coin.wav`, hauteur modulée par la chaîne (WebAudio) | RPG Sound Pack | CC0 |
+| clic | `click.wav` | RPG Sound Pack | CC0 |
+| cor | `horn.mp3` (Massive Horn, 3,5 s) | Kat | **CC-BY 4.0** |
+| rugissement de boss | `boss_roar.wav` | RPG Sound Pack | CC0 |
+
+Les effets sont chargés après le premier geste, en parallèle de la musique.
+
+## Safari iOS, boucle, chargement
+
+- **MP3 partout** (musique, ambiance, cor) et **WAV** pour les effets courts :
+  les deux formats sont lus par Safari iOS. Aucun OGG n'est livré.
+- Boucle sans trou : décodage complet en `AudioBuffer` puis
+  `source.loop = true` (pas de `<audio loop>` avec son blanc de fin).
+- **Chargement paresseux** : rien n'est téléchargé avant le premier geste
+  (`audio.init()`), et chaque piste n'est chargée qu'au moment d'entrer dans son
+  état. Le poids total (`public/audio`, 18 Mo) ne compte donc pas dans les 12 Mo
+  du chargement initial.
+- Le fondu de 2 s et le ducking passent par des rampes de gain WebAudio, pas par
+  des timers JS.
+
+## Reproduire
+
+```bash
+python3 -m venv /tmp/venv
+/tmp/venv/bin/pip install miniaudio numpy lameenc
+/tmp/venv/bin/python scripts/audio-tools.py analyze public/audio/music/*.mp3
+```
+
+La page de choix : `?debug=audio`.
