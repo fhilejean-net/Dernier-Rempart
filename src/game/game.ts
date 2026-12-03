@@ -1543,7 +1543,10 @@ export class Game {
     this.save.stats.kills += 1;
     this.save.stats.maxCombo = Math.max(this.save.stats.maxCombo, this.combo);
     addQuestProgress(this.save, 'kills', 1);
-    const scale = Math.max(1, Math.sqrt(e.maxHp / 30));
+    // Pit fighters carry inflated HP for a readable fight; their loot must not
+    // inflate with it, or a maxed hero would farm the arena far above its
+    // intended one-third share of a wave.
+    const scale = e.pit ? 1 : Math.max(1, Math.sqrt(e.maxHp / 30));
     // E7: pit loot is a capped share of a wave, shrinking with the streak.
     const loot = e.pit ? pitLootMultiplier(this) : 1;
     const coinValue = e.def.coins * (1 + this.wave * 0.05) * (e.elite ? 2.5 : 1) * Math.max(1, scale * 0.35) * loot;

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
 import { endPitRound, pitLootMultiplier, startPitRound, updatePit } from '../src/game/field-zones';
+import { damageEnemy } from '../src/game/world';
 import { makeGame } from './helpers/game';
 
 describe('E7 — fosse à ennemis', () => {
@@ -58,7 +59,55 @@ describe('E7 — fosse à ennemis', () => {
     startPitRound(game);
     for (const e of game.enemies) {
       expect(e.pit).toBe(true);
-      expect(e.hp).toBeGreaterThanOrEqual(5000 * 6);
+      // Level 1: 4 hits; the cap grows to 6 hits at level 5.
+      expect(e.hp).toBeGreaterThanOrEqual(5000 * 4);
+      expect(e.hp).toBeLessThanOrEqual(5000 * 6);
+    }
+  });
+
+  it('une manche complète finit avant 90 s et donne son butin, niveaux 1 et 5', () => {
+    for (const level of [1, 5]) {
+      const made = makeGame();
+      const g = made.game;
+      g.wave = 6;
+      g.phase = 'wave';
+      g.plan.total = 999;
+      g.spawnedTotal = 999;
+      g.spawnIndex = 999;
+      g.spawnQueue = [];
+      g.zones.pit.level = level;
+      g.hero.damage = 5000;
+      g.hero.maxHp = 1e9;
+      g.hero.hp = 1e9;
+      g.hero.x = g.zones.pit.x;
+      g.hero.y = g.zones.pit.y;
+      const before = g.coins.reduce((n, c) => n + c.value, 0);
+      startPitRound(g);
+      let t = 0;
+      let swing = 0;
+      // Drive the arena directly: only the pit's clock, its 4–6 hit enemies
+      // and their loot are measured, without the wave/summary machinery.
+      g.phase = 'wave';
+      g.prepLeft = 0;
+      while (g.zones.pit.active && t < 90) {
+        updatePit(g, 0.05);
+        swing -= 0.05;
+        if (swing <= 0) {
+          const target = g.enemies.find((e) => e.alive && e.pit);
+          if (!target) break;
+          damageEnemy(g, target, 5000, false, 'hero');
+          swing = 1 / Math.max(0.2, g.hero.rate);
+        }
+        t += 0.05;
+      }
+      if (g.zones.pit.active) updatePit(g, 0.05);
+      expect(g.zones.pit.active, `niveau ${level} toujours actif`).toBe(false);
+      expect(t, `niveau ${level} : manche trop longue`).toBeLessThan(90);
+      expect(g.zones.pit.streak, `niveau ${level} : manche non gagnée`).toBe(1);
+      // A clear leaves time on the 90 s clock; a timeout would not.
+      expect(g.zones.pit.roundTime, `niveau ${level} : expiration, pas clear`).toBeGreaterThan(0);
+      const loot = g.coins.reduce((n, c) => n + c.value, 0);
+      expect(loot, `niveau ${level} : aucun butin`).toBeGreaterThan(before);
     }
   });
 

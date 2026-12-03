@@ -3,7 +3,7 @@ import { approachLanes, gateRadius } from '../src/data/lanes';
 import { makeGame } from './helpers/game';
 
 describe('E8 — répartition de l’assaut', () => {
-  it('30 ennemis sur une route bloquée : ≥70 % atteignent ou attaquent en <40 s, pas de file >8 immobile >3 s', () => {
+  it('30 ennemis sur une route bloquée : ≥70 % atteignent la porte en <40 s, pas de file >8 immobile >3 s', () => {
     const { game } = makeGame();
     game.wave = 12;
     game.phase = 'wave';
@@ -63,7 +63,7 @@ describe('E8 — répartition de l’assaut', () => {
     }
 
     const ratio = reached.size / 30;
-    expect(ratio, `${reached.size}/30 atteignent ou attaquent`).toBeGreaterThanOrEqual(0.7);
+    expect(ratio, `${reached.size}/30 atteignent la porte`).toBeGreaterThanOrEqual(0.7);
     expect(maxStaticCluster, 'file immobile > 8').toBeLessThanOrEqual(8);
   });
 });

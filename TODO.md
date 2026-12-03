@@ -29,7 +29,7 @@
 - [x] Fondu d'occlusion conservé pour les bâtiments qui masquent le héros.
 - [x] Relevé complet des 6 viewports : héros 6,0–6,2 %H paysage / 9,8 %W
   portrait, Donjon 12,2–15,2 %H, `framingIssues()` vide partout.
-- [x] `check:scale` bloquant en CI (voir E0/E9), vert sur le run 69.
+- [x] `check:scale` bloquant en CI (voir E0/E9), vert sur le run 71.
 
 ## E2. Hiérarchie des tailles et place dans la forteresse
 - [x] Table unique `src/data/building-scale.ts` (hauteurs/emprises en H,
@@ -132,16 +132,17 @@
   (`ramparts.ts`, `scenery.ts`) ; `test/gates.test.ts` et
   `test/lanes.test.ts` verts lors du dernier passage.
 - [x] Test « 30 ennemis sur route bloquée » : `test/assault.test.ts`
-  (≥ 70 % atteignent l'enceinte ou attaquent réellement en < 40 s,
-  immobilité continue mesurée, pas d'échantillonnage toutes les 3 s).
+  (≥ 70 % atteignent la porte en < 40 s, immobilité continue mesurée,
+  pas d'échantillonnage toutes les 3 s ni de crédit pour une attaque sur
+  le seul bâtiment bloqueur).
 - [ ] Captures de contrôle des châtelets et des ponts avec la vraie caméra.
 
 ## E9. CI et validation honnête
 - [x] Jobs « entrées réelles 15 s » et « WebKit complet » bloquants : verts
-  sur le run 69 (commit `75d0d51`), sans `continue-on-error`.
+  sur le run 71 (commit `887b670`), sans `continue-on-error`.
 - [x] `npm run check:tiers` et `check:scale` branchés comme étapes
   bloquantes du job `checks` ; les 6 viewports sont couverts (24 états).
-- [x] Budgets mesurés en village plein : **106 draw calls / 212 597
+- [x] Budgets mesurés en village plein : **106 draw calls / 213 485
   triangles** (test art-budget, 3 décembre 2026), sous 150 / 300 000.
 - [x] Rapport final : `docs/PASS_E_REPORT.md` (URL, hash, run, grille,
   captures, faiblesses).

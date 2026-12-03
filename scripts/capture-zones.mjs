@@ -71,18 +71,13 @@ for (const level of [1, 3, 5]) {
     g.hero.hp = 1e9;
     g.hero.downTimer = 0;
   }, level);
-  // As soon as the 0.6 s dwell starts the round, make the pit enemies
-  // durable: a wave-6 hero otherwise clears 3–6 of them before the shutter.
+  // The pit itself scales its fighters (4–6 hits), so no enemy HP cheat is
+  // needed here; only the hero stays alive while the shutter is open.
   await page.evaluate(() => new Promise((resolve) => {
     const g = window.__drGame;
     const timer = setInterval(() => {
       if (!g.zones.pit.active) return;
       clearInterval(timer);
-      for (const e of g.enemies) {
-        if (!e.pit) continue;
-        e.hp = 1e9;
-        e.maxHp = 1e9;
-      }
       g.hero.hp = g.hero.maxHp;
       resolve(undefined);
     }, 20);
@@ -91,8 +86,7 @@ for (const level of [1, 3, 5]) {
   // The zone panel opens as a dimming modal; close it to see the arena.
   const close = page.locator('.overlay [data-action="close"], .overlay .icon-btn.close').first();
   if (await close.count()) await close.click({ timeout: 2000 }).catch(() => undefined);
-  // With 1e9 HP on both sides the round stays active long enough for the
-  // enemies to walk into frame and face the hero.
+  // Let the enemies walk into frame and face the hero.
   await page.waitForTimeout(900);
   const state = await page.evaluate(() => {
     const g = window.__drGame;
