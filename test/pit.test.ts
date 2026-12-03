@@ -53,6 +53,15 @@ describe('E7 — fosse à ennemis', () => {
     }
   });
 
+  it('les ennemis de fosse survivent plusieurs coups d’un héros maxé', () => {
+    game.hero.damage = 5000;
+    startPitRound(game);
+    for (const e of game.enemies) {
+      expect(e.pit).toBe(true);
+      expect(e.hp).toBeGreaterThanOrEqual(5000 * 6);
+    }
+  });
+
   it('le butin de fosse vaut ~35 % d’une vague et décroît avec la série', () => {
     startPitRound(game);
     game.zones.pit.streak = 0;

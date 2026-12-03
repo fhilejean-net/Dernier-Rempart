@@ -372,8 +372,12 @@ export function startPitRound(game: Game): void {
     e.laneStep = 0;
     e.pit = true;
     // The pit pays about a third of a wave: a complement, never the best
-    // source of coins.
+    // source of coins. It must still be a fight for an upgraded hero, so the
+    // squad is scaled to survive several of the hero's current hits; otherwise
+    // a maxed village cleared the round in the frame it spawned.
     e.hp *= 0.55 + zone.level * 0.09;
+    const heroHit = Math.max(1, Number(game.hero.damage) || 1);
+    e.hp = Math.max(e.hp, heroHit * (6 + zone.level * 2));
     e.maxHp = e.hp;
     spawnParticle(game, e.x, e.y - 10, 0, -40, '#e6d3a4', 'dust', 0.6, 5);
   }

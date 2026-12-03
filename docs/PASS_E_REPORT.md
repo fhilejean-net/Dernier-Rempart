@@ -21,7 +21,7 @@ Le bundle servi répond en HTTP 200 (`assets/index-B4-HQV4o.js`,
 
 | Porte | Résultat | Preuve |
 | --- | --- | --- |
-| Unités + i18n | **108 tests / 18 fichiers, 0 échec** | `npx vitest run` |
+| Unités + i18n | **109 tests / 18 fichiers, 0 échec** | `npx vitest run` |
 | Build + poids initial | OK, `dist/` ≈ 6,7 Mo (plafond 12 Mo) | job 1 |
 | Budget de rendu, village plein | **106 draw calls / 212 597 triangles** (≤ 150 / ≤ 300 000) | `tests/e2e/art-budget.spec.ts` |
 | Palette | luminance, saturation, herbe et pixels noirs dans les plages | même test |
@@ -44,8 +44,8 @@ Le bundle servi répond en HTTP 200 (`assets/index-B4-HQV4o.js`,
 | Préparation longue (E4) | **4** | durées 90/100/120 s, alertes, gel pendant achat/pause ; le **premier** bâtiment lance la manche 1 à 14 s (raccourci volontaire, testé) ; achat suivant parfois à 34,9 s (SOFT) |
 | Pause (E5) | **5** | 3 tests dédiés, gel strict sur 5 s, reprise après 3 s |
 | Entraînement (E6) | **4** | 7 tests unitaires ; planche des 6 exercices encore faible |
-| Fosse (E7) | **4** | 8 tests unitaires dont le démarrage naturel par dwell ; capture des niveaux 1/3/5 avec manche active, ennemis peu lisibles |
-| Assaut, châtelets, ponts (E8) | **4** | test 30 ennemis / route bloquée vert (attaque réelle, immobilité continue) ; captures de contrôle absentes |
+| Fosse (E7) | **4** | 9 tests unitaires dont le démarrage naturel par dwell et la survie face à un héros maxé ; capture des niveaux 1/3/5 avec manche active, ennemis peu lisibles |
+| Assaut, châtelets, ponts (E8) | **4** | 30 ennemis / route bloquée : atteinte réelle de l'enceinte, immobilité continue ; captures de contrôle absentes |
 | Performance | **5** | 106 appels / 212 597 triangles, sous les deux plafonds |
 | CI et publication (E9) | **5** | run 69 entièrement vert, version en ligne vérifiée |
 

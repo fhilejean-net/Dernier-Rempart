@@ -46,10 +46,9 @@ describe('E8 — répartition de l’assaut', () => {
       for (const e of game.enemies) {
         if (!e.alive || e.pit) continue;
         const keepD = Math.hypot(e.x - game.keepX, e.y - game.keepY);
-        // `attackFlash` is only set while the enemy really swings (at the
-        // blocker or at the walls); merely standing next to the blocker is
-        // not counted as an attack.
-        if (keepD <= gate + 70 || e.attackFlash > 0) reached.add(e.id);
+        // The target is the bailey itself: reaching the gate is counted,
+        // attacking the blocker alone is not enough.
+        if (keepD <= gate + 70) reached.add(e.id);
         const previous = history.get(e.id);
         history.set(e.id, { x: e.x, y: e.y });
         const moved = previous ? Math.hypot(e.x - previous.x, e.y - previous.y) : Infinity;

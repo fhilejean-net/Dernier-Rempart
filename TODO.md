@@ -57,9 +57,10 @@
 - [x] Ajouts structurels P2–P5 dans `kit.ts` (palissade, tour d'annexe,
   poteaux, seconde aile) + pièces à 1,35 ×.
 - [x] `npm run check:tiers` : studio neutre, différence mesurable sur au
-  moins un axe (IoU ≤ 0,88, ≥ 8 % de pixels, ou luminance −2 %), luminance
-  non montante ; planches `docs/screenshots/tiers-<type>.png` (18 types) et
-  rapport `pass-e-tiers.json` (57 comparaisons, 0 écart le 3 décembre 2026).
+  moins un axe (IoU ≤ 0,88, ≥ 8 % des pixels de l'empreinte, ou
+  luminance −2 %), luminance non montante ; 57 comparaisons sur
+  12 bâtiments + Donjon, 0 écart le 3 décembre 2026. Les 18 planches
+  incluent six décors plafonnés à P3, hors porte des cinq paliers.
 - [x] `docs/TIERS.md` : pièces par bâtiment et par palier, étiquettes,
   ajouts structurels, limites.
 - [x] Porte visuelle relancée en entier (12 bâtiments + Donjon, 57

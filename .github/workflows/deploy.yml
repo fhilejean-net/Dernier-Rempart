@@ -3,6 +3,11 @@ name: CI et publication
 on:
   push:
     branches: [main]
+    # Docs and screenshots are not part of dist/; a report-only commit must not
+    # redeploy the game or change the live build hash.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
