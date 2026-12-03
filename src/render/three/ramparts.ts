@@ -6,7 +6,7 @@ import { GeoBuilder, MAT, addCrenellations, addFlag, addTorch, markShadows } fro
  * and becomes a stone fortress with a moat, gatehouses and bastions later.
  * The tower/camp itself is untouched: this is the visible settlement wall.
  */
-export function rampartModel(level: number, worldSize: number, cx: number, cz: number): THREE.Group {
+export function rampartModel(level: number, worldSize: number, cx: number, cz: number, gateBearings?: number[]): THREE.Group {
   const b = new GeoBuilder();
   const lvl = Math.max(1, Math.min(10, level));
   const half = worldSize / 2;
@@ -29,7 +29,9 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   const walkway = lvl >= 7;
   // A low chunky fence, not a 44-unit dam: the references enclose the camp
   // with round posts you can see through, and the bright field shows between.
-  const wallH = stone ? 62 + Math.min(18, lvl * 1.6) : 42 + lvl * 1.6;
+  // 1.5–2.1 H including towers and crenellations (D2). The old 62–80 unit
+  // wall was 2.3 H before a single tower was added.
+  const wallH = stone ? 48 + Math.min(6, lvl) : 39 + lvl * 1.2;
   const stoneBase = MAT.stone.clone();
   stoneBase.color.setHex(0xc6baa4);
   stoneBase.roughness = 0.92;
@@ -37,7 +39,9 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   capBase.color.setHex(0xd8ccb6);
   const material = stone ? stoneBase : woodBase;
   const cap = stone ? capBase : capWood;
-  const gates = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+  // Gates face the arrival tangent of their road (D3), never the cardinal
+  // axes. The fallback keeps the model usable on its own in tests.
+  const gates = gateBearings && gateBearings.length ? gateBearings : [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
   const gateHalf = lvl >= 6 ? 0.12 : 0.095;
   const segments = 34;
   // The bailey breathes: a few percent of radial variation stops the outer
@@ -95,16 +99,14 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
       b.cylinder(0.5, 0.6, h * 0.45, MAT.woodDark, [bx, h * 0.55, bz], 5);
     }
     if (i % 7 === 3) {
-      const towerH = h + (stone ? 16 : 8);
+      const towerH = h + (stone ? 8 : 5);
       b.cylinder(7, 9, towerH, material, [x, towerH / 2, z], 10);
-      b.cylinder(10, 8, 4, cap, [x, towerH + 2, z], 10);
+      b.cylinder(10, 8, 3, cap, [x, towerH + 1, z], 10);
       if (stone) {
-        addCrenellations(b, x, towerH + 5, z, 20, 5, cap, 4);
-        if (lvl >= 5) b.cone(8.5, 18, lvl >= 8 ? MAT.tileGold : MAT.tile, [x, towerH + 13, z], 8);
+        addCrenellations(b, x, towerH + 3.5, z, 20, 5, cap, 4);
       } else {
-        b.cone(9, 20, thatchDark, [x, towerH + 13, z], 8);
-        b.cylinder(0.5, 0.8, 8, MAT.ironDark, [x, towerH + 19, z], 5);
-        addFlag(b, x, z, towerH + 23, lvl % 2 ? MAT.clothRed : MAT.clothBlue);
+        b.cone(9, 10, thatchDark, [x, towerH + 6, z], 8);
+        b.cylinder(0.5, 0.8, 5, MAT.ironDark, [x, towerH + 12, z], 5);
       }
     }
   }
@@ -117,19 +119,18 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
     const gz = cz + Math.sin(gate) * gateR;
     const tx = Math.cos(gate + Math.PI / 2);
     const tz = Math.sin(gate + Math.PI / 2);
-    const gateWidth = gate === Math.PI * 0.5 ? 48 : 36;
-    const gateH = wallH + 12;
+    const gateWidth = gate === gates[0] ? 46 : 36;
+    const gateH = wallH + 5;
     for (const side of [-1, 1]) {
       const x = gx + tx * side * gateWidth;
       const z = gz + tz * side * gateWidth;
       b.cylinder(6, 8, gateH, material, [x, gateH / 2, z], 10);
       b.cylinder(9, 7, 3, cap, [x, gateH + 1, z], 10);
       if (stone) {
-        addCrenellations(b, x, gateH + 4, z, 17, 4, cap, 4);
-        if (lvl >= 7) b.cone(7.5, 15, MAT.tile, [x, gateH + 11, z], 8);
+        addCrenellations(b, x, gateH + 3.5, z, 17, 4, cap, 4);
+        if (lvl >= 7) b.cone(7.5, 9, MAT.tile, [x, gateH + 8, z], 8);
       } else {
-        b.cone(7, 15, thatchDark, [x, gateH + 11, z], 8);
-        b.cylinder(0.5, 0.8, 7, MAT.ironDark, [x, gateH + 16, z], 5);
+        b.cone(7, 9, thatchDark, [x, gateH + 8, z], 8);
       }
     }
     b.box(gateWidth * 2, 3, 8, cap, [gx, gateH - 5, gz], [0, -gate - Math.PI / 2, 0]);
@@ -143,13 +144,12 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   const ba = Math.PI * 1.18;
   const bx = cx + Math.cos(ba) * radius;
   const bz = cz + Math.sin(ba) * radius;
-  const bastionH = wallH + 26;
+  const bastionH = wallH + 4;
   b.cylinder(13, 16, bastionH, material, [bx, bastionH / 2, bz], 12);
   b.cylinder(17, 13, 4, cap, [bx, bastionH + 2, bz], 12);
   addCrenellations(b, bx, bastionH + 6, bz, 31, 7, cap, 5);
   if (lvl >= 5) {
-    b.cone(18, 14, MAT.tile, [bx, bastionH + 15, bz], 10);
-    addFlag(b, bx, bz, bastionH + 22, MAT.clothRed);
+    b.cone(18, 8, MAT.tile, [bx, bastionH + 9, bz], 10);
   }
 
   if (lvl >= 5) {

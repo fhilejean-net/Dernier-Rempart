@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { BuildingType } from '../../types';
 import { donjonFootprint, donjonHeight, HERO_HEIGHT } from '../../data/balance';
 import { ASSETS, kitAssembly, kitPart } from './assets';
+import { prepareForMerge } from './merge';
 
 /**
  * Buildings are assembled from the CC0 KayKit Medieval Hexagon kit instead of
@@ -14,7 +15,7 @@ import { ASSETS, kitAssembly, kitPart } from './assets';
 const MODEL: Record<BuildingType, string> = {
   archers: 'building_archeryrange_blue',
   siege: 'building_tower_catapult_blue',
-  wall: 'building_tower_B_blue',
+  wall: 'wall_straight',
   barracks: 'building_barracks_blue',
   trap: 'building_stage_A',
   mage: 'building_church_blue',
@@ -33,50 +34,51 @@ const MODEL: Record<BuildingType, string> = {
 };
 
 // One hero is 34 units (SCALE.md). Heights below are multiples of that
-// reference: a house is ~3 H, a chapel ~3.4 H, a barn ~2.9 H with a wide
-// footprint, city walls ~2.2 H. Normalising here keeps every plot coherent.
+// reference, and follow the D2 table: house ≤ 2.5 H, barracks ≤ 3.5 H,
+// forge/tavern/chapel/market ≤ 3 H, watchtower 4–5 H, wall 1.5–2 H. The old
+// table ran 2.6–3.8 H, which is why the plots towered over the raiders.
 const H = HERO_HEIGHT;
 const HEIGHT: Record<BuildingType, number> = {
-  archers: H * 2.8,
-  siege: H * 3.2,
-  wall: H * 3.4,
-  barracks: H * 3.8,
-  trap: H * 1.1,
-  mage: H * 3.5,
-  forge: H * 3,
-  chapel: H * 3.4,
-  farm: H * 2.6,
-  mine: H * 2.6,
-  market: H * 3,
-  tavern: H * 3.2,
-  stable: H * 2.8,
-  flag: H * 1.4,
-  torch: H * 1.1,
-  garden: H * 1.3,
-  fountain: H * 1.6,
-  statue: H * 1.6,
+  archers: H * 4.3, // watchtower
+  siege: H * 2.9,
+  wall: H * 1.9,
+  barracks: H * 3.4,
+  trap: H * 1.0,
+  mage: H * 3.4,
+  forge: H * 2.9,
+  chapel: H * 3.0,
+  farm: H * 2.3,
+  mine: H * 2.4,
+  market: H * 2.9,
+  tavern: H * 2.9,
+  stable: H * 2.4,
+  flag: H * 1.3,
+  torch: H * 1.05,
+  garden: H * 1.2,
+  fountain: H * 1.5,
+  statue: H * 1.5,
 };
 
 /** Maximum footprint (largest horizontal dimension) per type, in units. */
 const FOOT: Record<BuildingType, number> = {
-  archers: 112,
-  siege: 120,
-  wall: 92,
-  barracks: 140,
-  trap: 62,
-  mage: 118,
-  forge: 112,
-  chapel: 116,
-  farm: 118,
-  mine: 108,
-  market: 112,
-  tavern: 112,
-  stable: 108,
-  flag: 40,
-  torch: 34,
-  garden: 82,
-  fountain: 82,
-  statue: 72,
+  archers: 104,
+  siege: 112,
+  wall: 96,
+  barracks: 132,
+  trap: 60,
+  mage: 104,
+  forge: 104,
+  chapel: 108,
+  farm: 112,
+  mine: 104,
+  market: 108,
+  tavern: 108,
+  stable: 100,
+  flag: 38,
+  torch: 32,
+  garden: 78,
+  fountain: 78,
+  statue: 68,
 };
 
 /** Clamp an assembled group to its height and footprint budget. */
@@ -91,7 +93,11 @@ function normalise(root: THREE.Group, height: number, footprint: number): void {
   root.position.set(-(scaled.min.x + scaled.max.x) / 2, -scaled.min.y, -(scaled.min.z + scaled.max.z) / 2);
 }
 
-const GROWTH = [0.8, 0.9, 1, 1.08, 1.16];
+/** Exported for the geometry guard: intended height/footprint per plot. */
+export const KIT_HEIGHT = HEIGHT;
+export const KIT_FOOT = FOOT;
+
+export const GROWTH = [0.8, 0.9, 1, 1.08, 1.16];
 
 function measure(group: THREE.Object3D): THREE.Box3 {
   return new THREE.Box3().setFromObject(group);
@@ -134,17 +140,12 @@ export function collapse(holder: THREE.Group): void {
   const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
   for (const mesh of meshes) {
     const material = mesh.material as THREE.Material;
-    // mergeGeometries refuses mixed indexed/non-indexed and mismatched
-    // attribute sets; normalise both before merging.
-    let geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-    for (const name of Object.keys(geometry.attributes)) {
-      if (name !== 'position' && name !== 'normal' && name !== 'uv') geometry.deleteAttribute(name);
-    }
-    if (!geometry.attributes.uv) {
-      const count = geometry.attributes.position.count;
-      geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-    }
-    geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
+    // The kit ships quantized attributes (Int16 positions/UVs with
+    // normalized = true). Merging or transforming those raw integers makes
+    // them wrap around their 16-bit range, which is what produced the giant
+    // shard cloud around the Donjon. Denormalize to Float32 first, then
+    // flatten the index, then apply the world matrix.
+    const geometry = prepareForMerge(mesh.geometry, new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
     const list = buckets.get(material) ?? [];
     list.push(geometry);
     buckets.set(material, list);

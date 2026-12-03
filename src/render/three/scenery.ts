@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { normalizeForMerge } from './materials';
+import { prepareForMerge } from './merge';
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
-import { approachLanes, distanceToLanes } from '../../data/lanes';
+import { approachLanes, distanceToLanes, laneBridge } from '../../data/lanes';
 import { SLOTS } from '../../data/buildings';
 import { makeGrassDetailTexture, makeMeadowTexture, makeSplatTexture } from './groundTexture';
 import { ASSETS } from './assets';
@@ -55,8 +55,7 @@ function prepareModel(object: THREE.Object3D): LoadedModel {
   const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
   object.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
-    const geometry = normalizeForMerge(child.geometry);
-    geometry.applyMatrix4(child.matrixWorld);
+    const geometry = prepareForMerge(child.geometry, child.matrixWorld);
     const material = Array.isArray(child.material) ? child.material[0] : child.material;
     const list = groups.get(material) ?? [];
     list.push(geometry);
@@ -354,32 +353,30 @@ export class Scenery {
     // field pop instead of reading as a brown-grey military map.
     // Dusty sand, not cream: the cream paths were the brightest thing on the
     // field and pushed the whole frame towards the storybook palette.
-    const earthMat = groundLayer(
-      new THREE.MeshStandardMaterial({ color: 0x8a7355, roughness: 1, metalness: 0, map: ground.dirt ?? undefined }),
-      5,
-    );
+    // Pale sand, not brown earth. Multiplying a cream tint by the dark dirt
+    // map still gave a near-black ribbon; the roads are flat albedo with the
+    // dirt normal map for grain, so they read as the bright paths of the ads.
+    const earthMat = groundLayer(new THREE.MeshStandardMaterial({ color: 0xb9a079, roughness: 1, metalness: 0 }), 5);
     const roadMat = groundLayer(
       new THREE.MeshStandardMaterial({
-        color: 0xc9b28a,
-        roughness: 0.94,
+        color: 0xdcc69b,
+        roughness: 0.95,
         metalness: 0,
-        map: ground.dirt ?? undefined,
         normalMap: ground.dirtNormal ?? undefined,
-        normalScale: new THREE.Vector2(0.7, 0.7),
-        roughnessMap: ground.dirtRough ?? undefined,
+        normalScale: new THREE.Vector2(0.75, 0.75),
       }),
       6,
     );
     if (roadMat.map) roadMat.map.repeat.set(0.055, 0.055);
     if (roadMat.normalMap) roadMat.normalMap.repeat.set(0.055, 0.055);
     for (const lane of lanes) {
-      const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 34, 0.5), earthMat);
+      const shoulder = new THREE.Mesh(this.roadGeometry(lane.points, lane.width + 22, 0.5), earthMat);
       shoulder.receiveShadow = true;
       g.add(shoulder);
       const road = new THREE.Mesh(this.roadGeometry(lane.points, lane.width, 0.58), roadMat);
       road.receiveShadow = true;
       g.add(road);
-      const gate = lane.points[3];
+      const gate = lane.points[lane.points.length - 1];
       const apron = new THREE.Mesh(this.scaleUv(new THREE.CircleGeometry(lane.width * 0.55, 18), (lane.width * 1.1) / 44), roadMat);
       apron.rotation.x = -Math.PI / 2;
       apron.scale.set(1.12, 1, 1);
@@ -412,30 +409,59 @@ export class Scenery {
       g.add(rubble.build());
     }
 
-    // Camp roads: every keep gate is joined to its bailey gate, so the fort
-    // sits on a working settlement instead of a green carpet. Same materials
-    // and lane export as the invasion roads, a little narrower and wobblier.
-    for (const lane of lanes) {
-      const gatePoint = lane.points[3];
-      const dx = gatePoint.x - this.keepX;
-      const dy = gatePoint.y - this.keepY;
-      const span = Math.hypot(dx, dy) || 1;
-      const ux = dx / span;
-      const uy = dy / span;
-      const points: { x: number; y: number }[] = [];
-      for (let i = 0; i <= 5; i++) {
-        const t = i / 5;
-        const dist = 58 + (span - 58) * t;
-        const wobble = Math.sin(t * Math.PI * 2.2 + lane.width) * 6 * t;
-        points.push({ x: this.keepX + ux * dist - uy * wobble, y: this.keepY + uy * dist + ux * wobble });
+    // A river crosses the bridge road: a real water ribbon under a timber
+    // deck, so the fourth column visibly comes over a bridge instead of
+    // walking on grass.
+    const bridgeLane = lanes.find((lane) => laneBridge(lane));
+    const anchor = bridgeLane ? laneBridge(bridgeLane) : null;
+    if (bridgeLane && anchor) {
+      let index = 0;
+      let best = Infinity;
+      bridgeLane.points.forEach((point, i) => {
+        const d = (point.x - anchor.x) ** 2 + (point.y - anchor.y) ** 2;
+        if (d < best) {
+          best = d;
+          index = i;
+        }
+      });
+      const a = bridgeLane.points[Math.max(0, index - 2)];
+      const b = bridgeLane.points[Math.min(bridgeLane.points.length - 1, index + 2)];
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      const nx = -Math.sin(angle);
+      const ny = Math.cos(angle);
+      const riverPoints: { x: number; y: number }[] = [];
+      for (let s = -1; s <= 1.0001; s += 0.125) {
+        riverPoints.push({
+          x: anchor.x + nx * s * 460 + Math.cos(angle) * Math.sin(s * 3.1) * 34,
+          y: anchor.y + ny * s * 460 + Math.sin(angle) * Math.sin(s * 3.1) * 34,
+        });
       }
-      const shoulder = new THREE.Mesh(this.roadGeometry(points, 23, 0.44), earthMat);
-      shoulder.receiveShadow = true;
-      g.add(shoulder);
-      const road = new THREE.Mesh(this.roadGeometry(points, 14, 0.62), roadMat);
-      road.receiveShadow = true;
-      g.add(road);
+      const bankMat2 = groundLayer(new THREE.MeshStandardMaterial({ color: 0x6f5a3f, roughness: 1 }), 7);
+      const bank2 = new THREE.Mesh(this.roadGeometry(riverPoints, 136, 0.2), bankMat2);
+      bank2.receiveShadow = true;
+      g.add(bank2);
+      const waterMat = new THREE.MeshStandardMaterial({ color: 0x2a6b80, roughness: 0.18, metalness: 0.15 });
+      const river = new THREE.Mesh(this.roadGeometry(riverPoints, 104, 0.3), groundLayer(waterMat, 8));
+      river.receiveShadow = true;
+      g.add(river);
+      const bridge = new GeoBuilder();
+      const span = bridgeLane.width + 16;
+      bridge.box(74, 2.6, span, MAT.wood, [anchor.x, 1.5, anchor.y], [0, -angle, 0]);
+      for (let p = -3; p <= 3; p++) {
+        bridge.box(2.4, 3.2, span + 2, MAT.woodDark, [anchor.x + Math.cos(angle) * p * 10, 1.9, anchor.y + Math.sin(angle) * p * 10], [0, -angle, 0]);
+      }
+      for (const side of [-1, 1]) {
+        bridge.box(80, 5.4, 3.4, MAT.woodDark, [anchor.x + nx * side * (span / 2), 4.2, anchor.y + ny * side * (span / 2)], [0, -angle, 0]);
+        for (let p = -3; p <= 3; p++) {
+          bridge.box(2.2, 7, 2.2, MAT.woodDark, [anchor.x + Math.cos(angle) * p * 11 + nx * side * (span / 2), 4.4, anchor.y + Math.sin(angle) * p * 11 + ny * side * (span / 2)], [0, -angle, 0]);
+        }
+      }
+      g.add(bridge.build());
     }
+
+    // No camp roads across the bailey: four spurs meeting at the keep drew a
+    // second, cardinal crossroads inside the village — the exact cross the
+    // brief asks to remove. The courtyard is the plaza plus the buildings.
 
     // Tight gravel yard under the keep only: a wide disc read as a black
     // crater at the game camera and hid the grass that gives the camp scale.
@@ -610,7 +636,7 @@ export class Scenery {
         const x = margin + rand() * (size - margin * 2);
         const z = margin + rand() * (size - margin * 2);
         if (isNearPath(x, z) || Math.hypot(x - center, z - center) < minBase || isNearBase(x, z)) continue;
-        out.push({ x, z, rot: rand() * Math.PI * 2, scale: 0.75 + rand() * 0.55 });
+        out.push({ x, z, rot: rand() * Math.PI * 2, scale: 0.82 + rand() * 0.3 });
       }
       return out;
     };
@@ -631,13 +657,21 @@ export class Scenery {
     const addInstances = (name: ModelName, places: { x: number; z: number; rot: number; scale: number }[], targetHeight: number) => {
       const model = this.models.get(name);
       if (!model) return;
+      // Scale every material part by the height of the WHOLE model, not its
+      // own: a two-material tree used to have trunk and foliage each blown up
+      // to the target height, which read as a mismatched totem.
+      const union = new THREE.Box3();
+      for (const part of model.geometries) {
+        part.computeBoundingBox();
+        if (part.boundingBox) union.union(part.boundingBox);
+      }
+      const modelHeight = Math.max(1, union.max.y - union.min.y);
       for (let i = 0; i < model.geometries.length; i++) {
         const geometry = model.geometries[i].clone();
         geometry.computeBoundingBox();
         const box = geometry.boundingBox;
         if (!box) continue;
-        const height = Math.max(1, box.max.y - box.min.y);
-        const baseY = -box.min.y;
+        const baseY = -union.min.y;
         const matrix = new THREE.Matrix4();
         const material = model.materials[i].clone() as THREE.MeshStandardMaterial;
         if (material.color) {
@@ -653,25 +687,31 @@ export class Scenery {
         material.roughness = Math.max(0.6, material.roughness ?? 0.9);
         const inst = new THREE.InstancedMesh(geometry, material, places.length);
         places.forEach((p, n) => {
-          const s = (targetHeight / height) * p.scale;
+          const s = (targetHeight / modelHeight) * p.scale;
           matrix.compose(new THREE.Vector3(p.x, baseY * s, p.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.rot), new THREE.Vector3(s, s, s));
           inst.setMatrixAt(n, matrix);
         });
         inst.castShadow = true;
         inst.receiveShadow = true;
         inst.instanceMatrix.needsUpdate = true;
+        // Real-scene audit category, read on every instance. Every part
+        // reports the whole model's height (union), not its own slice.
+        inst.userData.scaleAudit = name.startsWith('tree') ? 'tree' : name === 'plant_bushDetailed' ? 'bush' : 'grass';
+        inst.userData.auditHeight = modelHeight;
         this.props.add(inst);
       }
     };
 
     const treeCount = chapter === 2 ? 58 : chapter === 4 ? 34 : chapter === 1 ? 38 : 46;
+    // 3–4.5 H: the old 48–60 unit trees were barely taller than a house and
+    // the "forest wall" read as shrubs.
     const trees = points(treeCount, 100, 200);
-    addInstances('tree_default', trees.slice(0, Math.ceil(trees.length * 0.45)), 48);
-    addInstances('tree_detailed', trees.slice(Math.ceil(trees.length * 0.45)), 54);
+    addInstances('tree_default', trees.slice(0, Math.ceil(trees.length * 0.45)), 120);
+    addInstances('tree_detailed', trees.slice(Math.ceil(trees.length * 0.45)), 126);
     const pines = points(Math.floor(treeCount * 0.3), 120, 230);
-    addInstances('tree_cone', pines, 60);
+    addInstances('tree_cone', pines, 132);
     const oaks = points(Math.floor(treeCount * 0.22), 100, 190);
-    addInstances('tree_oak', oaks, 50);
+    addInstances('tree_oak', oaks, 118);
 
     // The GLBs already ship a detailed bush and a grass clump; placing them
     // breaks up the big empty meadows without another texture or draw call.
@@ -681,8 +721,10 @@ export class Scenery {
     addInstances('grass', grass, 9);
     const rocks = points(54, 90, 104);
     const rockBuilder = new GeoBuilder();
-    for (const rock of rocks) addRock(rockBuilder, rock.x, rock.z, 3 + rock.scale * 4);
-    this.props.add(rockBuilder.build(false, true));
+    for (const rock of rocks) addRock(rockBuilder, rock.x, rock.z, 3 + rock.scale * 3.4);
+    const rockGroup = rockBuilder.build(false, true);
+    rockGroup.userData.scaleAudit = 'rock';
+    this.props.add(rockGroup);
 
     // The ring between the fort and the tents was a bare lawn. Log piles,
     // crates, barrels, stumps and short fences turn it into a working camp —

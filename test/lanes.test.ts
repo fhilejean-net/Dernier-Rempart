@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approachLanes } from '../src/data/lanes';
+import { approachLanes, distanceToLanes, gateAngles, laneBridge, laneDirect, laneLength } from '../src/data/lanes';
 import { ENEMIES } from '../src/data/enemies';
 import { distanceToLane, laneTarget, type LaneWalker } from '../src/game/lane-follow';
 
@@ -15,6 +15,105 @@ const WORLD = 1220;
 const LANES = approachLanes(WORLD, 700, 600, 1);
 const DT = 0.05;
 const TYPES = ['bandit', 'loup', 'brute', 'archer', 'chef_bande'].filter((id) => ENEMIES[id]);
+
+/** Bearing of the polyline at a fraction of its arc length. */
+function tangentAt(points: { x: number; y: number }[], fraction: number): number {
+  const target = laneLength({ id: 'north', width: 1, points, gateAngle: 0, camp: 'clearing' }) * fraction;
+  let walked = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const d = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
+    if (walked + d >= target) return Math.atan2(points[i + 1].y - points[i].y, points[i + 1].x - points[i].x);
+    walked += d;
+  }
+  return 0;
+}
+
+describe('génération des routes (D3)', () => {
+  it('arrive à des angles irréguliers, jamais sur les axes cardinaux', () => {
+    const bearings = [0, 1, 2, 3].map((i) => {
+      const lane = LANES[i];
+      // Points run spawn → gate: 98 % of the arc is the arrival tangent.
+      return (tangentAt(lane.points, 0.98) * 180) / Math.PI;
+    });
+    for (const bearing of bearings) {
+      const modulo = ((bearing % 90) + 90) % 90;
+      expect(Math.min(modulo, 90 - modulo), `${bearing.toFixed(1)}° est trop proche d’un axe`).toBeGreaterThan(12);
+    }
+    expect(bearings.length).toBe(4);
+  });
+
+  it('garde des écarts de 50° à 130° entre arrivées, jamais tous égaux', () => {
+    const sorted = [...LANES.map((lane) => lane.gateAngle)].sort((a, b) => a - b);
+    const gaps: number[] = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const next = sorted[(i + 1) % sorted.length] + (i === sorted.length - 1 ? Math.PI * 2 : 0);
+      gaps.push(((next - sorted[i]) * 180) / Math.PI);
+    }
+    // The Y branch shares the east gate, so the unique arrival bearings are 3.
+    expect(gateAngles(LANES).length).toBe(3);
+    const unique = [...new Set(LANES.map((lane) => lane.gateAngle))].sort((a, b) => a - b);
+    const uniqueGaps: number[] = [];
+    for (let i = 0; i < unique.length; i++) {
+      const next = unique[(i + 1) % unique.length] + (i === unique.length - 1 ? Math.PI * 2 : 0);
+      uniqueGaps.push(((next - unique[i]) * 180) / Math.PI);
+    }
+    for (const gap of uniqueGaps) {
+      expect(gap).toBeGreaterThan(50);
+      expect(gap).toBeLessThan(130);
+    }
+    expect(new Set(gaps.map((gap) => gap.toFixed(1))).size).toBeGreaterThan(1);
+  });
+
+  it('des routes sinueuses, sans long segment droit', () => {
+    for (const lane of LANES) {
+      const sinuosity = laneLength(lane) / Math.max(1, laneDirect(lane));
+      expect(sinuosity, `${lane.id} sinuosité`).toBeGreaterThanOrEqual(1.3);
+      let longest = 0;
+      for (let i = 0; i < lane.points.length - 1; i++) {
+        longest = Math.max(longest, Math.hypot(lane.points[i + 1].x - lane.points[i].x, lane.points[i + 1].y - lane.points[i].y));
+      }
+      expect(longest / laneLength(lane), `${lane.id} plus long segment`).toBeLessThan(0.2);
+    }
+  });
+
+  it('n’a pas deux routes parallèles sur leurs 30 premiers pourcents', () => {
+    for (const a of [0, 1, 2]) {
+      for (const b of [0, 1, 2]) {
+        if (b <= a) continue;
+        const ta = tangentAt(LANES[a].points, 0.3);
+        const tb = tangentAt(LANES[b].points, 0.3);
+        const delta = Math.abs(Math.atan2(Math.sin(ta - tb), Math.cos(ta - tb))) * (180 / Math.PI);
+        expect(delta, `routes ${a}/${b}`).toBeGreaterThan(15);
+      }
+    }
+  });
+
+  it('a une jonction en Y et un pont', () => {
+    const branch = LANES.find((lane) => lane.junction);
+    expect(branch, 'une route doit bifurquer/fusionner').toBeTruthy();
+    const host = LANES[branch!.junction!.lane];
+    const branchEnd = branch!.points[branch!.points.length - 1];
+    const hostEnd = host.points[host.points.length - 1];
+    expect(Math.hypot(branchEnd.x - hostEnd.x, branchEnd.y - hostEnd.y)).toBeLessThan(1);
+    expect(Math.hypot(branch!.junction!.point.x - host.points[Math.floor(host.points.length * 0.46)].x, branch!.junction!.point.y - host.points[Math.floor(host.points.length * 0.46)].y)).toBeLessThan(60);
+    const bridge = LANES.map(laneBridge).find(Boolean);
+    expect(bridge, 'au moins une route passe un pont').toBeTruthy();
+  });
+
+  it('les longueurs de route diffèrent', () => {
+    const lengths = LANES.map(laneLength).map((length) => Math.round(length / 10));
+    expect(new Set(lengths).size).toBeGreaterThan(1);
+  });
+
+  it('la graine change les angles, pas la validité', () => {
+    const other = approachLanes(WORLD, 700, 600, 1, 3);
+    const a = LANES.map((lane) => lane.gateAngle.toFixed(3)).join();
+    const b = other.map((lane) => lane.gateAngle.toFixed(3)).join();
+    expect(a).not.toBe(b);
+    for (const lane of other) expect(laneLength(lane)).toBeGreaterThan(0);
+    expect(distanceToLanes(other[0].points[0].x, other[0].points[0].y, other)).toBeLessThan(1);
+  });
+});
 
 describe('suivi des routes', () => {
   it('les quatre routes existent et sont distinctes', () => {

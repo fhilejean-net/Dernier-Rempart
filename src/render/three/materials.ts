@@ -232,37 +232,9 @@ export function markShadows(object: THREE.Object3D, cast = true, receive = true)
   });
 }
 
-/**
- * glTF packs UVs and weights as Uint16 while code-built meshes use Float32.
- * mergeGeometries rejects a mixed attribute type even when the values match,
- * so every attribute is widened to Float32 (or packed to Uint16 for indices)
- * before primitives are merged.
- */
-export function floatAttribute(attribute: THREE.BufferAttribute): THREE.BufferAttribute {
-  const { count, itemSize } = attribute;
-  const out = new Float32Array(count * itemSize);
-  for (let i = 0; i < count; i++) {
-    for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = attribute.getComponent(i, c);
-  }
-  return new THREE.BufferAttribute(out, itemSize);
-}
-
-/** Keep only the attributes every merged primitive shares, all in Float32. */
-export function normalizeForMerge(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = geometry.clone();
-  const count = g.getAttribute('position').count;
-  for (const name of Object.keys(g.attributes)) {
-    if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
-  }
-  for (const name of ['position', 'normal']) {
-    const attribute = g.getAttribute(name) as THREE.BufferAttribute | undefined;
-    if (attribute && !(attribute.array instanceof Float32Array)) g.setAttribute(name, floatAttribute(attribute));
-  }
-  const uv = g.getAttribute('uv') as THREE.BufferAttribute | undefined;
-  if (!uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-  else if (!(uv.array instanceof Float32Array)) g.setAttribute('uv', floatAttribute(uv));
-  return g;
-}
+// Merging helpers live in a DOM-free module so they can be unit-tested; see
+// merge.ts for why quantized attributes must be denormalized first.
+export { floatAttribute, normalizeForMerge } from './merge';
 
 /** Collect primitives by material and merge them to keep draw calls low. */
 export class GeoBuilder {

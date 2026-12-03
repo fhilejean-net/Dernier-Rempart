@@ -21,7 +21,7 @@ import { BUILDINGS, buildingStats, canUpgrade, nextTierCost, SLOTS } from '../da
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { HEROES } from '../data/heroes';
 import { ENEMIES, enemyScale } from '../data/enemies';
-import { approachLanes } from '../data/lanes';
+import { approachLanes, distanceToLanes, gateRadius } from '../data/lanes';
 import { castSkill, updateSkillEffects } from './skills';
 import { pick, t } from '../data/i18n';
 import { audio } from '../core/audio';
@@ -259,8 +259,12 @@ export class Game {
     // courtyard follows the Donjon footprint, so a taller keep pushes the
     // plots out instead of being shrunk to avoid them.
     const spread = half * 0.82;
-    const maxRadius = half * 0.72 - 78;
+    // Every plot lives inside the bailey, clear of the irregular invasion
+    // roads: the old spiral pushed tier-3 plots through the wall and onto the
+    // crossroads.
+    const maxRadius = gateRadius(size, this.save.dungeon) - 86;
     const court = courtRadius(this.save.dungeon);
+    const lanes = approachLanes(size, this.keepX, this.keepY, this.save.dungeon);
     for (const def of SLOTS) {
       let rawX = def.nx * spread;
       let rawY = def.ny * spread;
@@ -270,10 +274,20 @@ export class Game {
         rawX = (rawX / rawRadius) * radius;
         rawY = (rawY / rawRadius) * radius;
       }
+      let px = this.keepX + rawX;
+      let py = this.keepY + rawY;
+      // Nudge a plot that landed on a road outwards until it clears the lane.
+      for (let attempt = 0; attempt < 8 && distanceToLanes(px, py, lanes) < 72; attempt++) {
+        const dx = px - this.keepX;
+        const dy = py - this.keepY;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        px += (dx / len) * 26;
+        py += (dy / len) * 26;
+      }
       this.slots.push({
         ...def,
-        x: this.keepX + rawX,
-        y: this.keepY + rawY,
+        x: px,
+        y: py,
         building: this.save.buildings[def.id] ?? null,
         task: null,
         pulse: Math.random() * Math.PI * 2,
@@ -1092,8 +1106,31 @@ export class Game {
     this.host.syncHud();
   }
 
+  /** Damage labels, cumulated per enemy in a 150 ms window. */
+  private dmgBuckets = new Map<string, { x: number; y: number; amount: number; crit: boolean; color: string; left: number }>();
+
   doDamage(amount: number, x: number, y: number, crit = false, color = '#fff3c4'): void {
-    if (!this.reducedFx) spawnText(this, x, y, crit ? `${fmt(amount)}!` : fmt(amount), color, crit ? 22 : 15);
+    if (this.reducedFx) return;
+    // Twelve hits on one enemy in a frame used to print twelve overlapping
+    // numbers ("128!" over a stray "6"). One cumulative label per enemy per
+    // 150 ms reads as a single hit, which is what the references do.
+    const key = `${Math.round(x / 16)}:${Math.round(y / 16)}`;
+    const bucket = this.dmgBuckets.get(key);
+    if (bucket) {
+      bucket.amount += amount;
+      bucket.crit = bucket.crit || crit;
+      return;
+    }
+    this.dmgBuckets.set(key, { x, y: y - 8, amount, crit, color, left: 0.15 });
+  }
+
+  private flushDamageTexts(dt: number): void {
+    for (const [key, bucket] of this.dmgBuckets) {
+      bucket.left -= dt;
+      if (bucket.left > 0) continue;
+      spawnText(this, bucket.x, bucket.y, fmt(Math.round(bucket.amount)), bucket.crit ? '#ffe08a' : bucket.color, bucket.crit ? 17 : 14);
+      this.dmgBuckets.delete(key);
+    }
   }
 
   addCoins(value: number, x: number, y: number, fromWave = false): void {
@@ -1163,6 +1200,7 @@ export class Game {
       if (this.slowTimer <= 0) this.timeScale = 1;
     }
     this.time += dt;
+    this.flushDamageTexts(dt0);
     // Layer the music with the base: bass after a first tower, drums with the
     // barracks, brass for bosses and a developed keep.
     if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) {

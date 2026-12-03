@@ -5,19 +5,22 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type { Game } from '../game/game';
 import type { Enemy, SlotRuntime } from '../types';
 import { BUILDINGS } from '../data/buildings';
-import { BALANCE, damageState, type DamageState } from '../data/balance';
+import { BALANCE, HERO_HEIGHT, damageState, type DamageState } from '../data/balance';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { fmt } from '../data/balance';
 import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
 import { GeoBuilder, MAT, windUniform } from './three/materials';
-import { kitBuilding, kitDonjon, kitGhost, campProp, collapse, kitMaterial } from './three/kit';
+import { GROWTH, KIT_FOOT, KIT_HEIGHT, kitBuilding, kitDonjon, kitGhost, campProp, collapse, kitMaterial } from './three/kit';
+import { geometryIssues, geometryProfile } from './three/merge';
+import { auditIssues, auditScene, type AuditReport } from './scene-audit';
+import { fitDistance } from './camera-frame';
 import type { BuildingType } from '../types';
 import { EnemyViews, HeroView } from './three/actors';
 import { iconFor } from '../ui/icons';
 import { Scenery } from './three/scenery';
 import { rampartModel } from './three/ramparts';
-import { approachLanes } from '../data/lanes';
+import { approachLanes, gateAngles } from '../data/lanes';
 
 /** Billboard text used by the scale gallery. */
 function labelSprite(text: string, height = 34): THREE.Sprite {
@@ -73,6 +76,13 @@ export class Renderer {
   camX = 450;
   camY = 450;
   zoom = 1;
+  /** User zoom: 0.7 (far) … 1.4 (close), remembered between sessions. */
+  zoomFactor = 1;
+  private zoomTarget = 1;
+  private occludables: { group: THREE.Group; materials: THREE.Material[] }[] = [];
+  private occludedNow = new Set<THREE.Group>();
+  private occlusionClock = 0;
+  private occluderRay = new THREE.Raycaster();
   time = 0;
   /** Used by the capture script to frame a clean lineup of models. */
   freezeCamera = false;
@@ -90,6 +100,11 @@ export class Renderer {
   /** Hero anatomy/animation readings, exposed for the B2 regression test. */
   heroMetrics(): ReturnType<HeroView['metrics']> {
     return this.heroView.metrics();
+  }
+
+  /** D4 hero sheet as a PNG data URL. */
+  heroSheet(armorOnly = false): string {
+    return this.heroView.sheet(armorOnly);
   }
   private enemies: EnemyViews;
   private donjonGroup: THREE.Group | null = null;
@@ -169,8 +184,16 @@ export class Renderer {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // near = 20 instead of 1: the diorama is never closer than ~400 units, and
     // the extra depth precision is what stops the flat ground decals z-fighting.
-    this.camera = new THREE.PerspectiveCamera(35, 1, 20, 6000);
-    this.camera.position.set(450, 700, 1000);
+    // 27°: long-lens diorama framing. The old 35° lens plus a 424-unit frame
+    // put the camera on top of the keep, which is why every prop looked huge.
+    this.camera = new THREE.PerspectiveCamera(27, 1, 20, 6000);
+    this.camera.position.set(450, 1200, 1600);
+    try {
+      const stored = Number(localStorage.getItem('dr-zoom') ?? '1');
+      if (Number.isFinite(stored)) this.zoomTarget = Math.max(0.7, Math.min(1.4, stored));
+    } catch {
+      this.zoomTarget = 1;
+    }
 
     // Golden-hour haze: warm at the horizon, cool olive in the far hills.
     this.scene.background = new THREE.Color(0x6d7f80);
@@ -288,16 +311,40 @@ export class Renderer {
     }
 
     this.scenery = new Scenery(this.scene);
+    this.heroView.group.userData.scaleAudit = 'hero';
     this.scene.add(this.heroView.group);
+
+    // Wheel / pinch zoom between 0.7 and 1.4, remembered.
+    this.canvas.addEventListener(
+      'wheel',
+      (event) => {
+        event.preventDefault();
+        this.setZoomTarget(this.zoomTarget * (event.deltaY < 0 ? 1.07 : 0.93));
+      },
+      { passive: false },
+    );
+    let pinch = 0;
+    this.canvas.addEventListener('touchstart', (event) => {
+      if (event.touches.length === 2) pinch = Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
+    }, { passive: true });
+    this.canvas.addEventListener('touchmove', (event) => {
+      if (event.touches.length !== 2 || pinch <= 0) return;
+      const now = Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
+      if (now > 0) this.setZoomTarget(this.zoomTarget * (now / pinch));
+      pinch = now;
+    }, { passive: true });
+    this.canvas.addEventListener('touchend', () => { pinch = 0; }, { passive: true });
     this.enemies = new EnemyViews(this.scene);
 
-    // Bigger, glossier coins: the reference ads make the gold the brightest
-    // thing on screen, and our pickups read as small washers.
-    const coinGeo = new THREE.CylinderGeometry(4.4, 4.4, 1.5, 14);
+    // 0.12 H across: a pickup the hero can see, not a dinner plate that hides
+    // the enemies behind it.
+    const coinGeo = new THREE.CylinderGeometry(2.0, 2.0, 0.7, 14);
     const coinMat = new THREE.MeshStandardMaterial({ color: 0xe8b64a, metalness: 0.92, roughness: 0.22, emissive: 0x5a3900, emissiveIntensity: 0.38 });
     this.coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, 260);
     this.coinMesh.castShadow = true;
     this.coinMesh.frustumCulled = false;
+    this.coinMesh.userData.scaleAudit = 'coin';
+    this.coinMesh.userData.auditMeasure = 'width';
     this.scene.add(this.coinMesh);
 
     // Little blue soldiers with a spear and shield, built once and instanced.
@@ -320,7 +367,7 @@ export class Renderer {
     });
 
     const projectileDefs: { kind: string; geo: THREE.BufferGeometry; mat: THREE.Material }[] = [
-      { kind: 'arrow', geo: new THREE.CylinderGeometry(0.55, 0.7, 17, 4), mat: new THREE.MeshStandardMaterial({ color: 0xe5d7b0, roughness: 0.7 }) },
+      { kind: 'arrow', geo: new THREE.CylinderGeometry(0.5, 0.65, 9.5, 4), mat: new THREE.MeshStandardMaterial({ color: 0xe5d7b0, roughness: 0.7 }) },
       { kind: 'magic', geo: new THREE.OctahedronGeometry(3.2, 0), mat: new THREE.MeshStandardMaterial({ color: 0x9fe3ff, emissive: 0x3cb4ff, emissiveIntensity: 2.5 }) },
       { kind: 'fire', geo: new THREE.SphereGeometry(3.4, 8, 6), mat: new THREE.MeshStandardMaterial({ color: 0xff9c42, emissive: 0xd84a0e, emissiveIntensity: 2 }) },
       { kind: 'stone', geo: new THREE.DodecahedronGeometry(4, 0), mat: new THREE.MeshStandardMaterial({ color: 0x7d776d, roughness: 0.9 }) },
@@ -329,6 +376,7 @@ export class Renderer {
       const im = new THREE.InstancedMesh(def.geo, def.mat, 100);
       im.frustumCulled = false;
       im.castShadow = false;
+      im.userData.scaleAudit = 'projectile';
       this.projectileMeshes.push(im);
       this.projectileKinds.push(def.kind);
       this.scene.add(im);
@@ -362,9 +410,11 @@ export class Renderer {
 
     // Small floating health bars, instanced: only damaged enemies near the
     // hero get one, so a 200-enemy wave stays readable and cheap.
-    const barGeo = new THREE.PlaneGeometry(20, 3.4);
-    const fillGeo = new THREE.PlaneGeometry(18, 2);
-    fillGeo.translate(9, 0, 0);
+    // 0.8 H wide, 4.2 units tall, sitting right above the skull. The old
+    // 20×3.4 bar floated 22 units over a 27-unit raider.
+    const barGeo = new THREE.PlaneGeometry(27.2, 4.2);
+    const fillGeo = new THREE.PlaneGeometry(25.4, 2.6);
+    fillGeo.translate(12.7, 0, 0);
     const bgMat = new THREE.MeshBasicMaterial({ color: 0x0b0805, transparent: true, opacity: 0.9, depthWrite: false });
     const fillMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
     this.hpBars = new THREE.InstancedMesh(barGeo, bgMat, 44);
@@ -552,20 +602,15 @@ export class Renderer {
     }
     const aspect = this.cssW / this.cssH;
     const portrait = aspect < 0.9;
-    // A diorama shot: the king stays readable, but the keep, the build circle
-    // and the incoming road all fit on screen at once.
-    // Tighter than the old 430/620: the references sell their art with big,
-    // close silhouettes, and the extra units of field only diluted ours.
-    // The hero must occupy ~6.5% of the screen height, as in the references:
-    // a 32-unit knight in a 470-unit frame, not the old 47-unit hero at 8.4%.
-    const targetWidth = portrait ? 372 : 492;
-    const targetHeight = portrait ? 470 : 424 + g.save.dungeon * 7;
-    const tan = Math.tan((this.camera.fov * Math.PI) / 360);
-    const distH = targetWidth / (2 * tan * aspect);
-    const distV = targetHeight / (2 * tan);
-    // Fit the requested frame in BOTH axes: taking the larger distance used to
-    // pull the camera far away on tall phones, shrinking the hero to a dot.
-    const distance = Math.min(Math.max(distH, 420), Math.max(distV, 420));
+    // A diorama shot: hero, keep, build circle and incoming road all fit, and
+    // the tallest building stays under 45 % of the frame. The old 424×492
+    // frame at 35° filled the screen with two houses; these numbers roughly
+    // double the visible ground (verified by test/camera.test.ts).
+    const targetWidth = portrait ? 540 : 760;
+    const targetHeight = portrait ? 690 : 660 + g.save.dungeon * 8;
+    // User zoom 0.7–1.4 multiplies the fitted distance.
+    this.zoomFactor += (this.zoomTarget - this.zoomFactor) * Math.min(1, dt * 9);
+    const distance = fitDistance({ fov: this.camera.fov, aspect, targetWidth, targetHeight, zoom: this.zoomFactor });
     this.zoom = 720 / distance;
     const follow = Math.min(1, dt * 4.2);
     this.camX += (g.hero.x - this.camX) * follow;
@@ -590,6 +635,183 @@ export class Renderer {
     // Low key from the left: long shadows across the grass, warm rim on the
     // west faces and blue shadow sides.
     this.sun.position.set(this.camX - 430, 300, this.camY + 250);
+  }
+
+  /** Clamp, remember and animate the user zoom (0.7–1.4). */
+  setZoomTarget(value: number): void {
+    this.zoomTarget = Math.max(0.7, Math.min(1.4, value));
+    try {
+      localStorage.setItem('dr-zoom', this.zoomTarget.toFixed(3));
+    } catch {
+      // Private mode: the zoom still works for this session.
+    }
+  }
+
+  /**
+   * Buildings that can hide the hero get their own material instances so
+   * their opacity can change without touching the rest of the village.
+   */
+  private makeOccludable(group: THREE.Group): void {
+    const materials: THREE.Material[] = [];
+    group.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const list = Array.isArray(child.material) ? child.material : [child.material];
+      const copies = list.map((material) => {
+        const copy = material.clone();
+        copy.alphaHash = true;
+        copy.transparent = false;
+        copy.opacity = 1;
+        copy.depthWrite = true;
+        copy.needsUpdate = true;
+        return copy;
+      });
+      child.material = Array.isArray(child.material) ? copies : copies[0];
+      materials.push(...copies);
+    });
+    this.occludables.push({ group, materials });
+  }
+
+  /**
+   * Dither-fade any building between the camera and the hero. Tested by
+   * `window.__drOccluders()`; re-evaluated at 8 Hz so it never costs a frame.
+   */
+  private updateOcclusion(g: Game, dt: number): void {
+    this.occlusionClock += dt;
+    if (this.occlusionClock < 0.12) return;
+    this.occlusionClock = 0;
+    const origin = this.camera.position;
+    const target = new THREE.Vector3(g.hero.x, HERO_HEIGHT * 0.55, g.hero.y);
+    const direction = target.clone().sub(origin);
+    const length = direction.length();
+    if (length < 1) return;
+    direction.divideScalar(length);
+    this.occluderRay.set(origin, direction);
+    this.occluderRay.far = Math.max(1, length - HERO_HEIGHT * 0.4);
+    const seen = new Set<THREE.Group>();
+    for (const entry of this.occludables) {
+      if (!entry.group.visible) continue;
+      if (!entry.group.parent) continue;
+      const hits = this.occluderRay.intersectObject(entry.group, true);
+      if (hits.length) seen.add(entry.group);
+    }
+    for (const entry of this.occludables) {
+      const hide = seen.has(entry.group);
+      const wasHidden = this.occludedNow.has(entry.group);
+      if (hide) this.occludedNow.add(entry.group);
+      else this.occludedNow.delete(entry.group);
+      // Only touch materials whose state actually changed.
+      if (hide === wasHidden) continue;
+      for (const material of entry.materials) {
+        const standard = material as THREE.MeshStandardMaterial;
+        standard.opacity = hide ? 0.34 : 1;
+        standard.needsUpdate = true;
+      }
+    }
+  }
+
+  /** Debug/QA hooks for the occlusion and scale audits. */
+  occluders(): { total: number; hidden: number; names: string[] } {
+    return {
+      total: this.occludables.length,
+      hidden: this.occludedNow.size,
+      names: [...this.occludedNow].map((group) => String(group.userData.scaleAudit ?? 'building')),
+    };
+  }
+
+  /** Every category in the real scene, in hero heights, with per-instance scales. */
+  sceneAudit(): AuditReport & { issues: string[] } {
+    const report = auditScene(this.scene, HERO_HEIGHT);
+    return { ...report, issues: auditIssues(report) };
+  }
+
+  /**
+   * D1 guard: every Donjon level and every building tier/palier is measured
+   * for bounding-box blow-up and shard-length edges. A merged geometry that
+   * overflows returns a box hundreds of times its intended size.
+   */
+  modelAudit(): { label: string; size: number[]; edgeRatio: number; issues: string[] }[] {
+    const out: { label: string; size: number[]; edgeRatio: number; issues: string[] }[] = [];
+    const check = (label: string, group: THREE.Group, expected: number): void => {
+      let ratio = 0;
+      let runaway = false;
+      group.updateMatrixWorld(true);
+      group.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const profile = geometryProfile(child.geometry);
+        ratio = Math.max(ratio, profile.edgeRatio);
+        runaway = runaway || profile.runaway;
+      });
+      const box = new THREE.Box3().setFromObject(group);
+      const size = box.getSize(new THREE.Vector3());
+      const issues = geometryIssues({ size: { x: size.x, y: size.y, z: size.z }, maxEdge: 0, medianEdge: 0, edgeRatio: ratio, triangles: 0, indexType: 'none', runaway }, expected);
+      out.push({ label, size: [Math.round(size.x), Math.round(size.y), Math.round(size.z)], edgeRatio: Math.round(ratio * 10) / 10, issues });
+    };
+    for (let level = 1; level <= 10; level++) {
+      check(`donjon:${level}`, kitDonjon(level), Math.max(HERO_HEIGHT * 7, 190));
+    }
+    const types = Object.keys(KIT_HEIGHT) as (keyof typeof KIT_HEIGHT)[];
+    for (const type of types) {
+      for (let tier = 1; tier <= 5; tier++) {
+        const expected = Math.max(KIT_HEIGHT[type] * GROWTH[tier - 1], KIT_FOOT[type]);
+        check(`building:${type}:${tier}`, kitBuilding(type, tier, 0), expected);
+      }
+    }
+    return out;
+  }
+
+  /** Projected bounding boxes with labels, for docs/screenshots/scale-audit-*.png. */
+  scaleOverlay(): { label: string; x: number; y: number; w: number; h: number; height: number }[] {
+    const out: { label: string; x: number; y: number; w: number; h: number; height: number }[] = [];
+    const width = this.cssW;
+    const height = this.cssH;
+    this.scene.updateMatrixWorld(true);
+    this.scene.traverse((object) => {
+      const category = object.userData?.scaleAudit as string | undefined;
+      if (!category) return;
+      if (object.parent?.userData?.scaleAudit) return;
+      const targets: THREE.Object3D[] = [];
+      if (object instanceof THREE.InstancedMesh) {
+        // Sample a handful of instances; one union box would cover the field.
+        const matrix = new THREE.Matrix4();
+        const world = new THREE.Matrix4();
+        for (let i = 0; i < Math.min(3, object.count); i++) {
+          object.getMatrixAt(i, matrix);
+          world.multiplyMatrices(object.matrixWorld, matrix);
+          const proxy = new THREE.Object3D();
+          proxy.matrixAutoUpdate = false;
+          proxy.matrix.copy(world);
+          proxy.matrixWorld.copy(world);
+          proxy.add(new THREE.Mesh(object.geometry));
+          targets.push(proxy);
+        }
+      } else {
+        targets.push(object);
+      }
+      for (const target of targets) {
+        const box = new THREE.Box3().setFromObject(target);
+        if (box.isEmpty()) continue;
+        const corners: THREE.Vector3[] = [];
+        for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z).project(this.camera));
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const corner of corners) {
+          if (corner.z > 1) continue;
+          minX = Math.min(minX, (corner.x * 0.5 + 0.5) * width);
+          maxX = Math.max(maxX, (corner.x * 0.5 + 0.5) * width);
+          minY = Math.min(minY, (-corner.y * 0.5 + 0.5) * height);
+          maxY = Math.max(maxY, (-corner.y * 0.5 + 0.5) * height);
+        }
+        if (!Number.isFinite(minX) || maxX - minX < 3) continue;
+        out.push({
+          label: `${category} ${(box.getSize(new THREE.Vector3()).y / HERO_HEIGHT).toFixed(2)}H`,
+          x: Math.round(minX),
+          y: Math.round(minY),
+          w: Math.round(maxX - minX),
+          h: Math.round(maxY - minY),
+          height: Math.round((box.getSize(new THREE.Vector3()).y / HERO_HEIGHT) * 100) / 100,
+        });
+      }
+    });
+    return out;
   }
 
   /**
@@ -658,6 +880,8 @@ export class Renderer {
     }
     // Keep, pavilions and stores all share the kit atlas: one geometry.
     collapse(group);
+    group.userData.scaleAudit = 'donjon';
+    this.makeOccludable(group);
     this.scene.add(group);
     this.donjonGroup = group;
     this.donjonLevel = g.save.dungeon;
@@ -671,7 +895,8 @@ export class Renderer {
       this.ramparts = null;
     }
     this.rampartKey = key;
-    const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY);
+    const lanesForGates = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
+    const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY, gateAngles(lanesForGates));
     // Enemy camps sit at the mouth of every invasion road, so the player can
     // read where a wave comes from before the first banner appears.
     const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
@@ -695,6 +920,7 @@ export class Renderer {
         if (prop) group.add(prop);
       }
     }
+    group.userData.scaleAudit = 'wall';
     this.scene.add(group);
     this.ramparts = group;
   }
@@ -878,8 +1104,11 @@ export class Renderer {
         view = { group: null, ring: null, glow: null, ghost: null, key: '' };
         this.slotViews.set(slot.id, view);
       }
-      if (view.key !== key) {
-        if (view.group) this.scene.remove(view.group);
+        if (view.key !== key) {
+        if (view.group) {
+          this.scene.remove(view.group);
+          this.occludables = this.occludables.filter((entry) => entry.group !== view.group);
+        }
         if (view.ghost) this.scene.remove(view.ghost);
         view.group = null;
         view.ghost = null;
@@ -888,7 +1117,9 @@ export class Renderer {
           const group = kitBuilding(slot.building.type, slot.building.tier, slot.building.branch);
           group.position.set(slot.x, 0, slot.y);
           group.rotation.y = 0.08;
+          group.userData.scaleAudit = `building:${slot.building.type}`;
           this.applyDamageState(group, damageState(slot.building.hp, slot.building.maxHp));
+          this.makeOccludable(group);
           this.scene.add(group);
           view.group = group;
         } else if (g.isSlotUnlocked(slot)) {
@@ -985,7 +1216,7 @@ export class Renderer {
     let count = 0;
     for (const coin of g.coins) {
       if (!coin.alive || count >= 260) continue;
-      const s = coin.big ? 1.5 : 1;
+      const s = coin.big ? 1.15 : 1;
       this.tmpObject.position.set(coin.x, 6 + Math.sin(coin.spin) * 5 + (coin.grounded ? 0 : 4), coin.y);
       this.tmpObject.rotation.set(Math.PI / 2, coin.spin, 0);
       this.tmpObject.scale.setScalar(s);
@@ -1297,14 +1528,17 @@ export class Renderer {
       const dx = e.x - g.hero.x;
       const dz = e.y - g.hero.y;
       if (dx * dx + dz * dz > 560 * 560) continue;
-      const y = (e.def.flying ? 68 : 50) + e.radius * 0.35;
+      // The bar sits just above the skull of the actual silhouette: 0.55 H
+      // for a wolf, 1.8 H for a boss, 1 H for every humanoid.
+      const head = e.def.art === 'wolf' ? HERO_HEIGHT * 0.55 : e.def.boss ? HERO_HEIGHT * 1.8 : HERO_HEIGHT * 1.02;
+      const y = head + (e.def.flying ? 12 : 7);
       this.tmpObject.position.set(e.x, y, e.y);
       this.tmpObject.quaternion.copy(this.camera.quaternion);
       this.tmpObject.scale.set(1, 1, 1);
       this.tmpObject.updateMatrix();
       this.hpBars.setMatrixAt(count, this.tmpObject.matrix);
       // Left-anchored fill: scaling empties the bar from the right.
-      this.tmpObject.position.set(e.x - this.hpRight.x * 9, y - this.hpRight.y * 9, e.y - this.hpRight.z * 9);
+      this.tmpObject.position.set(e.x - this.hpRight.x * 12.7, y - this.hpRight.y * 12.7, e.y - this.hpRight.z * 12.7);
       this.tmpObject.scale.set(pct, 1, 1);
       this.tmpObject.updateMatrix();
       this.hpFills.setMatrixAt(count, this.tmpObject.matrix);
@@ -1344,6 +1578,7 @@ export class Renderer {
     this.updateParticles(g);
     this.updateShocks(g);
     this.updateCamera(g, dt);
+    this.updateOcclusion(g, dt);
     this.updateEnemyBars(g);
     this.updateBossHud(g);
     this.updateDayNight(g);

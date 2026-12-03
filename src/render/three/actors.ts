@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Enemy, RuntimeHero, SaveData } from '../../types';
 import { ASSETS, tintedMaterial } from './assets';
+import { floatAttribute } from './merge';
 import { MAT, markShadows } from './materials';
+import { buildCuirass, buildPauldron } from './armor';
 
 /**
  * The playable cast.
@@ -20,7 +22,20 @@ import { MAT, markShadows } from './materials';
  */
 
 const HERO_HEIGHT = 34;
-const ENEMY_HEIGHT = 27.5;
+/** One raider is exactly one hero height. */
+const ENEMY_HEIGHT = HERO_HEIGHT;
+/** Per-archetype silhouette, in hero heights. */
+const ART_HEIGHT: Record<string, number> = {
+  wolf: 0.55,
+  loup: 0.55,
+  brute: 1.3,
+  ogre: 1.3,
+  troll: 1.3,
+  golem: 1.4,
+  chief: 1.8,
+  king: 1.8,
+  dragon: 2.1,
+};
 const SKINNED_BUDGET = 18;
 
 const CLIP = {
@@ -194,62 +209,6 @@ function helmet(helmTier: number): THREE.Group {
   return g;
 }
 
-function cuirass(armorTier: number): THREE.Group {
-  const g = new THREE.Group();
-  g.name = 'hero-cuirass';
-  const metal = armorTier >= 4 ? STEEL : STEEL_DARK;
-  // A real breastplate is a shaped shell, not a barrel: a wide, shallow box
-  // across the chest, a raised plastron, a narrow waist. The old cylinder
-  // covered the neck and read as a bucket.
-  const chest = mesh(new THREE.BoxGeometry(0.42, 0.54, 0.3), metal);
-  chest.position.set(0, -0.07, 0.03);
-  g.add(chest);
-  const plastron = mesh(new THREE.BoxGeometry(0.3, 0.28, 0.045), metal === STEEL ? STEEL : STEEL_DARK);
-  plastron.position.set(0, 0.02, 0.19);
-  g.add(plastron);
-  // Gold trim along the top edge and down the centre.
-  const collar = mesh(new THREE.BoxGeometry(0.36, 0.03, 0.31), GOLD);
-  collar.position.y = 0.195;
-  g.add(collar);
-  const ridge = mesh(new THREE.BoxGeometry(0.022, 0.46, 0.02), GOLD);
-  ridge.position.set(0, -0.07, 0.196);
-  g.add(ridge);
-  // No floating plates over bare skin: a long blue tabard skirt closes the
-  // midriff and the thighs, and the steel reads as a cuirass over cloth.
-  const skirt = mesh(new THREE.CylinderGeometry(0.285, 0.34, 0.64, 12, 1, true), CLOTH_BLUE);
-  skirt.scale.z = 1.0;
-  skirt.position.y = -0.49;
-  g.add(skirt);
-  const skirtHem = mesh(new THREE.CylinderGeometry(0.342, 0.345, 0.03, 12, 1, true), GOLD);
-  skirtHem.position.y = -0.8;
-  g.add(skirtHem);
-  const belt = mesh(new THREE.CylinderGeometry(0.21, 0.215, 0.06, 12), LEATHER);
-  belt.scale.z = 0.9;
-  belt.position.y = -0.33;
-  g.add(belt);
-  const buckle = mesh(new THREE.BoxGeometry(0.075, 0.065, 0.02), GOLD);
-  buckle.position.set(0, -0.33, 0.29);
-  g.add(buckle);
-  const tabard = mesh(new THREE.PlaneGeometry(0.26, 0.52), CLOTH_BLUE);
-  tabard.position.set(0, -0.44, 0.36);
-  g.add(tabard);
-  const hem = mesh(new THREE.PlaneGeometry(0.24, 0.024), GOLD);
-  hem.position.set(0, -0.73, 0.362);
-  g.add(hem);
-    return g;
-}
-
-function pauldron(): THREE.Group {
-  const g = new THREE.Group();
-  const cap = mesh(new THREE.SphereGeometry(0.075, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), STEEL);
-  cap.scale.set(1.1, 0.8, 1.05);
-  g.add(cap);
-  const lip = mesh(new THREE.CylinderGeometry(0.08, 0.066, 0.04, 10), STEEL_DARK);
-  lip.position.y = -0.025;
-  g.add(lip);
-  return g;
-}
-
 function armPlate(): THREE.Group {
   const g = new THREE.Group();
   const upper = mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.24, 8), STEEL_DARK);
@@ -268,7 +227,7 @@ function bracer(): THREE.Group {
 
 function legPlate(): THREE.Group {
   const g = new THREE.Group();
-  const thigh = mesh(new THREE.CylinderGeometry(0.105, 0.088, 0.26, 8), STEEL_DARK);
+  const thigh = mesh(new THREE.CylinderGeometry(0.125, 0.105, 0.3, 10), STEEL_DARK);
   thigh.position.y = -0.07;
   g.add(thigh);
   return g;
@@ -332,11 +291,29 @@ function shield(): THREE.Group {
 function cape(width: number, length: number, material: THREE.Material): THREE.Group {
   const g = new THREE.Group();
   g.name = 'hero-cape';
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, length, 4, 4), material);
+  // A tapered, curved cloth: the old rectangle was wider than the shoulders
+  // and read as a red door from behind.
+  const geometry = new THREE.PlaneGeometry(width, length, 8, 12);
+  const position = geometry.getAttribute('position');
+  const half = width / 2;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const across = x / half;
+    const down = (length / 2 - y) / length;
+    position.setX(i, x * (0.78 + 0.22 * (1 - down)));
+    position.setZ(i, -0.1 * down * down - 0.05 * across * across * (1 - down));
+  }
+  geometry.computeVertexNormals();
+  const panel = new THREE.Mesh(geometry, material);
   panel.position.y = -length / 2;
   panel.castShadow = true;
   g.add(panel);
   return g;
+}
+
+function metalFor(tier: number): THREE.Material {
+  return tier >= 4 ? STEEL : STEEL_DARK;
 }
 
 function dressHero(root: THREE.Group, save: SaveData): void {
@@ -353,15 +330,23 @@ function dressHero(root: THREE.Group, save: SaveData): void {
 
   const crown = attachToBone(root, 'Head', helmet(helmTier), [0, 0.1, 0.008]);
   crown?.scale.multiplyScalar(0.85);
-  attachToBone(root, 'neck_01', mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.07, 10, 1, true), STEEL_DARK), [0, 0.01, 0]);
-  attachToBone(root, 'spine_03', cuirass(armorTier), [0, 0.02, 0.005]);
+  // Lofted plate: elliptical sections, central keel, gorgerin, tassettes.
+  const palette = { steel: metalFor(armorTier), dark: STEEL_DARK, gold: GOLD, leather: LEATHER, cloth: CLOTH_BLUE };
+  attachToBone(root, 'spine_03', buildCuirass(palette), [0, 0.02, 0.005]);
+  attachToBone(root, 'upperarm_l', buildPauldron(palette), [0.05, 0.04, 0]);
+  attachToBone(root, 'upperarm_r', buildPauldron(palette), [0.05, 0.04, 0]);
+  // Steel sleeves under the pauldrons: no bare biceps between plate and bracer.
+  attachToBone(root, 'upperarm_l', armPlate(), [0.02, 0, 0]);
+  attachToBone(root, 'upperarm_r', armPlate(), [0.02, 0, 0]);
   attachToBone(root, 'lowerarm_l', bracer(), [0.1, 0, 0], [0, 0, Math.PI / 2]);
   attachToBone(root, 'lowerarm_r', bracer(), [0.1, 0, 0], [0, 0, Math.PI / 2]);
+  attachToBone(root, 'thigh_l', legPlate(), [0, -0.12, 0]);
+  attachToBone(root, 'thigh_r', legPlate(), [0, -0.12, 0]);
   attachToBone(root, 'calf_l', greave(), [0, -0.17, 0.01]);
   attachToBone(root, 'calf_r', greave(), [0, -0.17, 0.01]);
   attachToBone(root, 'foot_l', sabaton(), [0, 0.045, 0]);
   attachToBone(root, 'foot_r', sabaton(), [0, 0.045, 0]);
-  const cloth = cape(0.72, 1.1, capeMaterial(capeColor));
+  const cloth = cape(0.8, 1.22, capeMaterial(capeColor));
   const back = attachToBone(root, 'spine_03', cloth, [0, 0.2, -0.12], [0.1, Math.PI, 0]);
   void back;
   const blade = sword(weaponTier);
@@ -485,7 +470,11 @@ function dressEnemy(root: THREE.Group, art: string, boss: boolean): void {
   attachToBone(root, 'spine_03', gear.body, [0, 0.06, 0.005]);
   const hand = attachToBone(root, 'hand_r', gear.weapon, [0, -0.01, 0.01]);
   if (hand) aimInBone(hand, gear.weapon, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.15, -0.7, 0.7));
-  root.scale.setScalar((ENEMY_HEIGHT / roleHeight(root)) * (boss ? 1.45 : 1));
+  const target = ENEMY_HEIGHT * (ART_HEIGHT[art] ?? 1) * (boss ? 1 : 1);
+  root.scale.setScalar(target / roleHeight(root));
+  // Real-scene scale audit: the group measures its own world height.
+  if (boss) root.userData.scaleAudit = 'enemy:boss';
+  else root.userData.scaleAudit = `enemy:${art}`;
 }
 
 // ——— animation ———
@@ -540,6 +529,10 @@ function bakePose(model: 'male', clipName: string, time: number): THREE.BufferGe
   const source = skinned as THREE.SkinnedMesh;
   source.skeleton.update();
   const geometry = source.geometry.clone();
+  // The human GLB also ships quantized positions. Writing world-space vertex
+  // positions back into a normalized Uint16 buffer truncates them to integers
+  // and divides by 65535: the baked crowd came out 0.02 H tall (invisible).
+  geometry.setAttribute('position', floatAttribute(geometry.getAttribute('position') as THREE.BufferAttribute));
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
   const vertex = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
@@ -613,6 +606,7 @@ export class EnemyViews {
       im.frustumCulled = false;
       im.castShadow = false;
       im.receiveShadow = true;
+      im.userData.scaleAudit = `enemy:${art}`;
       this.scene.add(im);
       this.far.set(art, { mesh: im, capacity: 180 });
     }
@@ -632,11 +626,19 @@ export class EnemyViews {
       if (source) {
         const geometry = (source as THREE.Mesh).geometry.clone();
         geometry.applyMatrix4((source as THREE.Mesh).matrixWorld);
+        // The wolf GLB is authored at its own scale: normalise it to 0.55 H
+        // once, then the instanced pack needs no per-instance correction.
+        const box = new THREE.Box3().setFromBufferAttribute(geometry.getAttribute('position') as THREE.BufferAttribute);
+        const native = Math.max(0.001, box.max.y - box.min.y);
+        const scale = (HERO_HEIGHT * ART_HEIGHT.wolf) / native;
+        geometry.scale(scale, scale, scale);
+        geometry.translate(0, -box.min.y * scale, 0);
         this.wolfGeometry = geometry;
         const im = new THREE.InstancedMesh(geometry, material ?? STEEL_DARK, 60);
         im.count = 0;
         im.frustumCulled = false;
         im.castShadow = false;
+        im.userData.scaleAudit = 'enemy:wolf';
         this.scene.add(im);
         this.far.set('wolf', { mesh: im, capacity: 60 });
       }
@@ -730,8 +732,11 @@ export class EnemyViews {
       this.chooseClip(fighter, enemy, now);
       fighter.mixer.update(dt);
       if (enemy.boss) {
-        // A boss reads at a glance: a hot rim and a slightly wider stance.
-        fighter.root.scale.setScalar((ENEMY_HEIGHT / roleHeight(fighter.root)) * 1.45);
+        // A boss reads at a glance: 1.8 H, never the 2.9 H mountain of the
+        // old 1.45 multiplier applied on top of an already scaled rig.
+        const art = enemy.def.art;
+        const target = ENEMY_HEIGHT * Math.max(1.8, ART_HEIGHT[art] ?? 1);
+        fighter.root.scale.setScalar(target / roleHeight(fighter.root));
       }
     }
 
@@ -772,7 +777,9 @@ export class EnemyViews {
         this.dummy.position.set(enemy.x, Math.abs(Math.sin(now * 8 + enemy.id)) * 0.8, enemy.y);
       }
       this.dummy.rotation.set(0, enemy.facing, 0);
-      this.dummy.scale.setScalar(art === 'wolf' ? 27 / 1.2 : ENEMY_HEIGHT / 1.81);
+      // The wolf geometry was baked to 0.55 H above; humans are baked at their
+      // native 1.81 m and need the hero-height conversion.
+      this.dummy.scale.setScalar(art === 'wolf' ? 1 : ENEMY_HEIGHT / 1.81);
       this.dummy.updateMatrix();
       crowd.mesh.setMatrixAt(index, this.dummy.matrix);
       counts.set(key, index + 1);
@@ -914,6 +921,98 @@ export class HeroView {
       clip: this.current.key ?? 'none',
       runTimeScale: run?.getEffectiveTimeScale() ?? 1,
     };
+  }
+
+  /**
+   * D4 proof sheet: nine studio views (face, profile, back, 3/4, top, idle,
+   * walk, attack, 3/4 back) of the dressed hero, rendered into one PNG.
+   */
+  sheet(armorOnly = false): string {
+    const model = this.model;
+    if (!model) return '';
+    const W = 340;
+    const H = 400;
+    const cols = 3;
+    const canvas = document.createElement('canvas');
+    canvas.width = W * cols;
+    canvas.height = H * 3;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+    ctx.fillStyle = '#15120e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xfff2dc, 0x2a2620, 2.1));
+    const sun = new THREE.DirectionalLight(0xfff0cc, 2.6);
+    sun.position.set(3, 6, 4);
+    scene.add(sun);
+    const rim = new THREE.DirectionalLight(0x9dc0ff, 1.4);
+    rim.position.set(-4, 3, -3);
+    scene.add(rim);
+
+    const clone = SkeletonUtils.clone(model);
+    if (armorOnly) clone.traverse((child) => { if ((child as THREE.SkinnedMesh).isSkinnedMesh) child.visible = false; });
+    scene.add(clone);
+    const box = new THREE.Box3().setFromObject(clone);
+    const size = box.getSize(new THREE.Vector3());
+    clone.position.y -= box.min.y;
+    const target = new THREE.Vector3(0, size.y * 0.52, 0);
+    const cam = new THREE.PerspectiveCamera(28, W / H, 1, 4000);
+    const dist = size.y * 2.2;
+    const mixer = new THREE.AnimationMixer(clone);
+    const clips = ASSETS.human?.clips ?? [];
+    const actionFor = (name: string) => {
+      const clip = clips.find((c) => c.name === name);
+      return clip ? mixer.clipAction(clip) : null;
+    };
+    const actions = { idle: actionFor('Idle_Loop'), walk: actionFor('Walk_Loop'), attack: actionFor('Sword_Attack') };
+
+    const tiles: { label: string; angle: number; elev: number; pose: 'idle' | 'walk' | 'attack' }[] = [
+      { label: 'face', angle: 0, elev: 4, pose: 'idle' },
+      { label: 'profil', angle: 90, elev: 4, pose: 'idle' },
+      { label: 'dos', angle: 180, elev: 4, pose: 'idle' },
+      { label: 'trois-quarts', angle: 38, elev: 6, pose: 'idle' },
+      { label: 'dessus', angle: 0, elev: 78, pose: 'idle' },
+      { label: 'repos', angle: 20, elev: 10, pose: 'idle' },
+      { label: 'marche', angle: 20, elev: 8, pose: 'walk' },
+      { label: 'attaque', angle: 20, elev: 8, pose: 'attack' },
+      { label: 'trois-quarts dos', angle: 215, elev: 8, pose: 'idle' },
+    ];
+    const poseTime = { idle: 0.35, walk: 0.42, attack: 0.28 };
+    for (const [i, tile] of tiles.entries()) {
+      for (const action of Object.values(actions)) action?.stop();
+      const action = actions[tile.pose];
+      if (action) {
+        action.reset().play();
+        mixer.setTime(poseTime[tile.pose]);
+      }
+      const a = (tile.angle * Math.PI) / 180;
+      const el = (tile.elev * Math.PI) / 180;
+      cam.position.set(
+        Math.sin(a) * dist * Math.cos(el),
+        target.y + Math.sin(el) * dist,
+        Math.cos(a) * dist * Math.cos(el),
+      );
+      cam.lookAt(target);
+      renderer.render(scene, cam);
+      const x = (i % cols) * W;
+      const y = Math.floor(i / cols) * H;
+      ctx.drawImage(renderer.domElement, x, y);
+      ctx.fillStyle = 'rgba(21,18,14,0.72)';
+      ctx.fillRect(x + 10, y + H - 34, Math.min(W - 20, ctx.measureText(tile.label).width + 22), 24);
+      ctx.fillStyle = '#e8d6a8';
+      ctx.font = '14px monospace';
+      ctx.fillText(tile.label, x + 16, y + H - 17);
+      ctx.strokeStyle = 'rgba(217,179,106,0.28)';
+      ctx.strokeRect(x + 0.5, y + 0.5, W - 1, H - 1);
+    }
+    renderer.dispose();
+    return canvas.toDataURL('image/png');
   }
 
   update(hero: RuntimeHero, save: SaveData, dt: number, frenzy = 0): void {

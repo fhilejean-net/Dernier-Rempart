@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { floatAttribute } from './materials';
+import { floatAttribute, normalizeForMerge } from './merge';
 
 /**
  * Real CC0 assets replace the code-built primitives.
@@ -235,13 +235,12 @@ function mergeSkinned(root: THREE.Group): void {
   if (meshes.length < 2) return;
   const geometries: THREE.BufferGeometry[] = [];
   for (const mesh of meshes) {
-    const geometry = mesh.geometry.clone();
+    // Quantized positions/UVs must be denormalized before the merge, exactly
+    // like the static kit: raw Int16 values copied into a Float32 buffer turn
+    // a character into a shard cloud.
+    const geometry = normalizeForMerge(mesh.geometry);
     const count = geometry.getAttribute('position').count;
-    const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
-    if (!uv) geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-    else if (!(uv.array instanceof Float32Array)) geometry.setAttribute('uv', floatAttribute(uv));
-    const normal = geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
-    if (normal && !(normal.array instanceof Float32Array)) geometry.setAttribute('normal', floatAttribute(normal));
+    const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
     const skinIndex = geometry.getAttribute('skinIndex') as THREE.BufferAttribute | undefined;
     if (!skinIndex) {
       geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(count * 4), 4));

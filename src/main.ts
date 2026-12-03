@@ -10,6 +10,7 @@ import { audio } from './core/audio';
 import { installGlobalErrorHandlers, reportRuntimeError } from './core/fatal';
 import { BUILD_HASH, BUILD_LABEL, BUILD_TIME } from './core/build-info';
 import { loadAssets } from './render/three/assets';
+import { approachLanes } from './data/lanes';
 
 // Install before anything else so startup and loop failures are readable.
 installGlobalErrorHandlers();
@@ -48,8 +49,14 @@ game.input.onTap = (clientX, clientY) => {
   if (slot) ui.showSlotInfo(slot);
 };
 // Exposed for the deployed-browser regression test and support diagnostics.
-(window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drGame = game;
+(window as unknown as { __drGame?: Game; __drRenderer?: Renderer; __THREE?: typeof import('three') }).__drGame = game;
 (window as unknown as { __drGame?: Game; __drRenderer?: Renderer }).__drRenderer = renderer;
+// Map/audit captures need Vector3 for projection; import once, expose here.
+import('three').then((three) => {
+  (window as unknown as { __THREE?: typeof three }).__THREE = three;
+});
+// The generated road network, for the annotated map capture.
+(game as unknown as { __lanesForMap?: () => unknown }).__lanesForMap = () => approachLanes(game.worldSize, game.keepX, game.keepY, game.save.dungeon);
 // C2: the damage gallery and a live plot, read by tests/e2e/damage.spec.ts.
 (window as unknown as { __drDamage?: (slotId?: string) => unknown }).__drDamage = (slotId?: string) => renderer.damageInfo(slotId);
 (window as unknown as { __drSync?: () => void }).__drSync = () => renderer.forceSync(game);
@@ -57,6 +64,30 @@ game.input.onTap = (clientX, clientY) => {
 (window as unknown as { __drStats?: () => ReturnType<Renderer['stats']>; __drMeasure?: () => ReturnType<Renderer['stats']> }).__drStats = () => renderer.stats();
 (window as unknown as { __drMeasure?: () => ReturnType<Renderer['stats']> }).__drMeasure = () => renderer.measure();
 (window as unknown as { __drHero?: () => ReturnType<Renderer['heroMetrics']> }).__drHero = () => renderer.heroMetrics();
+(window as unknown as { __drHeroSheet?: (armorOnly?: boolean) => string }).__drHeroSheet = (armorOnly?: boolean) => renderer.heroSheet(armorOnly);
+// D2: every category in the live scene, measured in hero heights, and the
+// occlusion fade state. `npm run check:scale` drives these in a real browser.
+(window as unknown as { __sceneAudit?: () => ReturnType<Renderer['sceneAudit']> }).__sceneAudit = () => renderer.sceneAudit();
+(window as unknown as { __drOccluders?: () => ReturnType<Renderer['occluders']> }).__drOccluders = () => renderer.occluders();
+(window as unknown as { __modelAudit?: () => ReturnType<Renderer['modelAudit']> }).__modelAudit = () => renderer.modelAudit();
+(window as unknown as { __scaleOverlay?: () => ReturnType<Renderer['scaleOverlay']> }).__scaleOverlay = () => renderer.scaleOverlay();
+// Drives the states `npm run check:scale` audits: donjon 1/5/10, full village,
+// and a wave with 60 enemies already on the field.
+(window as unknown as { __drScenario?: (name: string) => string }).__drScenario = (name: string) => {
+  if (name === 'donjon1' || name === 'donjon5' || name === 'donjon10') {
+    game.save.dungeon = name === 'donjon1' ? 1 : name === 'donjon5' ? 5 : 10;
+    game.save.coins = 1e12;
+    game.refreshAll();
+    return name;
+  }
+  if (name === 'wave60') {
+    game.enemies.length = 0;
+    for (let i = 0; i < 60; i++) game.spawnEnemy(i % 7 === 0 ? 'loup' : 'bandit', i % 4, false);
+    game.phase = 'wave';
+    return name;
+  }
+  return 'default';
+};
 audio.setMuted(!save.settings.sound);
 
 // Offline production, capped at 8 h. Credited once on load.

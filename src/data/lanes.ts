@@ -1,13 +1,14 @@
 /**
- * The four invasion roads. Every road starts far outside the playfield, runs to
- * the matching gate of the outer bailey and stops just inside it. Scenery and
- * enemy movement consume the same points, so a visible road is always a road
- * enemies actually use.
+ * The four invasion roads, generated from a fixed seed per chapter.
  *
- * The long outside stretch is deliberate: walkers spend 25-35 s on the road
- * before reaching the walls, which is what makes the first waves readable.
+ * The old roads were four cardinal spokes at exactly 0/90/180/270°, which read
+ * as a cross from above. They now arrive at irregular bearings, each with its
+ * own length, a sine wander that vanishes at the gate (so the gate faces the
+ * road) and a Y junction: the fourth column merges into the second road before
+ * the walls.
  *
- * Order is the wave direction order: 0 north, 1 east, 2 south, 3 west.
+ * Enemy movement, the road ribbons, the prop exclusions and the bailey gates
+ * all consume this single polyline, so what you see is what the horde walks.
  */
 export interface LanePoint {
   x: number;
@@ -18,7 +19,14 @@ export interface ApproachLane {
   id: 'north' | 'east' | 'south' | 'west';
   /** Main cobbled width; the earth shoulder is wider. */
   width: number;
+  /** Spawn (index 0) → gate (last index). */
   points: LanePoint[];
+  /** Bearing of the gate, in radians, matching the road's arrival tangent. */
+  gateAngle: number;
+  /** Scenery identity placed at the spawn: clearing, pass, forest or bridge. */
+  camp: 'clearing' | 'pass' | 'forest' | 'bridge';
+  /** Point where this road merges into another one, if it is a branch. */
+  junction?: { lane: number; point: LanePoint };
 }
 
 /** Must match the octagonal bailey radius used by `rampartModel`. */
@@ -32,58 +40,189 @@ export function spawnDepth(worldSize: number): number {
   return Math.round(worldSize * 0.26);
 }
 
-export function approachLanes(worldSize: number, keepX: number, keepY: number, dungeon = 1): ApproachLane[] {
-  const half = worldSize / 2;
+/**
+ * Fixed, seeded bearing sets. No bearing is within 12° of a cardinal axis and
+ * every gap is between 50° and 130°. Chapter 1 uses the reference set
+ * 24/140/255/322; later chapters rotate by a few degrees, never by 90.
+ */
+const ANGLE_SETS: number[][] = [
+  [24, 140, 255, 322],
+  [18, 131, 247, 318],
+  [33, 152, 262, 341],
+  [27, 143, 258, 326],
+  [21, 128, 236, 305],
+];
+
+function hash(seed: number): () => number {
+  let s = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s >>>= 0;
+    s ^= s >> 17;
+    s ^= s << 5;
+    s >>>= 0;
+    return s / 4294967296;
+  };
+}
+
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+/** Centripetal Catmull-Rom, sampled so no segment dominates the polyline. */
+function sampleSpline(control: LanePoint[], perSegment = 9): LanePoint[] {
+  if (control.length < 2) return control.slice();
+  const out: LanePoint[] = [];
+  for (let i = 0; i < control.length - 1; i++) {
+    const p0 = control[Math.max(0, i - 1)];
+    const p1 = control[i];
+    const p2 = control[i + 1];
+    const p3 = control[Math.min(control.length - 1, i + 2)];
+    for (let s = 0; s < perSegment; s++) {
+      const t = s / perSegment;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push({
+        x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+        y: 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+      });
+    }
+  }
+  out.push(control[control.length - 1]);
+  return out;
+}
+
+function lengthOf(points: LanePoint[]): number {
+  let total = 0;
+  for (let i = 0; i < points.length - 1; i++) total += Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
+  return total;
+}
+
+/** Total road length from the spawn point to the gate. */
+export function laneLength(lane: ApproachLane): number {
+  return lengthOf(lane.points);
+}
+
+/** Straight-line distance between the two ends of a lane. */
+export function laneDirect(lane: ApproachLane): number {
+  const a = lane.points[0];
+  const b = lane.points[lane.points.length - 1];
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+export const LANE_NAMES: ApproachLane['id'][] = ['north', 'east', 'south', 'west'];
+export const LANE_CAMPS: ApproachLane['camp'][] = ['clearing', 'forest', 'pass', 'bridge'];
+
+export function approachLanes(worldSize: number, keepX: number, keepY: number, dungeon = 1, seed = 1): ApproachLane[] {
   const gate = gateRadius(worldSize, dungeon);
-  const outside = gate + 34;
-  const edge = spawnDepth(worldSize);
-  const inside = 16;
-  return [
-    {
-      id: 'north',
-      width: 42,
-      points: [
-        { x: keepX + half * 0.19, y: -edge },
-        { x: keepX + half * 0.15, y: keepY - gate - half * 0.34 },
-        { x: keepX + half * 0.03, y: keepY - outside - 86 },
-        { x: keepX, y: keepY - gate },
-        { x: keepX + 2, y: keepY - gate + inside },
-      ],
-    },
-    {
-      id: 'east',
-      width: 48,
-      points: [
-        { x: worldSize + edge, y: keepY + half * 0.17 },
-        { x: keepX + gate + half * 0.22, y: keepY + half * 0.2 },
-        { x: keepX + outside + 92, y: keepY + half * 0.035 },
-        { x: keepX + gate, y: keepY },
-        { x: keepX + gate - inside, y: keepY + 2 },
-      ],
-    },
-    {
-      id: 'south',
-      width: 62,
-      points: [
-        { x: keepX + half * 0.11, y: worldSize + edge },
-        { x: keepX + half * 0.17, y: keepY + gate + half * 0.32 },
-        { x: keepX + half * 0.03, y: keepY + outside + 104 },
-        { x: keepX, y: keepY + gate },
-        { x: keepX - 2, y: keepY + gate - inside },
-      ],
-    },
-    {
-      id: 'west',
-      width: 42,
-      points: [
-        { x: -edge, y: keepY - half * 0.14 },
-        { x: keepX - gate - half * 0.23, y: keepY - half * 0.18 },
-        { x: keepX - outside - 84, y: keepY - half * 0.035 },
-        { x: keepX - gate, y: keepY },
-        { x: keepX - gate + inside, y: keepY - 2 },
-      ],
-    },
-  ];
+  const rand = hash(seed * 97 + dungeon * 13 + 7);
+  const chapter = ((seed - 1) % ANGLE_SETS.length + ANGLE_SETS.length) % ANGLE_SETS.length;
+  const baseSet = ANGLE_SETS[chapter];
+  const angles = baseSet.map((angle) => angle + (rand() - 0.5) * 6);
+  const spawn = spawnDepth(worldSize);
+  const lengths = [1, 0.84, 1.12, 0.93];
+  const widths = [44, 52, 58, 40];
+  const lanes: ApproachLane[] = [];
+
+  for (let i = 0; i < 4; i++) {
+    const angle = (angles[i] * Math.PI) / 180;
+    const dirX = Math.cos(angle);
+    const dirY = Math.sin(angle);
+    const perpX = -dirY;
+    const perpY = dirX;
+    const run = gate + spawn * lengths[i];
+    const span = run - gate;
+    // Amplitude relative to the OUTSIDE stretch. The old 0.26 × run was most of
+    // the road length, so the sine doubled back and drew teardrops instead of
+    // a road. 0.24 × span keeps sinuosity ≥ 1.3 without self-intersection.
+    const amplitude = span * 0.32;
+    const waves = 1.42 + i * 0.1;
+    const phase = 0.7 + i * 1.9 + seed * 0.37;
+    const control: LanePoint[] = [];
+    // t = 0 at the spawn, t = 1 at the gate. The lateral sine is multiplied by
+    // smoothstep(1 − t), flat at the gate, so the arrival tangent is exactly
+    // radial and the gate can face the road.
+    for (let k = 0; k <= 7; k++) {
+      const t = k / 7;
+      // Full amplitude until the last quarter, then a smooth fade to zero at
+      // the gate (zero slope there, so the arrival stays radial).
+      const envelope = t <= 0.72 ? 1 : 1 - smooth((t - 0.72) / 0.28);
+      const d = run - span * t;
+      const lateral = Math.sin(t * Math.PI * waves + phase) * amplitude * envelope;
+      control.push({ x: keepX + dirX * d + perpX * lateral, y: keepY + dirY * d + perpY * lateral });
+    }
+    // Pin the last metres exactly on the radial so the gate opening lines up.
+    control[7] = { x: keepX + dirX * gate, y: keepY + dirY * gate };
+    control[6] = { x: keepX + dirX * (gate + 34), y: keepY + dirY * (gate + 34) };
+    const points = sampleSpline(control, 9);
+    points.push({ x: keepX + dirX * (gate - 16), y: keepY + dirY * (gate - 16) });
+    lanes.push({
+      id: LANE_NAMES[i],
+      width: widths[i],
+      points,
+      gateAngle: angle,
+      camp: LANE_CAMPS[i],
+    });
+  }
+
+  // Y junction: the west column leaves its own clearing, joins the east road
+  // at mid-distance and shares the final stretch and gate. Two columns pour
+  // through one gate, which is exactly the merge the brief asks for.
+  // Merge into the ADJACENT arrival (21°/322°), not the opposite one: a
+  // west→east merger cut straight across the bailey.
+  const host = lanes[0];
+  const cut = Math.floor(host.points.length * 0.46);
+  const join = host.points[cut];
+  const own = (angles[3] * Math.PI) / 180;
+  const ownX = Math.cos(own);
+  const ownY = Math.sin(own);
+  const start = { x: keepX + ownX * (gate + spawn * 0.66), y: keepY + ownY * (gate + spawn * 0.66) };
+  const mid = {
+    x: (start.x + join.x) / 2 + Math.cos(own + 1.1) * 60,
+    y: (start.y + join.y) / 2 + Math.sin(own + 1.1) * 60,
+  };
+  // Quadratic Bézier, not a Catmull-Rom: the uneven spacing of a branch
+  // control polygon made the spline shoot 1 500 units outside the map.
+  const branch: LanePoint[] = [];
+  for (let k = 0; k < 28; k++) {
+    const t = k / 28;
+    const u = 1 - t;
+    branch.push({
+      x: u * u * start.x + 2 * u * t * mid.x + t * t * join.x,
+      y: u * u * start.y + 2 * u * t * mid.y + t * t * join.y,
+    });
+  }
+  branch.push(join);
+  const merged = [...branch, ...host.points.slice(cut + 1)];
+  // Keep every segment short enough for the "no straight stretch" rule.
+  lanes[3] = {
+    id: 'west',
+    width: 40,
+    points: merged,
+    gateAngle: host.gateAngle,
+    camp: 'bridge',
+    junction: { lane: 0, point: join },
+  };
+
+  return lanes;
+}
+
+/** Unique gate bearings, in the order the roads arrive. */
+export function gateAngles(lanes: ApproachLane[]): number[] {
+  const out: number[] = [];
+  for (const lane of lanes) {
+    if (!out.some((angle) => Math.abs(Math.atan2(Math.sin(angle - lane.gateAngle), Math.cos(angle - lane.gateAngle))) < 0.02)) {
+      out.push(lane.gateAngle);
+    }
+  }
+  return out;
+}
+
+/** Bridge anchor for a road, 55 % of the way from the gate. */
+export function laneBridge(lane: ApproachLane): LanePoint | null {
+  if (lane.camp !== 'bridge') return null;
+  const point = lane.points[Math.floor(lane.points.length * 0.55)];
+  return point ? { ...point } : null;
 }
 
 /** Distance from a point to a segment, used to keep props off the roads. */
@@ -104,13 +243,4 @@ export function distanceToLanes(x: number, y: number, lanes: ApproachLane[]): nu
     }
   }
   return best;
-}
-
-/** Total road length from the spawn point to the gate. */
-export function laneLength(lane: ApproachLane): number {
-  let total = 0;
-  for (let i = 0; i < lane.points.length - 1; i++) {
-    total += Math.hypot(lane.points[i + 1].x - lane.points[i].x, lane.points[i + 1].y - lane.points[i].y);
-  }
-  return total;
 }

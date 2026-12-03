@@ -162,16 +162,22 @@ export function damageState(hp: number, maxHp: number): DamageState {
 /** One hero height in world units; SCALE.md and the renderer share it. */
 export const HERO_HEIGHT = 34;
 
-/** The Donjon dominates: 8 H at level 1, 12 H at level 10. */
+/**
+ * The Donjon dominates without towering over the diorama: 4 H at level 1 and
+ * 6.5 H at level 10. The old 8→12 H keep was taller than the camera could
+ * frame, so its roof left the screen and the castle read as a wall of stone.
+ */
 export function donjonHeight(level: number): number {
   const lv = clamp(Math.round(level), 1, 10);
-  return Math.round(HERO_HEIGHT * (8 + (lv - 1) * (4 / 9)));
+  return Math.round(HERO_HEIGHT * (4 + (lv - 1) * (2.5 / 9)));
 }
 
 /** Largest horizontal dimension of the Donjon, in world units. */
 export function donjonFootprint(level: number): number {
   const lv = clamp(Math.round(level), 1, 10);
-  return Math.round(180 + (lv - 1) * 8);
+  // Wide enough that the footprint clamp never eats the height target: the
+  // kit castle is roughly square, so a 136-unit keep needs ~230 units of base.
+  return Math.round(230 + (lv - 1) * 6);
 }
 
 /**
