@@ -324,7 +324,7 @@ export class Scenery {
           // Warm the blades a few degrees toward olive: the same albedo read
           // H 107° on the CI renderer and H 103° here. Keeps the hue inside
           // the 80–105° band on both, without touching exposure.
-          grass *= vec3(1.05, 1.0, 0.86);
+          grass *= vec3(1.30, 1.13, 0.875);
           // The macro map is now only a tonal mask: the PBR grass carries the
           // colour, otherwise the painted carpet wins and the field stays flat.
           float macro = dot(diffuseColor.rgb, vec3(0.3333));
@@ -430,18 +430,23 @@ export class Scenery {
       const nx = -Math.sin(angle);
       const ny = Math.cos(angle);
       const riverPoints: { x: number; y: number }[] = [];
+      // A river, not a swimming pool: the first cut was a 104-unit straight
+      // band with hard shoulders, which read as a blue rectangle crossing the
+      // field. Half the width, a stronger double meander and a duller teal
+      // keep the bridge meaningful without repainting the meadow.
       for (let s = -1; s <= 1.0001; s += 0.125) {
+        const drift = Math.sin(s * 2.6) * 54 + Math.sin(s * 5.1 + 0.7) * 18;
         riverPoints.push({
-          x: anchor.x + nx * s * 460 + Math.cos(angle) * Math.sin(s * 3.1) * 34,
-          y: anchor.y + ny * s * 460 + Math.sin(angle) * Math.sin(s * 3.1) * 34,
+          x: anchor.x + nx * s * 460 + Math.cos(angle) * drift,
+          y: anchor.y + ny * s * 460 + Math.sin(angle) * drift,
         });
       }
       const bankMat2 = groundLayer(new THREE.MeshStandardMaterial({ color: 0x6f5a3f, roughness: 1 }), 7);
-      const bank2 = new THREE.Mesh(this.roadGeometry(riverPoints, 136, 0.2), bankMat2);
+      const bank2 = new THREE.Mesh(this.roadGeometry(riverPoints, 78, 0.2), bankMat2);
       bank2.receiveShadow = true;
       g.add(bank2);
-      const waterMat = new THREE.MeshStandardMaterial({ color: 0x2a6b80, roughness: 0.18, metalness: 0.15 });
-      const river = new THREE.Mesh(this.roadGeometry(riverPoints, 104, 0.3), groundLayer(waterMat, 8));
+      const waterMat = new THREE.MeshStandardMaterial({ color: 0x336a76, roughness: 0.2, metalness: 0.12 });
+      const river = new THREE.Mesh(this.roadGeometry(riverPoints, 54, 0.3), groundLayer(waterMat, 8));
       river.receiveShadow = true;
       g.add(river);
       const bridge = new GeoBuilder();

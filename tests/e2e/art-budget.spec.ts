@@ -35,7 +35,24 @@ async function ready(page: import('@playwright/test').Page, url: string): Promis
     return !!w.__drRenderer && !!w.__drMeasure;
   });
   await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 90_000 });
-  await page.waitForTimeout(1500);
+  // The camera eases from its spawn position to the hero. Screenshotting 1.5 s
+  // after boot caught that flight on a slow runner, so the palette sample
+  // depended on frame rate (measured mean saturation swung 0.288–0.354). Wait
+  // until the camera height stops changing: every run then samples the same
+  // composition.
+  await page.waitForFunction(
+    () => {
+      const w = window as unknown as { __drRenderer?: { camera?: { position?: { y?: number } } }; __drCamY?: number };
+      const y = w.__drRenderer?.camera?.position?.y;
+      if (typeof y !== 'number' || y <= 1) return false;
+      const previous = w.__drCamY;
+      w.__drCamY = y;
+      return typeof previous === 'number' && Math.abs(previous - y) < 0.02;
+    },
+    null,
+    { timeout: 60_000, polling: 400 },
+  );
+  await page.waitForTimeout(600);
 }
 
 test('palette adulte à l’ouverture', async ({ page }) => {
