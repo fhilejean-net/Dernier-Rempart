@@ -198,7 +198,9 @@ test.describe('version déployée', () => {
           const delta = now - last;
           if (delta >= 0) accrued += delta;
           last = now;
-          if (frames >= 4 || performance.now() - w0 > 10_000) resolve();
+          // 12 frames, not 4: on a software runner a single frame delta is
+          // 30–80 ms, and a 4-frame sample made the upper bound a coin flip.
+          if (frames >= 12 || performance.now() - w0 > 10_000) resolve();
           else requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
@@ -211,7 +213,9 @@ test.describe('version déployée', () => {
       rate.sim,
       `${rate.sim.toFixed(2)} s simulées pour ${rate.wall.toFixed(2)} s réelles (${rate.frames} frames, budget ${budget.toFixed(2)} s)`,
     ).toBeGreaterThanOrEqual(budget * 0.8);
-    expect(rate.sim, 'la simulation ne dépasse pas le temps réel').toBeLessThanOrEqual(rate.wall * 1.1 + 0.2);
+    // One frame of margin: the first/last delta can straddle the sampling
+    // window, but the world must still never run seconds ahead of real time.
+    expect(rate.sim, 'la simulation ne dépasse pas le temps réel').toBeLessThanOrEqual(rate.wall * 1.1 + 0.3);
     expect(errors).toEqual([]);
 
     // The 3D layer must really be WebGL, not a fallback canvas.

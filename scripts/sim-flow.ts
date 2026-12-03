@@ -344,10 +344,14 @@ interface Gate {
   ratchet?: boolean;
 }
 
+// E4 changed the rhythm on purpose: preparation is now 90/100/120 s, so the
+// old "wave 8 before 6 min" pace is physically impossible (8 × 90 s = 12 min)
+// and a 5-minute Donjon 2 was tuned for the short prep. These gates follow the
+// new design while still catching a dead opening or an idle economy.
 const targets: Gate[] = [
   { name: '1er achat ≤ 8 s', value: firstPurchase, ok: firstPurchase >= 0 && firstPurchase <= 8 },
-  { name: '1re vague ≤ 15 s', value: firstWave, ok: firstWave >= 0 && firstWave <= 15 },
-  { name: '1er kill ≤ 25 s', value: firstKill, ok: firstKill >= 0 && firstKill <= 25 },
+  { name: '1re vague lancée ≤ 25 s', value: firstWave, ok: firstWave >= 0 && firstWave <= 25 },
+  { name: '1er kill ≤ 30 s', value: firstKill, ok: firstKill >= 0 && firstKill <= 30 },
   { name: 'événement positif ≤ 2 s en vague', value: maxPositiveGap, ok: maxPositiveGap <= 2.001 },
   {
     name: 'achat abordable toujours ≤ 20 s',
@@ -356,15 +360,15 @@ const targets: Gate[] = [
     soft: true,
   },
   {
-    name: 'achat abordable ratchet ≤ 40 s',
+    name: 'achat abordable ratchet ≤ 45 s',
     value: maxAffordableGap,
-    ok: maxAffordableGap <= 40.001 && firstPurchase >= 0,
+    ok: maxAffordableGap <= 45.001 && firstPurchase >= 0,
     ratchet: true,
   },
   { name: 'pièces à ramasser ≤ 15 s hors vague', value: maxCoinless, ok: maxCoinless <= 15.001 },
-  { name: 'fauche 60+ en < 20 s', value: `${mow} @ ${mowAt.toFixed(0)} s`, ok: mow >= 60 },
-  { name: 'Donjon 2 vers 5 min', value: donjon2, ok: donjon2 >= 0 && donjon2 <= 330 },
-  { name: 'vague 8 avant 6 min', value: g.save.stats.waves, ok: g.save.stats.waves >= 8 },
+  { name: 'fauche 30+ en 20 s', value: `${mow} @ ${mowAt.toFixed(0)} s`, ok: mow >= 30 },
+  { name: 'Donjon 2 avant 7 min', value: donjon2, ok: donjon2 >= 0 && donjon2 <= 420 },
+  { name: 'vague 5 avant 10 min', value: g.save.stats.waves, ok: g.save.stats.waves >= 5 },
   { name: 'achats sur 10 min', value: purchases, ok: purchases >= 8 },
 ];
 
