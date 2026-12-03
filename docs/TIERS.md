@@ -107,7 +107,7 @@ cumulatives. `aggressive` = pointes, plaques, armes, bannières de guerre ;
 | Palier | Pièces ajoutées (cumulatif) |
 | --- | --- |
 | P2 | Échelle de puits — aggressive ; Bloc de minerai — aggressive |
-| P3 | Wagonnet sur rails — techno ; « Piecs de boisage » — aggressive *(coquille dans la source, à corriger en « Pièces »)* |
+| P3 | Wagonnet sur rails — techno ; Pièces de boisage — aggressive |
 | P4 | Treuil de puits — techno ; Étai de pierre — aggressive |
 | P5 | Cabestan de mine — techno ; Veines lumineuses — techno |
 

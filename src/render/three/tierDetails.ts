@@ -80,7 +80,7 @@ const TIERS: Record<BuildingType, [Spec, Spec, Spec, Spec, Spec, Spec, Spec, Spe
     ['ladder', 'aggressive', 'Échelle de puits', 0.26, 0.3, 0.22, 0.1],
     ['resource_stone', 'aggressive', 'Bloc de minerai', 0.09, -0.32, 0.2, 0.5],
     ['crate_long_A', 'techno', 'Wagonnet sur rails', 0.08, 0.28, -0.2, 0.1],
-    ['bucket_arrows', 'aggressive', 'Piecs de boisage', 0.08, -0.3, -0.18, 0.3],
+    ['bucket_arrows', 'aggressive', 'Pièces de boisage', 0.08, -0.3, -0.18, 0.3],
     ['building_lumbermill_saw_blue', 'techno', 'Treuil de puits', 0.16, 0.16, 0.04, 0.5],
     ['fence_stone_straight', 'aggressive', 'Étai de pierre', 0.1, -0.24, -0.3, Math.PI / 2],
     ['building_watermill_wheel_blue', 'techno', 'Cabestan de mine', 0.22, 0.32, 0.28, 0.2],

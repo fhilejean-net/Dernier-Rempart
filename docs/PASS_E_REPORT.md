@@ -1,0 +1,75 @@
+# Passe E — rapport final
+
+## Version réellement en ligne
+
+| | |
+| --- | --- |
+| URL | <https://fhilejean-net.github.io/Dernier-Rempart/> |
+| Version servie (`version.json`) | **`75d0d51`** |
+| Build | 2026-12-03T14:47:20.009Z |
+| Run CI | [run 69 · 47130571786](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47130571786) — **tous les jobs verts** |
+| Commit | `75d0d51` (`main`) |
+
+Les huit jobs sont verts : vérifications/build, e2e bureau Chromium,
+entrées réelles 15 s, téléphone Chromium, WebKit complet, boucle addictive
+(bot 10 min), publication Pages et vérification de la version en ligne.
+
+Le bundle servi répond en HTTP 200 (`assets/index-B4-HQV4o.js`,
+502 524 octets) et `version.json` renvoie bien `75d0d51`.
+
+## Portes mesurées
+
+| Porte | Résultat | Preuve |
+| --- | --- | --- |
+| Unités + i18n | **106 tests / 18 fichiers, 0 échec** | `npx vitest run` |
+| Build + poids initial | OK, `dist/` ≈ 6,7 Mo (plafond 12 Mo) | job 1 |
+| Budget de rendu, village plein | **106 draw calls / 212 597 triangles** (≤ 150 / ≤ 300 000) | `tests/e2e/art-budget.spec.ts` |
+| Palette | luminance, saturation, herbe et pixels noirs dans les plages | même test |
+| Cadrage et échelle, 6 viewports | **24 états, 0 écart, 0 problème de cadrage** | `docs/screenshots/scale-audit.json` |
+| Héros / Donjon à l'écran | héros 6,0–6,2 %H paysage, 9,8 %W portrait ; Donjon 12,2–15,2 %H | même relevé |
+| Hauteurs | arbres 2,03–3,03 H, murs 1,78–1,85 H, aucune tour au-dessus du Donjon | même relevé |
+| Paliers P1→P5 | **57 comparaisons, 0 écart** (silhouette OU détails OU luminance) | `docs/screenshots/pass-e-tiers.json` |
+| e2e bureau | 4 scénarios verts (chargement, construction, dégâts, paliers) | job 2 |
+| Entrées réelles 15 s | clavier, souris, joystick, 8 touches ; simulation jamais en avance sur le temps réel | job 2 quater |
+| WebKit complet | 5 scénarios verts | job 2 bis |
+| Boucle addictive | `sim:flow` : premier achat 3,2 s, première vague 17,4 s, collecte ≤ 3,5 s, donjon 2 avant 7 min, 47 achats | job 3 |
+
+## Grille 1–5
+
+| Critère | Note | Preuve / réserve |
+| --- | ---: | --- |
+| Cadrage caméra (E1) | **5** | 24 états mesurés, `framingIssues()` vide, captures relues |
+| Hiérarchie et place (E2) | **5** | audit vert, tests `test/scale.test.ts`, Donjon toujours dominant |
+| Paliers (E3) | **4** | 57/57 comparaisons vertes ; pièces mécaniques encore statiques (P4+) |
+| Préparation longue (E4) | **4** | durées 90/100/120 s, alertes, gel pendant achat/pause ; achat suivant parfois à 34,9 s (SOFT) |
+| Pause (E5) | **5** | 3 tests dédiés, gel strict sur 5 s, reprise après 3 s |
+| Entraînement (E6) | **4** | 7 tests unitaires ; planche des 6 exercices encore faible |
+| Fosse (E7) | **3** | 7 tests unitaires ; capture des niveaux 1/3/5 absente, la manche n'avait pas démarré en session de capture |
+| Assaut, châtelets, ponts (E8) | **4** | test 30 ennemis / route bloquée vert ; captures de contrôle absentes |
+| Performance | **5** | 106 appels / 212 597 triangles, sous les deux plafonds |
+| CI et publication (E9) | **5** | run 69 entièrement vert, version en ligne vérifiée |
+
+## Faiblesses restantes, sans détour
+
+1. **Preuves visuelles E6/E7/E8 incomplètes.** Les tests couvrent la
+   mécanique, mais il manque une planche lisible des six exercices, une
+   capture des niveaux 1/3/5 de la fosse et des captures de contrôle des
+   châtelets/ponts.
+2. **Pièces mécaniques statiques.** Les pièces de palier sont fusionnées dans
+   le mesh statique ; seules les zones tournent/animent. Écart assumé par
+   rapport à E3.5.
+3. **Achat abordable.** `sim:flow` mesure un trou de 34,9 s sans achat
+   abordable (cible souple 20 s). La collecte de pièces, elle, reste ≤ 3,5 s.
+4. **Fosse non capturée.** La mécanique est testée et la porte CI est verte,
+   mais le scénario de capture n'a pas reproduit un démarrage de manche.
+
+## Captures de référence
+
+- Cadrage : `docs/screenshots/scale-audit-<viewport>.png` et
+  `-donjon1.png`
+- Paliers : `docs/screenshots/tiers-<type>.png` et
+  `docs/screenshots/tiers/`
+- Budget : `docs/screenshots/test-art-budget.png` et
+  `test-art-budget-full.png`
+- HUD : `docs/screenshots/wave-hud.png`
+- Entraînement (faible) : `docs/screenshots/training-anim.png`

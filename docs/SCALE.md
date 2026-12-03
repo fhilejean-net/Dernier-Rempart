@@ -88,10 +88,9 @@ plus de terrain, pas des objets plus gros.
 | Zoom manuel (molette / pincement) | ×0,7 à ×1,4 |
 | Occlusion | fondu des bâtiments qui masquent le héros |
 
-Dernier relevé local avec la vraie caméra (`?debug=village`, 1280 × 720,
-`window.__sceneAudit()`) : héros **6,22 %** de la hauteur, Donjon **12,34 %**,
-`framingIssues()` vide. Ces valeurs sont à re-mesurer sur les six viewports
-avant de clore E1.
+Dernier relevé complet des six viewports (3 décembre 2026) : héros
+**6,0–6,2 %** de la hauteur en paysage et **9,8 %** de la largeur en portrait,
+Donjon **12,2–15,2 %** de la hauteur, `framingIssues()` vide partout.
 
 ### Viewports de la porte CI
 
@@ -110,13 +109,12 @@ Chaque passage écrit `docs/screenshots/scale-audit-<viewport>.png`, avec les
 boîtes projetées, les hauteurs en H, les emprises et les pourcentages écran.
 La porte échoue si `framingIssues()` n'est pas vide.
 
-**État actuel** : `scripts/check-scale.mjs` couvre bien les six viewports et
-bloque sur `issues`, `framing` et `hierarchy`. Les douze captures
-(`scale-audit-<viewport>.png` et `-donjon1.png`) existent. Le dernier relevé
-(`docs/screenshots/scale-audit.json`) n'est toutefois **pas vert** : arbres à
-3,13–3,16 H pour un plafond de 3,05 H dans le script, et mur d'enceinte à
-2,03 H sur les états `village`/`wave60`. Ces deux écarts sont à corriger dans
-le code avant de déclarer E1/E2 verts.
+**État au 3 décembre 2026** : `scripts/check-scale.mjs` couvre les six
+viewports et bloque sur `issues`, `framing` et `hierarchy`. Le relevé
+`docs/screenshots/scale-audit.json` contient 24 états, **0 écart** et
+**0 problème de cadrage** : arbres 2,03–3,03 H, murs d'enceinte 1,78–1,85 H
+(sous le plafond de 2 H), aucune tour au-dessus du Donjon. Les douze captures
+`scale-audit-<viewport>.png` / `-donjon1.png` sont à jour.
 
 ## Mesure réelle
 
