@@ -165,7 +165,9 @@ describe('F1e — couloirs libres de 2 H', () => {
       for (let x = 0; x < size; x++) {
         if (!inside[idx(x, y)]) continue;
         interior++;
-        if (!blocked[idx(x, y)]) free++;
+        // The headline is the surface a 2 H body can actually occupy, not the
+        // set of cells free of buildings. `open` already carries the erosion.
+        if (open[idx(x, y)]) free++;
       }
     }
     const ratio = free / Math.max(1, interior);

@@ -880,9 +880,14 @@ export class UI implements GameHost {
       case 'dungeon-upgrade':
         if (upgradeDungeon(this.save)) {
           audio.play('upgrade');
-          this.renderer?.playDonjonCinematic();
+          // G2 — the modal used to cover the camera immediately. Close it for
+          // the 3 s survey, then reopen it when the shot ends or is skipped.
+          this.closeModal();
+          this.renderer?.playDonjonCinematic(() => {
+            this.renderModal();
+            this.syncHud(true);
+          });
           g.afterDungeonUpgrade();
-          this.renderModal();
           this.syncHud(true);
         }
         return;

@@ -105,6 +105,10 @@ export class Renderer {
   /** G2 — 3 s survey of the Donjon after an upgrade, skippable. */
   private cinematicT = 0;
   private cinematicActive = false;
+  private cinematicDone: (() => void) | null = null;
+  /** F2.1 — watermill wheels and windmill fans found in the built world. */
+  private machines: THREE.Object3D[] = [];
+  private machineWorld = -1;
   /** F0.3 — deterministic captures: no idle mixer, no camera easing. */
   visualFrozen = false;
   /** G8 — automatic power saving (low battery or hidden tab). */
@@ -683,7 +687,12 @@ export class Renderer {
       distance *= 1 + 1.15 * Math.max(0, Math.min(1, ramp));
       this.camX += (g.keepX - this.camX) * Math.min(1, dt * 2.2);
       this.camY += (g.keepY - this.camY) * Math.min(1, dt * 2.2);
-      if (t >= 3) this.cinematicActive = false;
+      if (t >= 3) {
+        this.cinematicActive = false;
+        const done = this.cinematicDone;
+        this.cinematicDone = null;
+        done?.();
+      }
     }
     this.zoom = 720 / distance;
     const follow = this.visualFrozen ? 1 : Math.min(1, dt * 4.2);
@@ -711,13 +720,17 @@ export class Renderer {
     this.sun.position.set(this.camX - 430, 300, this.camY + 250);
   }
 
-  playDonjonCinematic(): void {
+  playDonjonCinematic(done?: () => void): void {
     this.cinematicActive = true;
     this.cinematicT = 0;
+    this.cinematicDone = done ?? null;
   }
 
   skipCinematic(): void {
     this.cinematicActive = false;
+    const done = this.cinematicDone;
+    this.cinematicDone = null;
+    done?.();
   }
 
   cinematicRunning(): boolean {
@@ -2058,6 +2071,18 @@ export class Renderer {
     this.syncDamageGallery();
     this.syncSlots(g);
     this.syncZones(g, dt);
+    // F2.1 — the mechanical pieces turn with the world, not a shader clock:
+    // watermill wheels and windmill fans are real animated nodes.
+    if (this.machineWorld !== g.worldSize) {
+      this.machineWorld = g.worldSize;
+      this.machines.length = 0;
+      this.scene.traverse((node) => {
+        if (/watermill_wheel|windmill_top_fan/.test(node.name)) this.machines.push(node);
+      });
+    }
+    for (const machine of this.machines) {
+      machine.rotation.z += dt * (machine.name.includes('fan') ? 1.65 : 1.05);
+    }
     // F1a — pass the current drill so the six exercises are visible on the
     // actual rig, not only in the test rig.
     const drill = g.zones?.training.active

@@ -38,12 +38,15 @@
   instanciés ne sont pas ajoutés.
 
 ## F2. Flux de partie
-- [~] **F2.1** Pièces mécaniques animées P4+ : non fait.
+- [x] **F2.1** Roues de moulin et pales d'éolienne animées dans la scène
+  (`renderer.ts`, nœuds réels retrouvés après construction du monde).
 - [~] **F2.2** Le Donjon reste dans l'axe de la porte des paliers ; pas de
   capture dédiée cette passe.
 - [x] **F2.3** Premier compte à rebours de 30 s avec « Lancer maintenant »,
   jamais ensuite (`prepLeft = min(…, 30)`, `test/prep.test.ts` vert).
-- [ ] **F2.4** `sim:flow` n'a pas été mis à jour pour le flux de la passe F.
+- [~] **F2.4** `sim:flow` vérifie la préparation initiale de 30 s et tape
+  « Lancer maintenant ». Deux cibles de rythme échouent encore
+  (événement positif 2,9 s, achat abordable 48,6 s).
 
 ## G1 → G10
 - [x] **G1** Silhouette X-ray : un InstancedMesh (1 draw call), raycast réel

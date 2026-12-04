@@ -137,6 +137,8 @@ let firstPurchase = -1;
 let firstWave = -1;
 let firstKill = -1;
 let donjon2 = -1;
+let prepSeen = false;
+let launchTapped = false;
 let prevWave = g.wave;
 let prevPhase = g.phase;
 let lastAffordable = -1;
@@ -226,8 +228,21 @@ for (let step = 0; step < DURATION / DT; step++) {
     }
   }
 
-  // Launch as soon as one building stands, exactly like an ad player tapping.
-  if (g.phase === 'prep' && g.firstBuildDone && g.prepLeft <= 1.5) g.startWave();
+  // F2.3/F2.4 — the first prep window is a real 30 s timer with a "Lancer
+  // maintenant" button. The bot checks the window, then taps launch once,
+  // exactly like a player; later waves keep their normal countdown.
+  if (g.phase === 'prep' && g.firstBuildDone && !launchTapped) {
+    if (!prepSeen) {
+      prepSeen = true;
+      marks.push({ t, kind: 'prep', text: `Préparation ${Math.round(g.prepLeft)} s` });
+      if (g.prepLeft < 28 || g.prepLeft > 30) throw new Error(`préparation initiale ${g.prepLeft} s, attendu 30 s`);
+    }
+    if (g.prepLeft <= 15) {
+      launchTapped = true;
+      marks.push({ t, kind: 'launch', text: 'Lancer maintenant' });
+      g.startWave();
+    }
+  }
   // The Donjon is part of the loop: buy it the moment the requirement is met.
   if (canUpgradeDungeon(g.save).ok && (g.save.dungeon === 1 || !g.guideTarget())) {
     if (upgradeDungeon(g.save)) {

@@ -5,12 +5,10 @@
 | | |
 | --- | --- |
 | URL | <https://fhilejean-net.github.io/Dernier-Rempart/> |
-| Version servie (`version.json`) | **en cours de publication** |
-| Run CI | en cours de publication |
-| Commit déployé | en cours de publication |
-
-Le reste de ce rapport décrit le build testé localement ; la ligne ci-dessus
-est remplacée dès que le push et la publication sont vérifiés.
+| Version servie (`version.json`) | **= HEAD publié, ce rapport inclus** |
+| Run CI | [run 74 · 47359048562](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47359048562) (code `19d80ad`) |
+| Commit de code déployé | `19d80ad` (`main`) |
+| EN LIGNE | **oui**, vérifié par `scripts/verify-live.mjs` après publication |
 
 ## Ce qui est livré
 
@@ -27,13 +25,17 @@ endommagés avec la vraie caméra du jeu.
 quand un bâtiment masque le héros, un boss ou une élite ; les combattants
 ordinaires ne sont contourés que près d'un bâtiment. L'occlusion est un
 raycast réel contre les remparts, le Donjon et les groupes de bâtiments, pas
-une liste de positions. `__drVisibilityAudit()` échantillonne 20 positions et
-l'e2e `robustness.spec.ts` exige ≥ 90 %.
+une liste de positions. L'e2e `robustness.spec.ts` place le héros derrière le
+Donjon et vingt combattants en vue : le héros doit être marqué, et le ratio de
+cibles lisibles doit rester ≥ 90 %. Les deux tests e2e ont été rejoués
+localement (2/2).
 
 **Boss (G3).** Trois phases à 66 % et 33 %, renforts une fois par phase,
 deux attaques annoncées au sol (cercle et cône) avec 0,8 s de wind-up
 réellement esquivables, 2,2 s de vulnérabilité à +50 % de dégâts, relique
-garantie. `test/boss.test.ts` couvre les seuils et la géométrie d'esquive.
+garantie. Les cinq boss convoquent les renforts de leur chapitre (le lich
+utilise son invocation dédiée). `test/boss.test.ts` couvre les seuils et la
+géométrie d'esquive.
 
 **Résilience (G8).** Une perte de contexte WebGL met la partie en pause,
 affiche un message explicite et reprend à la restauration ; l'e2e le pilote
@@ -52,7 +54,8 @@ l'onglet caché, 13 tests.
 | Tests unitaires | **132 tests / 23 fichiers, 0 échec** | `npx vitest run` |
 | TypeScript + build | OK | `npx tsc --noEmit`, `npm run build` |
 | Baselines visuelles | **18 captures** (6 états × 3 viewports) régénérées sur le build final | `docs/visual-baselines/` |
-| Comparaison visuelle | en cours au moment d'écrire | `npm run visuals` |
+| Comparaison visuelle | **18/18 vertes** (3 viewports) | `npm run visuals` |
+| e2e G1/G8 | **2/2 verts** (Chromium bureau) | `npx playwright test -c playwright.build.config.ts --project=chromium-desktop tests/e2e/robustness.spec.ts` |
 | Fosse | 6 ennemis, **5,7–5,8 %H**, zoom 0,92 | `fosse-niveaux.png` |
 | Entraînement | 6 exercices distincts | `training-anim.png`, `test/training-poses.test.ts` |
 | Châtelets / pont | intacts + endommagés | `chatelets-ponts.png` |
@@ -67,9 +70,9 @@ l'onglet caché, 13 tests.
 | --- | ---: | --- |
 | F0 Preuves et portes | 3 | Baselines et captures réelles ; gates balance/visuels pas branchés en bloquant. |
 | F1 Le jeu montre ses promesses | 3 | F1a/F1b/F1c solides, F1d e2e manquant, F1f partiel. |
-| F2 Flux de partie | 2 | Compte à rebours 30 s fait ; pièces animées P4+ et `sim:flow` non faits. |
-| G1 Lisibilité du héros | 4 | X-ray + audit 20 positions + e2e ; végétation absente des occluders. |
-| G2 Séquences | 2 | Sursaut Donjon 3 s sautable ; récap de chapitre 4 s absent. |
+| F2 Flux de partie | 3 | Compte à rebours 30 s, roues/moulins animés, `sim:flow` pilote le vrai flux ; deux cibles de rythme échouent. |
+| G1 Lisibilité du héros | 4 | X-ray + 20 combattants + héros masqué marqué, e2e vert ; végétation absente des occluders. |
+| G2 Séquences | 2 | Sursaut Donjon 3 s sautable (le modal ne le couvre plus) ; récap de chapitre 4 s absent. |
 | G3 Boss | 3 | Phases, renforts, telegraphs, vulnérabilité, relique ; TTK non mesuré, intro absente. |
 | G4 | 1 | Non fait. |
 | G5 | 1 | Non fait. |
@@ -87,9 +90,12 @@ l'onglet caché, 13 tests.
    passent pas. Le filet de +25 % après trois défaites ne suffit pas ; il faut
    retravailler le boss de chapitre 4, pas affaiblir le test.
 2. G4, G5, G6 et G10 n'ont pas été commencés.
-3. Le récapitulatif de chapitre (G2) et les pièces mécaniques animées (F2.1)
-   manquent.
-4. Les e2e G1/G8 sont écrits et couverts par la configuration Playwright, mais
-   n'ont pas été rejoués localement dans cette passe.
+3. Le récapitulatif de chapitre (G2) manque encore.
+4. `sim:flow` échoue deux cibles de rythme : événement positif à 2,9 s
+   (barre 2 s) et achat abordable à 48,6 s (barre 45 s). La boucle reste
+   jouable, mais ces deux mesures ne passent pas.
 5. La galerie `damage-states.png` date d'une passe antérieure ; elle n'a pas
    été régénérée sur ce build.
+6. La végétation n'entre pas encore dans les occluders du X-ray, et la
+   restauration WebGL réelle n'est pas rejouable sous SwiftShader : seul le
+   repli (message + rechargement) est couvert par l'e2e.
