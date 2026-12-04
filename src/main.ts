@@ -147,6 +147,9 @@ import('three').then((three) => {
   return { enemies: game.enemies.length, hero: [game.hero.x, game.hero.y] };
 };
 (window as unknown as { __drPowerSave?: () => boolean }).__drPowerSave = () => renderer.powerSave;
+// F2.1 — how many mechanical nodes the built world actually kept, and where
+// the first one points; the e2e asserts the wheel turns between two frames.
+(window as unknown as { __drMachines?: () => { count: number; angle: number } }).__drMachines = () => renderer.machineState();
 (window as unknown as { __drMeasure?: () => ReturnType<Renderer['stats']> }).__drMeasure = () => renderer.measure();
 (window as unknown as { __drHero?: () => ReturnType<Renderer['heroMetrics']> }).__drHero = () => renderer.heroMetrics();
 (window as unknown as { __drHeroSheet?: (armorOnly?: boolean) => string }).__drHeroSheet = (armorOnly?: boolean) => renderer.heroSheet(armorOnly);

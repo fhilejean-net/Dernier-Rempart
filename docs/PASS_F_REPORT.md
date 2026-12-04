@@ -70,7 +70,7 @@ l'onglet caché, 13 tests.
 | --- | ---: | --- |
 | F0 Preuves et portes | 3 | Baselines et captures réelles ; gates balance/visuels pas branchés en bloquant. |
 | F1 Le jeu montre ses promesses | 3 | F1a/F1b/F1c solides, F1d e2e manquant, F1f partiel. |
-| F2 Flux de partie | 3 | Compte à rebours 30 s, roues/moulins animés, `sim:flow` pilote le vrai flux ; deux cibles de rythme échouent. |
+| F2 Flux de partie | 2 | Compte à rebours 30 s et `sim:flow` pilote le vrai flux ; pièces animées non livrées, deux cibles de rythme échouent. |
 | G1 Lisibilité du héros | 4 | X-ray + 20 combattants + héros masqué marqué, e2e vert ; végétation absente des occluders. |
 | G2 Séquences | 2 | Sursaut Donjon 3 s sautable (le modal ne le couvre plus) ; récap de chapitre 4 s absent. |
 | G3 Boss | 3 | Phases, renforts, telegraphs, vulnérabilité, relique ; TTK non mesuré, intro absente. |
@@ -90,7 +90,8 @@ l'onglet caché, 13 tests.
    passent pas. Le filet de +25 % après trois défaites ne suffit pas ; il faut
    retravailler le boss de chapitre 4, pas affaiblir le test.
 2. G4, G5, G6 et G10 n'ont pas été commencés.
-3. Le récapitulatif de chapitre (G2) manque encore.
+3. Le récapitulatif de chapitre (G2) et les pièces mécaniques animées (F2.1)
+   manquent : le nœud de roue n'est pas retrouvé dans le village construit.
 4. `sim:flow` échoue deux cibles de rythme : événement positif à 2,9 s
    (barre 2 s) et achat abordable à 48,6 s (barre 45 s). La boucle reste
    jouable, mais ces deux mesures ne passent pas.

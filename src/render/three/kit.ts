@@ -103,6 +103,11 @@ function place(
   const scaled = measure(group);
   group.position.set(x - (scaled.min.x + scaled.max.x) / 2, -scaled.min.y, z - (scaled.min.z + scaled.max.z) / 2);
   group.rotation.y = rotY;
+  // F2.1 — keep the asset key on the node (and its meshes): the merge step
+  // and the renderer both need to find turning wheels by name.
+  group.traverse((node) => {
+    node.name = name;
+  });
   return group;
 }
 
@@ -115,6 +120,13 @@ export function collapse(holder: THREE.Group): void {
   holder.updateMatrixWorld(true);
   const meshes: THREE.Mesh[] = [];
   holder.traverse((child) => {
+    // F2.1 — a turning wheel must survive the merge as its own node. Keep it
+    // (and everything under it) out of the collapsed batch; the rest merges.
+    let cursor: THREE.Object3D | null = child;
+    while (cursor && cursor !== holder) {
+      if (/watermill_wheel|windmill_top_fan/.test(cursor.name)) return;
+      cursor = cursor.parent;
+    }
     if (child instanceof THREE.Mesh && !Array.isArray(child.material)) meshes.push(child);
   });
   if (meshes.length < 2) return;

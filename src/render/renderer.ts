@@ -720,6 +720,11 @@ export class Renderer {
     this.sun.position.set(this.camX - 430, 300, this.camY + 250);
   }
 
+  /** F2.1 test hook: retained machines and the first one's current angle. */
+  machineState(): { count: number; angle: number } {
+    return { count: this.machines.length, angle: this.machines[0]?.rotation.z ?? 0 };
+  }
+
   playDonjonCinematic(done?: () => void): void {
     this.cinematicActive = true;
     this.cinematicT = 0;

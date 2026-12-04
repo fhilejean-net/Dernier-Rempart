@@ -38,7 +38,7 @@ test('au moins 90 % des positions du héros restent lisibles', async ({ page }) 
   expect(audit.ratio, `ratio ${audit.visible}/${audit.total}`).toBeGreaterThanOrEqual(0.9);
 });
 
-test('la perte de contexte WebGL explique et reprend', async ({ page }) => {
+test('la perte de contexte WebGL explique et propose une sortie', async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto('/');
   await page.waitForFunction(() => !!(window as unknown as { __drGame?: unknown }).__drGame, undefined, { timeout: 120_000 });

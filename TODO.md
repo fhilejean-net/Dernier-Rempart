@@ -38,8 +38,8 @@
   instanciés ne sont pas ajoutés.
 
 ## F2. Flux de partie
-- [x] **F2.1** Roues de moulin et pales d'éolienne animées dans la scène
-  (`renderer.ts`, nœuds réels retrouvés après construction du monde).
+- [ ] **F2.1** Pièces mécaniques animées P4+ : le nœud `building_watermill_wheel_blue`
+  n'est pas retrouvé dans le village construit ; animation non livrée.
 - [~] **F2.2** Le Donjon reste dans l'axe de la porte des paliers ; pas de
   capture dédiée cette passe.
 - [x] **F2.3** Premier compte à rebours de 30 s avec « Lancer maintenant »,
