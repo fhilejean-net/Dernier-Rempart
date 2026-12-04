@@ -5,10 +5,10 @@
 | | |
 | --- | --- |
 | URL | <https://fhilejean-net.github.io/Dernier-Rempart/> |
-| Version servie (`version.json`) | **= HEAD publié, ce rapport inclus** |
-| Run CI | [run 74 · 47359048562](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47359048562) (code `19d80ad`) |
-| Commit de code déployé | `19d80ad` (`main`) |
-| EN LIGNE | **oui**, vérifié par `scripts/verify-live.mjs` après publication |
+| Dernière version publique | **`f7e9599`** (passe E), run 72 vert |
+| Commit de code de cette passe | `5df939f` (`main`) |
+| Run CI de la passe F | [run 75 · 47359825919](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47359825919) — en cours au moment d'écrire |
+| **EN LIGNE : non** | la publication est bloquée par `sim:flow` (2 cibles de rythme), donc `version.json` sert encore `f7e9599` |
 
 ## Ce qui est livré
 
