@@ -107,7 +107,23 @@ await page.evaluate(() => {
   g.paused = true;
 });
 await page.waitForTimeout(1400);
+// Capture-only marker: the ring must be readable as centred on the tower.
+await page.evaluate(() => {
+  const g = window.__drGame;
+  const r = window.__drRenderer;
+  const THREE = window.__THREE;
+  const slot = g.slots.find((s) => s.id === g.__rangeSlot);
+  if (!slot) return;
+  const p = new THREE.Vector3(slot.x, 64, slot.y).project(r.camera);
+  const node = document.createElement('div');
+  node.className = 'pass-g-spot';
+  node.style.cssText = `position:fixed;left:${((p.x + 1) / 2) * innerWidth}px;top:${((1 - p.y) / 2) * innerHeight}px;transform:translate(-50%,-50%);z-index:9999;color:#ffe08a;font:600 12px/1.2 system-ui,sans-serif;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000;`;
+  node.innerHTML = '<div style="width:14px;height:14px;margin:0 auto 3px;border:2px solid #ffe08a;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.5)"></div>tour';
+  document.body.appendChild(node);
+});
+await page.waitForTimeout(300);
 await shot('g-defense-range', 'Défense — portée réelle visible dans le cercle');
+await page.evaluate(() => document.querySelector('.pass-g-spot')?.remove());
 
 // 5 — one plot up close: the king beside a house, to read the new height.
 await page.evaluate(() => {

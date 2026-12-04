@@ -147,14 +147,13 @@ function spawnCoin(g: Game, x: number, y: number, value: number, vx: number, vy:
  * nothing positive happening in the middle of a wave. The drip coin is laid
  * at rest next to the king, inside the base magnet, and picked up immediately.
  */
-export function spawnAmbientCoin(g: Game, x: number, y: number, value: number): boolean {
+export function spawnAmbientCoin(g: Game, x: number, y: number, value: number): void {
   const before = g.coins.length;
   spawnCoin(g, x, y, value, 0, 0, false);
-  if (g.coins.length === before) return false;
+  if (g.coins.length === before) return;
   const c = g.coins[g.coins.length - 1];
   c.grounded = true;
   c.vy = 0;
-  return true;
 }
 
 export function spawnCoinBurst(g: Game, x: number, y: number, totalValue: number, pieces: number): void {

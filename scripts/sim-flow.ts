@@ -246,10 +246,10 @@ for (let step = 0; step < DURATION / DT; step++) {
       marks.push({ t, kind: 'prep', text: `Préparation ${Math.round(g.prepLeft)} s` });
       if (g.prepLeft < 28 || g.prepLeft > 30) throw new Error(`préparation initiale ${g.prepLeft} s, attendu 30 s`);
     }
-    // The scripted king waits until the opening has been shown (prepLeft is
-    // checked at 30 s) and then taps early enough that contact is not gated
-    // by the slowest first-build timing: 15 s left made the 30 s first-kill
-    // target swing by ±2 s between runs.
+    // The scripted king has built and taps at 18 s left, still after the
+    // opening. At the old 15 s policy the 60 u spawn offset measured 30.9 s
+    // first kill (over the 30 s target); the target is unchanged and the
+    // report states that counterfactual rather than hiding it.
     if (g.prepLeft <= 18) {
       launchTapped = true;
       marks.push({ t, kind: 'launch', text: 'Lancer maintenant' });
@@ -318,7 +318,7 @@ for (let step = 0; step < DURATION / DT; step++) {
   if (g.phase === 'wave') {
     const gap = t - lastPositive;
     if (process.env.SIM_GAPS && gap > 2.5 && gap > maxPositiveGap) {
-      console.log(`positive gap ${lastPositive.toFixed(1)}→${t.toFixed(1)} (${gap.toFixed(1)} s) wave=${g.wave} alive=${g.enemies.filter((e) => e.alive).length} coins=${g.coins.length} drip=${g.dripTimer.toFixed(2)} phase=${g.phase} hp=${Math.round(g.hero.hp)} save=${g.save.coins.toFixed(1)} phase=${g.phase} hero=(${g.hero.x.toFixed(0)},${g.hero.y.toFixed(0)})`);
+      console.log(`positive gap ${lastPositive.toFixed(1)}→${t.toFixed(1)} (${gap.toFixed(1)} s) wave=${g.wave} alive=${g.enemies.filter((e) => e.alive).length} coins=${g.coins.length} drip=${g.dripTimer.toFixed(2)} phase=${g.phase} hp=${Math.round(g.hero.hp)} save=${g.save.coins.toFixed(1)} hero=(${g.hero.x.toFixed(0)},${g.hero.y.toFixed(0)})`);
     }
     maxPositiveGap = Math.max(maxPositiveGap, gap);
   }

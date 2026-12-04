@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, MAT, addCrenellations, addFlag, addTorch, markShadows } from './materials';
-import { baileyWallRadius } from '../../data/bailey';
+import { baileyGateHalf, baileyWallRadius } from '../../data/bailey';
 
 /**
  * Outer bailey around the keep. It starts as a wooden palisade at Dungeon 2
@@ -44,7 +44,8 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   // Gates face the arrival tangent of their road (D3), never the cardinal
   // axes. The fallback keeps the model usable on its own in tests.
   const gates = gateBearings && gateBearings.length ? gateBearings : [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
-  const gateHalf = lvl >= 6 ? 0.12 : 0.095;
+  // Same opening as the collision (`isBaileyGate`): one owner, no drift.
+  const gateHalf = baileyGateHalf(lvl);
   const segments = 34;
   // The bailey breathes: a few percent of radial variation stops the outer
   // wall reading as a perfect circus ring. Gates stay pinned to the roads.

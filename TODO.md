@@ -84,7 +84,9 @@
   `baileyWallRadius()` (`src/data/bailey.ts`), donne le tracé exact du rempart
   au rendu et à la simulation ; le héros (rayon 12) et les ennemis (0,65 ×
   leur rayon) sont repoussés, seules les portes laissent passer. 5 tests
-  d'enceinte + anti-tunneling (`test/bailey.test.ts`).
+  d'enceinte + anti-tunneling (`test/bailey.test.ts`). La palissade de la fosse
+  a son propre portique partagé (`src/data/pit.ts`, ±12 u) et le test vérifie
+  que les six combattants passent dedans.
 - [x] **G-Portée** Cercle d'attaque de la tour affiché quand le héros est dans
   son cercle : `src/game/defense-range.ts`, anneau doré au vrai
   `buildingStats(...).range`, 4 tests ; capture `g-defense-range.png`
@@ -99,8 +101,8 @@
 - [x] **G-Rivière** La rivière rejoint les deux bords de la carte, avec étangs
   de source et roseaux ; le pont est sur l'axe radial de la porte, les routes
   sont coupées des deux côtés. Captures `g-river.png` regardées.
-- [x] **G-Échelle** Bâti à 2,6–3,05 H (le roi fait une tête de moins que ses
-  tours), emprises +10 %, plafond des tours 0,88 × Donjon 1 ; le Donjon reste
+- [x] **G-Échelle** Bâti à 2,6–3,05 H (les tours font près de trois fois le
+  roi), emprises +10 %, plafond des tours 0,88 × Donjon 1 ; le Donjon reste
   le plus haut. `npm run check:scale` sur les 6 viewports, `test/scale.test.ts`.
 - [x] **G-Rythme** `sim:flow` rejouable (graine fixe) : TOUT PASSE, événement
   positif 0,9 s, premier kill 26,3 s. Les pièces ambiantes sont posées au sol

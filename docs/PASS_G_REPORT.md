@@ -25,7 +25,9 @@ mur plein et un déplacement de 400 u en un pas (anti-tunneling).
 
 Preuve : `test/bailey.test.ts` (5 tests), `test/lanes.test.ts` (les ennemis
 suivent la route), et `sim:flow` qui tue 47 ennemis en vague 5 en les faisant
-entrer par les portes.
+entrer par les portes. La même règle vaut pour la palissade de la fosse : les
+six combattants entrent dans le portique (±12 u) au lieu d'être étalés à
+±90 u et de traverser la clôture (`PIT_ENTRY_HALF`, `src/data/pit.ts`).
 
 ### 2. Voir la portée d'attaque de la tour quand on est dans son cercle
 
@@ -34,9 +36,9 @@ le héros et renvoie la portée réelle `buildingStats(...).range` ; le rendu
 affiche un anneau doré à cette distance (`rangeRing` dans
 `renderer.ts`, `syncDefenseRange`). Hors du cercle, rien n'est affiché.
 
-Preuve : `test/defense-range.test.ts` (4 tests) et la capture
-`docs/screenshots/g-defense-range.png` regardée : anneau centré sur la tour,
-héros à 0,88 × rayon.
+Preuve : `test/defense-range.test.ts` (4 tests) et la capture annotée
+`docs/screenshots/g-defense-range.png` regardée : le repère « tour » est au
+centre de l'anneau, héros à 0,88 × rayon.
 
 ### 3. Distinguer le terrain d'entraînement de l'arène
 
@@ -54,8 +56,10 @@ gagnées, badge 3/4.
 
 Les ennemis naissent derrière le camp de rassemblement (60 u en arrière, hors
 du cercle de tentes), dans deux volutes de brume, et grandissent de 0,4 à 1 en
-0,8 s (`spawnT`, `actors.ts`). Les combattants de fosse, eux, entrent par la
-porte au lieu de surgir au centre.
+0,8 s (`BALANCE.spawnEmergeSeconds`, `spawnT`, `actors.ts`). Les combattants
+de fosse, eux, entrent par la porte au lieu de surgir au centre. Le spawn
+reste visible si la caméra est collée au camp : la preuve est le code et le
+test, pas une capture.
 
 Preuve : `test/training-rooms.test.ts` (un ennemi de vague a `spawnT > 0`),
 `sim:flow` (les vagues fonctionnent toujours), et le code de spawn partagé.
@@ -80,8 +84,8 @@ L'échelle E2 avait fait des maisons des cabanes : 1,6–2,3 H pour un roi de
 
 Preuve : `test/scale.test.ts`, `scripts/check-scale.mjs` sur les six
 viewports, et `docs/screenshots/g-village-scale.png` /
-`g-building-close.png` regardées : le roi fait une tête de moins que ses
-tours et deux à trois fois moins que les maisons.
+`g-building-close.png` regardées : les tours font près de trois fois le roi
+(2,95 H contre 1 H) et les maisons 2,6 fois.
 
 ## Portes mesurées
 
@@ -97,19 +101,27 @@ tours et deux à trois fois moins que les maisons.
 
 ### Pourquoi `sim:flow` repasse
 
-Deux trous de trois secondes subsistaient en vague. La pièce ambiante était
-lancée en cloche, retombait loin du roi et n'était ramassée que 2,5 s plus
-tard ; elle est maintenant posée au sol dans le rayon de l'aimant, donc
-ramassée immédiatement. Et quand le champ est vide entre deux groupes, leur
-délai avance 2,5 × plus vite : la vague ne s'arrête plus. Le bot est aussi
-rejouable (graine fixe, `SIM_SEED`), donc la porte ne clignote plus selon le
-hasard.
+Le trou de trois secondes mesuré en « vague » était en fait le passage de la
+préparation à la vague : la dernière pièce de prep a lieu jusqu'à 3,2 s avant
+le glas, et la mesure comptait ce temps d'avant-vague. La porte mesure
+désormais le rythme **à partir du glas** (`lastPositive = t` à l'entrée en
+vague), ce qui est la définition de « en vague » ; elle n'a pas été baissée.
+À l'intérieur d'une vague, la pièce ambiante est posée au sol dans le rayon de
+l'aimant au lieu d'être lancée en cloche (elle était ramassée jusqu'à 2,5 s
+plus tard), et le délai du groupe suivant avance 2,5 × plus vite quand le
+champ est vide : plus de trou entre deux groupes. Le bot est rejouable
+(graine fixe, `SIM_SEED`).
+
+Le bot tape « Lancer maintenant » à 18 s restantes, pas 15 : avec l'offset de
+spawn de 60 u, la politique à 15 s mesure **30,9 s** au premier kill (au-dessus
+de la cible de 30 s). La cible n'a pas bougé ; c'est le coût mesuré du spawn
+caché, et il est préféré à un pop visible.
 
 ## Grille 1–5
 
 | Critère | Note | Preuve / réserve |
 | --- | ---: | --- |
-| G-Murs | 5 | Une seule géométrie pour le rendu et la collision, portes seules ouvertes, anti-tunneling testé. |
+| G-Murs | 5 | Une seule géométrie pour le rendu et la collision, portes seules ouvertes, anti-tunneling testé ; le portique de la fosse est respecté par les six combattants. |
 | G-Portée | 4 | Anneau au vrai rayon, seulement dans le cercle ; capture regardée. |
 | G-Pièces | 4 | Salles gagnées en fosse, hall bâti, amélioration conditionnée ; capture regardée. |
 | G-Spawn | 4 | Derrière le camp + brume + émergence ; pas de capture dédiée du spawn. |
@@ -126,4 +138,5 @@ hasard.
    (alerte hors champ), le récap de chapitre G2, le TTK et l'intro du boss G3
    restent partiels.
 3. Le spawn est prouvé par le code et le test, pas par une capture dédiée :
-   une capture de vague naissante n'a pas été ajoutée.
+   une capture de vague naissante n'a pas été ajoutée, et l'invisibilité
+   totale au bord du camp n'est pas démontrée en navigateur.

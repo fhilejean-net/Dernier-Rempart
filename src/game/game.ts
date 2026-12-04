@@ -1538,7 +1538,6 @@ export class Game {
     // instead of freezing between two spawn groups.
     const idleField = !this.enemies.some((enemy) => enemy.alive);
     this.spawnTimer += dt * (idleField ? 2.5 : 1);
-    const first = this.spawnQueue[0];
     const hurry = this.spawnIndex > 0 && this.spawnTimer > 8 + this.spawnIndex * 0.02;
     while (this.spawnIndex < this.spawnQueue.length) {
       const item = this.spawnQueue[this.spawnIndex];
@@ -1547,7 +1546,6 @@ export class Game {
       this.spawnIndex += 1;
       this.spawnedTotal += 1;
     }
-    void first;
   }
 
   spawnEnemy(enemyId: string, direction: number, elite: boolean): void {
@@ -1604,7 +1602,7 @@ export class Game {
       anim: Math.random() * 10,
       targetSlot: -1,
       boss: !!def.boss,
-      spawnT: 0.8,
+      spawnT: BALANCE.spawnEmergeSeconds,
       pitEnter: 0,
       // Pooled enemies kept the previous `pit` flag, so a wave could inherit
       // arena fighters glued inside a closed pit. Reset every run flag here.

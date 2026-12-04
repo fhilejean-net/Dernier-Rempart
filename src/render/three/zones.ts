@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PIT_GATE_HALF } from '../../data/pit';
 import { GeoBuilder, MAT } from './materials';
 
 /**
@@ -284,7 +285,7 @@ export function buildPit(level: number): ZoneArt {
   groundRing(b, 0.68, 0.72, rx, rz, MAT.ironDark, 0.14);
 
   // Palisade with the gate gap on +Z.
-  palisade(b, rx + 8, rz + 8, 46, 1.15 * H, 0.36);
+  palisade(b, rx + 8, rz + 8, 46, 1.15 * H, PIT_GATE_HALF);
 
   // Gate frame: two masonry pillars, a lintel and a raised portcullis.
   for (const side of [-1, 1]) {

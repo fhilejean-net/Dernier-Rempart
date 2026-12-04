@@ -15,7 +15,7 @@ Référence unique : **1 H = 34 unités monde** (`HERO_HEIGHT` dans
 | Maison / ferme | 2,6–2,9 H | ≤ 3,7 × 3,7 H, champs plats |
 | Caserne | **3,05 H** | ≤ 4,15 × 4,15 H |
 | Forge, taverne, chapelle, marché, mine, écurie | 2,85–2,90 H | ≤ 3,15 × 3,15 H |
-| Murs d'enceinte | 2,05 H | — |
+| Murs d'enceinte | 2,05 H jouable ; 1,78–1,85 H mesuré au niveau courant | — |
 | Portes | ≤ 2,0 H | — |
 | Tentes | ≤ 1,6 H | — |
 | Arbres | 2–3 H | — |

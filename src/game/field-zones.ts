@@ -3,6 +3,7 @@ import { BALANCE, HERO_HEIGHT } from '../data/balance';
 import { approachLanes, distanceToLanes, gateRadius } from '../data/lanes';
 import { ENEMIES } from '../data/enemies';
 import { chapterOf } from '../data/chapters';
+import { pitEntryOffset } from '../data/pit';
 import type { Game } from './game';
 import { spawnCoinBurst, spawnParticle, spawnText } from './world';
 import { audio } from '../core/audio';
@@ -407,8 +408,8 @@ export function startPitRound(game: Game): void {
     if (!e) continue;
     // G — the squad walks in through the +Z gate instead of materialising in
     // the middle of the sand: the hero sees them enter, never spawn.
-    e.x = zone.x + (i - (count - 1) / 2) * Math.min(36, zone.rx * 0.18);
-    e.y = zone.y + zone.ry + 24 + (i % 2) * 12;
+    e.x = zone.x + pitEntryOffset(i, count);
+    e.y = zone.y + zone.ry + 24 + (i % 3) * 14;
     e.pitEnter = 1.2 + i * 0.12;
     e.lane = -1;
     e.laneStep = 0;

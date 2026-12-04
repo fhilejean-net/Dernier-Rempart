@@ -23,6 +23,8 @@ export const BALANCE = {
   pitLootShare: 0.35,
   /** Pause resume countdown. */
   resumeCountdown: 3,
+  /** Seconds an enemy takes to fade in from the mist (0.4 → full scale). */
+  spawnEmergeSeconds: 0.8,
   /** Wave-end mini report, then the next prep starts on its own. */
   summarySeconds: 3,
   /** Frozen beat before the three level-up cards appear. */
