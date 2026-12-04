@@ -3,6 +3,7 @@ import type { Game } from './game';
 import { BUILDINGS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
 import { approachLanes } from '../data/lanes';
+import { CHAPTERS } from '../data/chapters';
 import { laneTarget } from './lane-follow';
 import {
   BOSS_ATTACK_INTERVAL,
@@ -848,12 +849,15 @@ function updateBoss(g: Game, e: Enemy, dt: number): void {
       spawnShock(g, e.x, e.y, 120, '#ff8f6b', 7, 0.6);
       // Each phase brings its own wave of adds, once, and only if there is
       // room on the field: a phase change must not overflow the body budget.
-      if (!((e.summoned ?? 0) & (1 << phase)) && e.def.summon) {
+      // Only the lich has a named summon; every other boss calls the first
+      // fighter of its own chapter, so all five get reinforcements.
+      const addId = e.def.summon ?? CHAPTERS[Math.max(0, e.def.chapter - 1)].pool[0];
+      if (!((e.summoned ?? 0) & (1 << phase)) && addId) {
         e.summoned = (e.summoned ?? 0) | (1 << phase);
         for (let i = 0; i < 3 && g.enemies.length < BALANCE.maxEnemies - 3; i++) {
-          g.spawnEnemy(e.def.summon, Math.floor(Math.random() * 4), false);
+          g.spawnEnemy(addId, Math.floor(Math.random() * 4), false);
           const add = g.enemies[g.enemies.length - 1];
-          if (add?.def.id === e.def.summon) {
+          if (add?.def.id === addId) {
             add.x = e.x + Math.cos((i / 3) * Math.PI * 2) * 70;
             add.y = e.y + Math.sin((i / 3) * Math.PI * 2) * 70;
             add.lane = -1;

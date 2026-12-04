@@ -48,6 +48,10 @@ ui.attach(game, renderer);
 // G2 — a tap during the Donjon survey skips it, exactly like the wave launch.
 canvas.addEventListener('pointerdown', () => {
   if (renderer.cinematicRunning()) renderer.skipCinematic();
+  // The deterministic-capture freeze is a debug mode: the first real input
+  // gives the player back idle animation and smooth camera easing.
+  renderer.visualFrozen = false;
+  document.documentElement.classList.remove('visual-frozen');
 });
 // G8 — a lost WebGL context must not leave a frozen black screen. The game
 // pauses, explains itself, and resumes when the browser hands the context back
@@ -55,16 +59,21 @@ canvas.addEventListener('pointerdown', () => {
 const contextLost = document.createElement('div');
 contextLost.className = 'context-lost';
 contextLost.hidden = true;
-contextLost.innerHTML = `<strong>Contexte graphique perdu</strong><span>La partie est en pause. Le navigateur restaure le rendu…</span>`;
+contextLost.innerHTML = `<strong>Contexte graphique perdu</strong><span>La partie est en pause. Le navigateur restaure le rendu…</span><button type="button" id="context-reload">Recharger la page</button>`;
 app.appendChild(contextLost);
+document.getElementById('context-reload')?.addEventListener('click', () => window.location.reload());
+let pausedBeforeContextLoss = false;
 canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault();
+  pausedBeforeContextLoss = game.paused;
   game.paused = true;
   contextLost.hidden = false;
 });
 canvas.addEventListener('webglcontextrestored', () => {
   contextLost.hidden = true;
-  game.paused = false;
+  // A player who was already in the pause menu stays there; only an active
+  // game resumes by itself.
+  if (!pausedBeforeContextLoss) game.paused = false;
   renderer.resize();
 });
 // G8 — Battery API, when present: below 20 % and unplugged the renderer drops
@@ -115,8 +124,28 @@ import('three').then((three) => {
 (window as unknown as { __drSync?: () => void }).__drSync = () => renderer.forceSync(game);
 // The perf budget test reads real renderer.info counters through this.
 (window as unknown as { __drStats?: () => ReturnType<Renderer['stats']>; __drMeasure?: () => ReturnType<Renderer['stats']> }).__drStats = () => renderer.stats();
-// G1 — twenty positions around the hero; the e2e gate asserts ≥ 90 %.
+// G1 — the e2e gate places the hero and twenty fighters behind the Donjon.
 (window as unknown as { __drVisibilityAudit?: () => ReturnType<Renderer['visibilityAudit']> }).__drVisibilityAudit = () => renderer.visibilityAudit();
+(window as unknown as { __drVisibilityScene?: () => { enemies: number; hero: [number, number] } }).__drVisibilityScene = () => {
+  game.paused = true;
+  game.enemies.length = 0;
+  // The hero stands just north of the keep, behind the Donjon from the game
+  // camera; the twenty fighters stand south of it, in plain view. So the gate
+  // checks one genuinely occluded hero plus twenty readable targets.
+  game.hero.x = game.keepX;
+  game.hero.y = game.keepY - 90;
+  for (let i = 0; i < 20; i++) {
+    game.spawnEnemy('bandit', 0, false);
+    const enemy = game.enemies[game.enemies.length - 1];
+    if (enemy) {
+      enemy.x = game.keepX + ((i % 5) - 2) * 34;
+      enemy.y = game.keepY - 30 + Math.floor(i / 5) * 28;
+      enemy.lane = -1;
+    }
+  }
+  renderer.forceSync(game);
+  return { enemies: game.enemies.length, hero: [game.hero.x, game.hero.y] };
+};
 (window as unknown as { __drPowerSave?: () => boolean }).__drPowerSave = () => renderer.powerSave;
 (window as unknown as { __drMeasure?: () => ReturnType<Renderer['stats']> }).__drMeasure = () => renderer.measure();
 (window as unknown as { __drHero?: () => ReturnType<Renderer['heroMetrics']> }).__drHero = () => renderer.heroMetrics();

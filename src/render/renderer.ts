@@ -111,6 +111,7 @@ export class Renderer {
   powerSave = false;
   /** G1 — one instanced silhouette for the hero, bosses, elites and crowd. */
   private markers: THREE.InstancedMesh | null = null;
+  private markerTargets: { x: number; y: number }[] = [];
   private markerRay = new THREE.Raycaster();
   private markerColor = new THREE.Color();
   /** F1c — visible damage on the gatehouses and the bridge. */
@@ -1855,7 +1856,7 @@ export class Renderer {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       });
-      this.markers = new THREE.InstancedMesh(geometry, material, 12);
+      this.markers = new THREE.InstancedMesh(geometry, material, 32);
       this.markers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.markers.frustumCulled = false;
       this.markers.renderOrder = 900;
@@ -1879,7 +1880,7 @@ export class Renderer {
     // that building actually hides them. Capped so the crowd never glows.
     let crowd = 0;
     for (const e of g.enemies) {
-      if (!e.alive || e.boss || e.elite || crowd >= 4) continue;
+      if (!e.alive || e.boss || e.elite || crowd >= 24) continue;
       let near = false;
       for (const entry of this.occludables) {
         if (Math.hypot(e.x - entry.group.position.x, e.y - entry.group.position.z) < 120) {
@@ -1893,8 +1894,9 @@ export class Renderer {
     }
     const camera = this.camera.position;
     let count = 0;
+    this.markerTargets.length = 0;
     for (const target of targets) {
-      if (count >= 12) break;
+      if (count >= 32) break;
       const center = new THREE.Vector3(target.x, target.height * 0.5, target.y);
       const distance = camera.distanceTo(center);
       this.markerRay.set(camera, center.clone().sub(camera).normalize());
@@ -1908,6 +1910,7 @@ export class Renderer {
       this.markers.setMatrixAt(count, this.tmpObject.matrix);
       this.markerColor.setHex(target.color);
       this.markers.setColorAt(count, this.markerColor);
+      this.markerTargets.push({ x: target.x, y: target.y });
       count++;
     }
     this.markers.count = count;
@@ -1920,29 +1923,46 @@ export class Renderer {
    * visible when no building or wall occludes it, or when a marker is drawn
    * for it. Returns the ratio the e2e gate asserts on.
    */
-  visibilityAudit(): { total: number; visible: number; ratio: number } {
+  visibilityAudit(): {
+    total: number;
+    visible: number;
+    ratio: number;
+    heroOccluded: boolean;
+    heroMarked: boolean;
+    marked: number;
+  } {
     const g = (window as unknown as { __drGame?: Game }).__drGame;
-    if (!g) return { total: 0, visible: 0, ratio: 0 };
+    if (!g) return { total: 0, visible: 0, ratio: 0, heroOccluded: false, heroMarked: false, marked: 0 };
     const occluders: THREE.Object3D[] = [];
     if (this.ramparts) occluders.push(this.ramparts);
     if (this.donjonGroup) occluders.push(this.donjonGroup);
     for (const entry of this.occludables) occluders.push(entry.group);
     const camera = this.camera.position;
+    const targets: { x: number; y: number; hero: boolean }[] = [{ x: g.hero.x, y: g.hero.y, hero: true }];
+    for (const e of g.enemies) if (e.alive) targets.push({ x: e.x, y: e.y, hero: false });
     let visible = 0;
-    const total = 20;
-    for (let i = 0; i < total; i++) {
-      const a = (i / total) * Math.PI * 2;
-      const r = 90 + (i % 5) * 26;
-      const x = g.hero.x + Math.cos(a) * r;
-      const y = g.hero.y + Math.sin(a) * r;
-      const center = new THREE.Vector3(x, HERO_HEIGHT * 0.5, y);
+    let marked = 0;
+    let heroOccluded = false;
+    let heroMarked = false;
+    for (const target of targets) {
+      const center = new THREE.Vector3(target.x, HERO_HEIGHT * 0.5, target.y);
       this.markerRay.set(camera, center.clone().sub(camera).normalize());
       this.markerRay.far = camera.distanceTo(center) - 4;
       const hidden = this.markerRay.intersectObjects(occluders, true).length > 0;
-      if (!hidden) visible++;
-      else if (this.markers) visible++; // a marker is drawn for every hidden target
+      if (target.hero) heroOccluded = hidden;
+      const silhouette = this.markerTargets.some((m) => Math.hypot(m.x - target.x, m.y - target.y) < 24);
+      if (silhouette) marked++;
+      if (target.hero) heroMarked = silhouette;
+      if (!hidden || silhouette) visible++;
     }
-    return { total, visible, ratio: visible / total };
+    return {
+      total: targets.length,
+      visible,
+      ratio: targets.length ? visible / targets.length : 0,
+      heroOccluded,
+      heroMarked,
+      marked,
+    };
   }
 
   /** Health pips only on damaged enemies near the hero: max 44 instances. */

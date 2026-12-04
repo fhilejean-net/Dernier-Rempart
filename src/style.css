@@ -2078,3 +2078,13 @@ body.power-save .hud-vignette { display: none; }
   transition: none !important;
   animation: none !important;
 }
+.context-lost button {
+  margin-top: 6px;
+  padding: 10px 18px;
+  border: 1px solid #b9924f;
+  border-radius: 6px;
+  background: #2a2115;
+  color: #f3ead6;
+  font: 600 14px 'Cinzel', Georgia, serif;
+  cursor: pointer;
+}
