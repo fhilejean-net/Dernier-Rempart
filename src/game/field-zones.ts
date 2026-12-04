@@ -53,6 +53,18 @@ export interface FieldZones {
 
 const ZONE_MARGIN = 44;
 
+/** Rooms the training hall can hold; each one is won in the arena. */
+export const TRAINING_ROOMS_MAX = 4;
+
+/**
+ * G — rooms won in the pit. They are what separates the training ground from
+ * the arena: the arena is where you fight, the training hall is the building
+ * you earn there, room by room, before coins can improve it.
+ */
+export function trainingRooms(game: Game): number {
+  return Math.max(0, Math.min(TRAINING_ROOMS_MAX, Number(game.save.flags.trainRooms ?? 0)));
+}
+
 /** Hero training bonuses, read by Game.refreshDerived. */
 export function trainingBonus(game: Game): { damage: number; hp: number; speed: number } {
   const flags = game.save.flags ?? {};
@@ -332,6 +344,13 @@ export function setTrainingDomain(game: Game, domain: TrainingDomain): void {
 export function upgradeTraining(game: Game): boolean {
   const zone = game.zones.training;
   if (zone.level >= 5) return false;
+  // One room won in the arena per level above the first: the pit unlocks the
+  // hall, coins only pay for the work.
+  const rooms = trainingRooms(game);
+  if (rooms < zone.level) {
+    game.host.toast(t('zone.trainingRoomLocked', { n: String(zone.level), rooms: String(rooms) }), 'bad');
+    return false;
+  }
   const cost = trainingUpgradeCost(zone.level);
   if (game.save.coins < cost) {
     game.host.toast(t('toast.missingCoins', { n: String(cost - game.save.coins) }), 'bad');
@@ -386,8 +405,11 @@ export function startPitRound(game: Game): void {
     game.spawnEnemy(def, 0, false);
     const e = game.enemies[game.enemies.length - 1];
     if (!e) continue;
-    e.x = zone.x + Math.cos(angle) * zone.rx * 0.72;
-    e.y = zone.y + Math.sin(angle) * zone.ry * 0.72;
+    // G — the squad walks in through the +Z gate instead of materialising in
+    // the middle of the sand: the hero sees them enter, never spawn.
+    e.x = zone.x + (i - (count - 1) / 2) * Math.min(36, zone.rx * 0.18);
+    e.y = zone.y + zone.ry + 24 + (i % 2) * 12;
+    e.pitEnter = 1.2 + i * 0.12;
     e.lane = -1;
     e.laneStep = 0;
     e.pit = true;
@@ -425,6 +447,15 @@ export function endPitRound(game: Game, reason: 'clear' | 'ko' | 'time' | 'wave'
     zone.streak += 1;
     zone.best = Math.max(zone.best, zone.streak);
     game.save.flags.pitBestStreak = zone.best;
+    // Every cleared round earns one room of the training hall (up to four):
+    // the arena is the only place those rooms come from.
+    const rooms = trainingRooms(game);
+    if (rooms < TRAINING_ROOMS_MAX) {
+      game.save.flags.trainRooms = rooms + 1;
+      spawnText(game, game.zones.training.x, game.zones.training.y - 58, t('zone.trainingRoomWon', { n: String(rooms + 1) }), '#ffe58a', 20);
+      game.host.toast(t('zone.trainingRoomWon', { n: String(rooms + 1) }), 'good');
+      audio.play('levelup', { volume: 0.35 });
+    }
     const bonus = zone.streak % 5 === 0 ? Math.round(40 * zone.level * (1 + game.wave * 0.05)) : 0;
     if (bonus > 0) {
       game.save.coins += bonus;

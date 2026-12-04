@@ -89,6 +89,11 @@ const D: Record<string, [string, string]> = {
   'zone.trainingStop': ['Entraînement interrompu.', 'Training interrupted.'],
   'zone.trainingTired': ['Épuisé — repos nécessaire.', 'Exhausted — rest needed.'],
   'zone.trainingCap': ['Plafond d’entraînement atteint.', 'Training cap reached.'],
+  'zone.trainingRoomLocked': [
+    'Il manque une pièce gagnée dans la fosse pour ce niveau (terrain {n}, pièces {rooms}).',
+    'A room won in the pit is missing for this level (ground {n}, rooms {rooms}).',
+  ],
+  'zone.trainingRoomWon': ['Pièce d’entraînement gagnée : {n}/4.', 'Training room won: {n}/4.'],
   'zone.waveApproach': ['Une vague approche — sortie du terrain.', 'A wave is coming — leaving the ground.'],
   'zone.pitStart': ['Fosse : {n} adversaires !', 'Pit: {n} opponents!'],
   'zone.pitClear': ['Fosse nettoyée — série {n}.', 'Pit cleared — streak {n}.'],

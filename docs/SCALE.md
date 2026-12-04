@@ -11,12 +11,11 @@ Référence unique : **1 H = 34 unités monde** (`HERO_HEIGHT` dans
 | --- | --- | --- |
 | Donjon niveau 1 | **3,4 H** (116 u) | 3,0 H (102 u) |
 | Donjon niveau 10 | **4,6 H** (156 u) max | 4,4 H (150 u), plafond 5 × 5 H |
-| Tours de guet / tourelles / tours de porte | **≤ 2,3 H** | ≤ 1,8 × 1,8 H |
-| Maison | 1,6–1,9 H | — |
-| Ferme / grange | ≤ 2,0 H | ≤ 3,5 × 3,5 H, champs plats |
-| Caserne | ≤ 2,4 H | ≤ 4 × 3 H |
-| Forge, taverne, chapelle, marché | ≤ 2,2 H | ≤ 3 × 3 H |
-| Murs d'enceinte | 1,3–1,6 H | — |
+| Tours de guet / tourelles / tours de porte | **≤ 2,95 H** (plafond 0,88 × Donjon 1) | ≤ 2,0 × 2,0 H |
+| Maison / ferme | 2,6–2,9 H | ≤ 3,7 × 3,7 H, champs plats |
+| Caserne | **3,05 H** | ≤ 4,15 × 4,15 H |
+| Forge, taverne, chapelle, marché, mine, écurie | 2,85–2,90 H | ≤ 3,15 × 3,15 H |
+| Murs d'enceinte | 2,05 H | — |
 | Portes | ≤ 2,0 H | — |
 | Tentes | ≤ 1,6 H | — |
 | Arbres | 2–3 H | — |
@@ -34,24 +33,24 @@ Valeurs de `BUILDING_HEIGHT_H` / `BUILDING_FOOT_H`, converties en unités
 
 | Type | Hauteur H | Hauteur u | Emprise H | Emprise u |
 | --- | ---: | ---: | ---: | ---: |
-| archers (tour de guet) | 2,20 | 74,8 | 1,8 | 61,2 |
-| barracks | 2,30 | 78,2 | 3,8 | 129,2 |
-| chapel | 2,20 | 74,8 | 2,9 | 98,6 |
-| farm | 1,90 | 64,6 | 3,4 | 115,6 |
-| forge | 2,10 | 71,4 | 2,9 | 98,6 |
-| fountain | 1,35 | 45,9 | 2,0 | 68,0 |
-| garden | 0,90 | 30,6 | 2,0 | 68,0 |
-| mage (tourelle) | 2,25 | 76,5 | 1,8 | 61,2 |
-| market | 2,10 | 71,4 | 2,9 | 98,6 |
-| mine | 2,10 | 71,4 | 2,9 | 98,6 |
-| siege | 2,00 | 68,0 | 2,8 | 95,2 |
-| stable | 2,00 | 68,0 | 2,9 | 98,6 |
-| statue | 1,50 | 51,0 | 1,8 | 61,2 |
-| tavern | 2,10 | 71,4 | 2,9 | 98,6 |
-| torch | 1,00 | 34,0 | 0,9 | 30,6 |
-| trap | 0,75 | 25,5 | 1,4 | 47,6 |
-| wall | 1,50 | 51,0 | 1,8 | 61,2 |
-| flag | 1,25 | 42,5 | 1,0 | 34,0 |
+| archers (tour de guet) | 2,95 | 100,3 | 2,0 | 68,0 |
+| barracks | 3,05 | 103,7 | 4,15 | 141,1 |
+| chapel | 2,90 | 98,6 | 3,15 | 107,1 |
+| farm | 2,60 | 88,4 | 3,7 | 125,8 |
+| forge | 2,90 | 98,6 | 3,15 | 107,1 |
+| fountain | 1,60 | 54,4 | 2,2 | 74,8 |
+| garden | 1,00 | 34,0 | 2,2 | 74,8 |
+| mage (tourelle) | 2,95 | 100,3 | 2,0 | 68,0 |
+| market | 2,90 | 98,6 | 3,15 | 107,1 |
+| mine | 2,85 | 96,9 | 3,15 | 107,1 |
+| siege | 2,80 | 95,2 | 3,05 | 103,7 |
+| stable | 2,85 | 96,9 | 3,15 | 107,1 |
+| statue | 1,80 | 61,2 | 2,0 | 68,0 |
+| tavern | 2,90 | 98,6 | 3,15 | 107,1 |
+| torch | 1,20 | 40,8 | 0,95 | 32,3 |
+| trap | 0,85 | 28,9 | 1,55 | 52,7 |
+| wall | 2,05 | 69,7 | 2,0 | 68,0 |
+| flag | 1,50 | 51,0 | 1,1 | 37,4 |
 
 `buildRadiusFor(type)` = demi-emprise + 6 u (minimum 30 u) : les cercles de
 construction ont donc la taille de l'emprise réelle, plus une marge.
@@ -60,8 +59,8 @@ construction ont donc la taille de l'emprise réelle, plus une marge.
 
 1. Aucun bâtiment, aucune tour ni aucun arbre n'est plus haut que le Donjon du
    niveau courant.
-2. Toute tour est ≤ 2,3 H **et** ≤ 0,7 × Donjon niveau 1 (2,38 H) : c'est la
-   borne 2,3 H qui s'applique.
+2. Toute tour est ≤ 2,95 H **et** ≤ 0,88 × Donjon niveau 1 (2,99 H) : c'est la
+   borne 0,88 qui s'applique, et le Donjon reste seul au-dessus.
 3. Améliorer un bâtiment change sa hauteur de ≤ ±8 % et son emprise de ≤ ±10 %.
    La constante actuelle est volontairement dans l'enveloppe :
    `GROWTH = [1, 1.06, 1, 0.95, 1.0]`, `FOOT_STEP = [1, 1.07, 1.0, 1.09, 0.99]`.
@@ -88,7 +87,7 @@ plus de terrain, pas des objets plus gros.
 | Zoom manuel (molette / pincement) | ×0,7 à ×1,4 |
 | Occlusion | fondu des bâtiments qui masquent le héros |
 
-Dernier relevé complet des six viewports (3 décembre 2026) : héros
+Dernier relevé complet des six viewports (4 décembre 2026) : héros
 **6,0–6,2 %** de la hauteur en paysage et **9,8 %** de la largeur en portrait,
 Donjon **12,2–15,2 %** de la hauteur, `framingIssues()` vide partout.
 
@@ -109,12 +108,13 @@ Chaque passage écrit `docs/screenshots/scale-audit-<viewport>.png`, avec les
 boîtes projetées, les hauteurs en H, les emprises et les pourcentages écran.
 La porte échoue si `framingIssues()` n'est pas vide.
 
-**État au 3 décembre 2026** : `scripts/check-scale.mjs` couvre les six
+**État au 4 décembre 2026** : `scripts/check-scale.mjs` couvre les six
 viewports et bloque sur `issues`, `framing` et `hierarchy`. Le relevé
 `docs/screenshots/scale-audit.json` contient 24 états, **0 écart** et
-**0 problème de cadrage** : arbres 2,03–3,03 H, murs d'enceinte 1,78–1,85 H
-(sous le plafond de 2 H), aucune tour au-dessus du Donjon. Les douze captures
-`scale-audit-<viewport>.png` / `-donjon1.png` sont à jour.
+**0 problème de cadrage** : arbres 2,03–3,04 H, murs d'enceinte 1,78–1,85 H
+(sous le plafond de 2 H), bâtiments 2,60–3,05 H, tours 2,95 H (≤ 0,88 ×
+Donjon 1), Donjon 3,41–4,59 H — aucune tour au-dessus du Donjon. Les douze
+captures `scale-audit-<viewport>.png` / `-donjon1.png` sont à jour.
 
 ## Mesure réelle
 

@@ -281,11 +281,23 @@ export function gateGuardPoints(
   return out;
 }
 
-/** Bridge anchor for a road, 55 % of the way from the gate. */
+/**
+ * Bridge anchor for the bridge road, 120 units outside its gate on the
+ * arrival axis.
+ *
+ * It used to sit 55 % along the merged west road, where the road runs
+ * tangentially around the bailey: a river perpendicular to the deck then ran
+ * straight at the castle and crossed the wall. On the gate axis the road is
+ * radial, so the same deck crosses a river that stays outside the wall.
+ */
 export function laneBridge(lane: ApproachLane): LanePoint | null {
   if (lane.camp !== 'bridge') return null;
-  const point = lane.points[Math.floor(lane.points.length * 0.55)];
-  return point ? { ...point } : null;
+  // The polyline ends with a point pushed 16 units inside the gate; the gate
+  // itself is the point before it.
+  const gate = lane.points[Math.max(0, lane.points.length - 2)];
+  if (!gate) return null;
+  const offset = 120;
+  return { x: gate.x + Math.cos(lane.gateAngle) * offset, y: gate.y + Math.sin(lane.gateAngle) * offset };
 }
 
 /** Distance from a point to a segment, used to keep props off the roads. */

@@ -34,8 +34,8 @@ import { SpatialHash } from './spatial';
 import { makeGround } from '../render/ground';
 import type { DerivedHero } from './progress';
 import { damageEnemy, updateWorld } from './world';
-import { spawnCoinBurst, spawnParticle, spawnShock, spawnText } from './world';
-import { createFieldZones, endPitRound, pitLootMultiplier, trainingBonus, updatePit, updateTraining, type FieldZones } from './field-zones';
+import { spawnAmbientCoin, spawnCoinBurst, spawnParticle, spawnShock, spawnText } from './world';
+import { createFieldZones, endPitRound, pitLootMultiplier, trainingBonus, updatePit, updateTraining, zoneAnchors, type FieldZones } from './field-zones';
 
 export interface WaveResult {
   wave: number;
@@ -343,6 +343,28 @@ export class Game {
     this.clearGateApproaches(lanes, court);
     this.firstBuildDone = !!this.save.flags.firstBuild || Object.keys(this.save.buildings ?? {}).length > 0;
     this.refreshVisibleSlots();
+    this.repositionZones();
+  }
+
+  /**
+   * G — the training ground and the pit belong OUTSIDE the bailey. The island
+   * grows by 70 units per Donjon level, so their construction-time anchors
+   * end up inside the new wall after an upgrade and the two zones read as two
+   * arenas inside the village. Re-anchor them on every replot, keeping their
+   * progress (level, streak, rooms).
+   */
+  repositionZones(): void {
+    if (!this.zones) return;
+    const spots = zoneAnchors(this.worldSize, this.keepX, this.keepY, this.save.dungeon);
+    const training = this.zones.training;
+    training.x = spots.training.x;
+    training.y = spots.training.y;
+    training.radius = spots.training.radius;
+    const pit = this.zones.pit;
+    pit.x = spots.pit.x;
+    pit.y = spots.pit.y;
+    pit.rx = spots.pit.rx;
+    pit.ry = spots.pit.ry;
   }
 
   /**
@@ -1504,13 +1526,18 @@ export class Game {
     if (this.dripTimer > 0) return;
     this.dripTimer = this.phase === 'wave' ? BALANCE.coinDripSeconds : BALANCE.coinDripPrepSeconds;
     const a = Math.random() * Math.PI * 2;
-    const r = 10 + Math.random() * 26;
+    const r = 8 + Math.random() * 16;
     const value = 2.5 + Math.random() * 4 + this.wave * 0.6;
-    spawnCoinBurst(this, this.hero.x + Math.cos(a) * r, this.hero.y + Math.sin(a) * r, value, 1);
+    spawnAmbientCoin(this, this.hero.x + Math.cos(a) * r, this.hero.y + Math.sin(a) * r, value);
   }
 
   updateSpawner(dt: number): void {
-    this.spawnTimer += dt;
+    // The horde never leaves a dead lull in the middle of a wave: with no
+    // enemy left on the field, the next group's delay runs 2.5× faster, so a
+    // three-second walk-in pause becomes ~1.2 s. The wave keeps breathing
+    // instead of freezing between two spawn groups.
+    const idleField = !this.enemies.some((enemy) => enemy.alive);
+    this.spawnTimer += dt * (idleField ? 2.5 : 1);
     const first = this.spawnQueue[0];
     const hurry = this.spawnIndex > 0 && this.spawnTimer > 8 + this.spawnIndex * 0.02;
     while (this.spawnIndex < this.spawnQueue.length) {
@@ -1537,8 +1564,16 @@ export class Game {
     const nx = -(next.y - start.y);
     const ny = next.x - start.x;
     const nl = Math.hypot(nx, ny) || 1;
-    const x = start.x + (nx / nl) * lateral;
-    const y = start.y + (ny / nl) * lateral;
+    // G — the horde musters BEHIND its camp, out of the mustering clearing:
+    // it walks in from the fog and the tents instead of popping into view on
+    // the road. A short mist emergence covers the last metres.
+    const ux = (next.x - start.x) / nl;
+    const uy = (next.y - start.y) / nl;
+    // 60 units: outside the mustering clearing enough to be hidden by the
+    // tents and the mist, without delaying the first contact by seconds.
+    const back = Math.min(60, lane.width * 1.4);
+    const x = start.x - ux * back + (nx / nl) * lateral;
+    const y = start.y - uy * back + (ny / nl) * lateral;
     const scale = enemyScale(this.wave, this.plan.chapter);
     const pace = openingPace(this.wave);
     // Hordes are a wall of bodies, not a wall of HP: many weak attackers keep
@@ -1569,6 +1604,8 @@ export class Game {
       anim: Math.random() * 10,
       targetSlot: -1,
       boss: !!def.boss,
+      spawnT: 0.8,
+      pitEnter: 0,
       // Pooled enemies kept the previous `pit` flag, so a wave could inherit
       // arena fighters glued inside a closed pit. Reset every run flag here.
       pit: false,
@@ -1587,6 +1624,10 @@ export class Game {
     } as Enemy);
     this.enemies.push(e);
     this.enemyById.set(e.id, e);
+    // Two soft puffs of camp dust at the spawn point: bodies emerge from the
+    // mist, never from thin air.
+    spawnParticle(this, x, y - 10, 0, -16, '#cdc7ba', 'smoke', 0.9, 11);
+    spawnParticle(this, x + 12, y - 4, 4, -8, '#b8b2a6', 'smoke', 0.7, 8);
     if (def.boss) {
       this.bossEnemy = e;
       this.shake = 10;

@@ -10,6 +10,15 @@
  */
 import { createSave } from '../src/core/save';
 
+// ——— Deterministic run ———
+// A release gate must not swing with Math.random: the same seed replays the
+// same ten minutes. `SIM_SEED=<n>` documents another run when tuning.
+let rngState = Number(process.env.SIM_SEED ?? 20261204) >>> 0 || 1;
+Math.random = () => {
+  rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0;
+  return rngState / 4294967296;
+};
+
 // ——— Minimal DOM: the game only needs a 2D canvas for the baked ground and
 // event listeners that never fire in a headless run. ———
 const noop = (): void => {};
@@ -237,7 +246,11 @@ for (let step = 0; step < DURATION / DT; step++) {
       marks.push({ t, kind: 'prep', text: `Préparation ${Math.round(g.prepLeft)} s` });
       if (g.prepLeft < 28 || g.prepLeft > 30) throw new Error(`préparation initiale ${g.prepLeft} s, attendu 30 s`);
     }
-    if (g.prepLeft <= 15) {
+    // The scripted king waits until the opening has been shown (prepLeft is
+    // checked at 30 s) and then taps early enough that contact is not gated
+    // by the slowest first-build timing: 15 s left made the 30 s first-kill
+    // target swing by ±2 s between runs.
+    if (g.prepLeft <= 18) {
       launchTapped = true;
       marks.push({ t, kind: 'launch', text: 'Lancer maintenant' });
       g.startWave();
@@ -261,6 +274,10 @@ for (let step = 0; step < DURATION / DT; step++) {
       waveStart = t;
       waveKillsAtStart = g.save.stats.kills;
       if (firstWave < 0) firstWave = t;
+      // The gate measures the beat *inside* a wave. Counting the hand-over
+      // from prep (its last coin can be 3.2 s old by design) would fail a
+      // wave whose own first coin lands 0.4 s after the bell.
+      lastPositive = t;
       marks.push({ t, kind: 'wave', text: `vague ${g.wave} · ${g.plan?.total ?? '?'} ennemis` });
     }
   }
@@ -301,7 +318,7 @@ for (let step = 0; step < DURATION / DT; step++) {
   if (g.phase === 'wave') {
     const gap = t - lastPositive;
     if (process.env.SIM_GAPS && gap > 2.5 && gap > maxPositiveGap) {
-      console.log(`positive gap ${lastPositive.toFixed(1)}→${t.toFixed(1)} (${gap.toFixed(1)} s) wave=${g.wave} alive=${g.enemies.filter((e) => e.alive).length}`);
+      console.log(`positive gap ${lastPositive.toFixed(1)}→${t.toFixed(1)} (${gap.toFixed(1)} s) wave=${g.wave} alive=${g.enemies.filter((e) => e.alive).length} coins=${g.coins.length} drip=${g.dripTimer.toFixed(2)} phase=${g.phase} hp=${Math.round(g.hero.hp)} save=${g.save.coins.toFixed(1)} phase=${g.phase} hero=(${g.hero.x.toFixed(0)},${g.hero.y.toFixed(0)})`);
     }
     maxPositiveGap = Math.max(maxPositiveGap, gap);
   }

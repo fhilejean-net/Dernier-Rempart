@@ -119,8 +119,9 @@ function carryLog(b: GeoBuilder, x: number, z: number, rot = 0.4): void {
  * Training ground, level 1–5. Higher levels add stations and iron: more
  * dummies, weights, a pull-up bar, a rotor and steel plates around the track.
  */
-export function buildTrainingGround(level: number): ZoneArt {
+export function buildTrainingGround(level: number, rooms = 0): ZoneArt {
   const lv = Math.max(1, Math.min(5, Math.round(level)));
+  const earned = Math.max(0, Math.min(4, Math.round(rooms)));
   const group = new THREE.Group();
   const b = new GeoBuilder();
   const animated: THREE.Object3D[] = [];
@@ -134,6 +135,8 @@ export function buildTrainingGround(level: number): ZoneArt {
     if (a > Math.PI * 0.86 && a < Math.PI * 1.14) continue;
     const x = Math.cos(a) * 3.78 * H;
     const z = Math.sin(a) * 2.82 * H;
+    // The hall stands on the -Z edge: no fence post through its walls.
+    if (z < -2.05 * H && Math.abs(x) < 3.2 * H) continue;
     b.box(2.4, 14, 2.4, MAT.woodDark, [x, 7, z], [0, -a, 0]);
   }
   for (const side of [-1, 1]) {
@@ -151,6 +154,26 @@ export function buildTrainingGround(level: number): ZoneArt {
 
   // Banner at the north edge.
   banner(b, 0, -2.9 * H, 1.55 * H);
+
+  // G — the training compound is a HALL OF ROOMS, not a second arena. Every
+  // room below was won in the pit; the arena itself is a sand oval behind a
+  // palisade, so the two places no longer read as the same circle. The base
+  // hall exists from the start, the earned chambers attach two by two.
+  const hallZ = -2.4 * H;
+  const wallH = 0.95 * H;
+  b.box(2.6 * H, wallH, 1.45 * H, MAT.stone, [0, wallH / 2, hallZ]);
+  b.box(2.9 * H, 6, 1.75 * H, MAT.stoneDark, [0, wallH + 3, hallZ]);
+  b.add(new THREE.ConeGeometry(1.95 * H, 0.72 * H, 4), MAT.thatchDark, [0, wallH + 0.38 * H, hallZ], [0, Math.PI / 4, 0], [1, 1, 1.25]);
+  b.box(0.34 * H, wallH * 0.62, 2.2, MAT.window, [0, wallH * 0.31, hallZ + 0.73 * H]);
+  for (let i = 0; i < earned; i++) {
+    const side = i % 2 === 0 ? 1 : -1;
+    const rank = Math.floor(i / 2);
+    const x = side * (1.9 + rank * 0.95) * H;
+    b.box(0.95 * H, wallH * 0.92, 1.3 * H, MAT.stone, [x, wallH * 0.46, hallZ]);
+    b.box(1.1 * H, 5, 1.55 * H, MAT.stoneDark, [x, wallH * 0.92 + 2.5, hallZ]);
+    b.add(new THREE.ConeGeometry(0.78 * H, 0.5 * H, 4), MAT.thatchDark, [x, wallH * 0.92 + 0.25 * H, hallZ], [0, Math.PI / 4, 0], [1, 1, 1.2]);
+    b.box(0.26 * H, wallH * 0.55, 2.2, MAT.window, [x, wallH * 0.28, hallZ + 0.66 * H]);
+  }
 
   // Weapon rack always present; the drill grows with the level.
   weaponRack(b, -2.6 * H, -1.1 * H, 0.18);

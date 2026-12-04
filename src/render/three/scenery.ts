@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { prepareForMerge } from './merge';
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
-import { approachLanes, distanceToLanes, laneBridge } from '../../data/lanes';
+import { approachLanes, distanceToLanes, laneBridge, type ApproachLane } from '../../data/lanes';
+import { riverPlan } from '../../data/river';
 import { SLOTS } from '../../data/buildings';
 import { makeGrassDetailTexture, makeMeadowTexture, makeSplatTexture } from './groundTexture';
 import { ASSETS } from './assets';
@@ -457,6 +458,17 @@ export class Scenery {
     const bridgeLane = lanes.find((lane) => laneBridge(lane));
     const bridgeAnchor = bridgeLane ? laneBridge(bridgeLane) : null;
     const BRIDGE_HALF = 42;
+    // Two roads share the final radial stretch (the west column merges into
+    // the north one). Both ribbons must be cut at the bridge, or the second
+    // one paints sand over the water under the deck.
+    const crossesBridge = (candidate: ApproachLane): boolean => {
+      if (!bridgeAnchor) return false;
+      let best = Infinity;
+      for (const point of candidate.points) {
+        best = Math.min(best, Math.hypot(point.x - bridgeAnchor.x, point.y - bridgeAnchor.y));
+      }
+      return best < 90;
+    };
     /** Cut a polyline at `gap` units on both sides of the crossing point. */
     const splitAtBridge = (
       points: { x: number; y: number }[],
@@ -502,7 +514,7 @@ export class Scenery {
       // The bridge lane is drawn in two ribbons. The gap is filled by the
       // timber deck and its stone abutments, so no sand is painted on water.
       const segments =
-        bridgeLane === lane && bridgeAnchor
+        bridgeAnchor && crossesBridge(lane)
           ? (() => {
               const split = splitAtBridge(lane.points, bridgeAnchor, BRIDGE_HALF);
               return [split.before, split.after];
@@ -554,37 +566,49 @@ export class Scenery {
     // walking on grass.
     const anchor = bridgeAnchor;
     if (bridgeLane && anchor) {
-      let index = 0;
-      let best = Infinity;
-      bridgeLane.points.forEach((point, i) => {
-        const d = (point.x - anchor.x) ** 2 + (point.y - anchor.y) ** 2;
-        if (d < best) {
-          best = d;
-          index = i;
-        }
-      });
-      const a = bridgeLane.points[Math.max(0, index - 2)];
-      const b = bridgeLane.points[Math.min(bridgeLane.points.length - 1, index + 2)];
-      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      // The arrival axis is radial at the gate, so the deck is radial and the
+      // river perpendicular to it stays tangent to the bailey instead of
+      // cutting through the wall (the old 55 %-of-the-road anchor made the
+      // water run straight at the castle).
+      const angle = bridgeLane.gateAngle;
       const nx = -Math.sin(angle);
       const ny = Math.cos(angle);
-      const riverPoints: { x: number; y: number }[] = [];
-      // A river, not a swimming pool: the first cut was a 104-unit straight
-      // band with hard shoulders, which read as a blue rectangle crossing the
-      // field. Half the width, a stronger double meander and a duller teal
-      // keep the bridge meaningful without repainting the meadow.
-      for (let s = -1; s <= 1.0001; s += 0.125) {
-        const drift = Math.sin(s * 2.6) * 54 + Math.sin(s * 5.1 + 0.7) * 18;
-        riverPoints.push({
-          x: anchor.x + nx * s * 460 + Math.cos(angle) * drift,
-          y: anchor.y + ny * s * 460 + Math.sin(angle) * drift,
-        });
-      }
+      // G — the river crosses the whole map and ends in a pond at each
+      // border. The old ribbon stopped dead 460 units out, in the open
+      // meadow; it now runs to the fog and the tree line, so no cut edge can
+      // ever be seen from the game camera.
+      const plan = riverPlan(anchor, angle, size);
+      const riverPoints = plan.points;
       const bankMat2 = groundLayer(new THREE.MeshStandardMaterial({ color: 0x6f5a3f, roughness: 1 }), 7);
+      const waterMat = new THREE.MeshStandardMaterial({ color: 0x336a76, roughness: 0.2, metalness: 0.12 });
+      // Banks first, wider than the water, so the ribbon has soft shoulders.
       const bank2 = new THREE.Mesh(this.roadGeometry(riverPoints, 78, 0.2), bankMat2);
       bank2.receiveShadow = true;
       g.add(bank2);
-      const waterMat = new THREE.MeshStandardMaterial({ color: 0x336a76, roughness: 0.2, metalness: 0.12 });
+      // Source / marsh pools: the water ribbon finishes INSIDE these discs,
+      // which hides its square end without a fake fade.
+      for (const end of plan.ends) {
+        const bankPool = new THREE.Mesh(new THREE.CircleGeometry(106, 28), bankMat2);
+        bankPool.rotation.x = -Math.PI / 2;
+        bankPool.position.set(end.x, 0.22, end.y);
+        bankPool.receiveShadow = true;
+        g.add(bankPool);
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(80, 26), groundLayer(waterMat, 9));
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(end.x, 0.31, end.y);
+        pool.receiveShadow = true;
+        g.add(pool);
+        const reeds = new GeoBuilder();
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2 + (i % 3) * 0.09;
+          const rx = end.x + Math.cos(a) * 96;
+          const rz = end.y + Math.sin(a) * 96;
+          const h = 9 + (i % 4) * 4;
+          reeds.box(1, h, 1, MAT.leavesDark, [rx, h / 2, rz], [0.1, a, 0.12]);
+          reeds.box(0.8, h * 0.7, 0.8, MAT.leaves, [rx + 2, h * 0.35, rz + 1], [0.1, a, -0.2]);
+        }
+        g.add(reeds.build(false, true));
+      }
       const river = new THREE.Mesh(this.roadGeometry(riverPoints, 54, 0.3), groundLayer(waterMat, 8));
       river.receiveShadow = true;
       g.add(river);

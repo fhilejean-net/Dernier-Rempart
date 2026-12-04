@@ -32,26 +32,30 @@ describe('E2 — hiérarchie des tailles', () => {
     }
   });
 
-  it('toute tour reste ≤ 0,7 × Donjon niveau 1', () => {
-    const cap = donjonHeight(1) * 0.7;
+  it('toute tour reste ≤ 0,88 × Donjon niveau 1 et ≤ 3 H', () => {
+    // G — the E2 0.7 cap made watchposts shorter than two houses and the
+    // village read as miniature. The tower is still shorter than the keep,
+    // but now clearly a tower.
+    const cap = donjonHeight(1) * 0.88;
     for (const type of TOWERS) {
       expect(KIT_HEIGHT[type], type).toBeLessThanOrEqual(cap);
+      expect(BUILDING_HEIGHT_H[type], type).toBeLessThanOrEqual(3);
     }
   });
 
   it('les cibles E2 sont respectées (±12 %)', () => {
     const cibles: Partial<Record<BuildingType, [number, number]>> = {
-      archers: [0, 2.3],
-      mage: [0, 2.3],
-      siege: [0, 2.3],
-      barracks: [0, 2.4],
-      farm: [0, 2],
-      forge: [0, 2.2],
-      tavern: [0, 2.2],
-      chapel: [0, 2.2],
-      market: [0, 2.2],
-      wall: [1.3, 1.6],
-      stable: [0, 2.2],
+      archers: [2.7, 3.0],
+      mage: [2.7, 3.0],
+      siege: [2.6, 2.9],
+      barracks: [2.8, 3.1],
+      farm: [2.4, 2.7],
+      forge: [2.7, 3.0],
+      tavern: [2.7, 3.0],
+      chapel: [2.7, 3.0],
+      market: [2.7, 3.0],
+      wall: [1.9, 2.2],
+      stable: [2.6, 2.9],
     };
     for (const [type, [lo, hi]] of Object.entries(cibles) as [BuildingType, [number, number]][]) {
       const h = BUILDING_HEIGHT_H[type];

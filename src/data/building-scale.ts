@@ -2,51 +2,56 @@ import type { BuildingType } from '../types';
 import { HERO_HEIGHT } from './balance';
 
 /**
- * E2 — the one scale table, in hero heights. `kit.ts` turns it into world
+ * E2/G — the one scale table, in hero heights. `kit.ts` turns it into world
  * units for the models, the game sizes build circles from the footprint, and
  * the CI scale gate reads the same numbers. No second table to drift.
+ *
+ * G: the E2 pass had shrunk every house to a shed (a 2.2 H "tower" next to a
+ * 1 H king, a 1.9 H farm). Heights are now 2.6–3.0 H for the built village —
+ * the king is clearly one storey shorter than his watchposts — while the
+ * Donjon keeps its 3.4–4.6 H and stays the tallest silhouette on the field.
  */
 export const BUILDING_HEIGHT_H: Record<BuildingType, number> = {
-  archers: 2.2, // tour de guet ≤ 2,3 H
-  siege: 2.0,
-  wall: 1.5,
-  barracks: 2.3,
-  trap: 0.75,
-  mage: 2.25, // tourelle ≤ 2,3 H
-  forge: 2.1,
-  chapel: 2.2,
-  farm: 1.9, // grange ≤ 2 H
-  mine: 2.1,
-  market: 2.1,
-  tavern: 2.1,
-  stable: 2.0,
-  flag: 1.25,
-  torch: 1.0,
-  garden: 0.9,
-  fountain: 1.35,
-  statue: 1.5,
+  archers: 2.95, // tour de guet
+  siege: 2.8,
+  wall: 2.05,
+  barracks: 3.05,
+  trap: 0.85,
+  mage: 2.95, // tourelle
+  forge: 2.9,
+  chapel: 2.9,
+  farm: 2.6,
+  mine: 2.85,
+  market: 2.9,
+  tavern: 2.9,
+  stable: 2.85,
+  flag: 1.5,
+  torch: 1.2,
+  garden: 1.0,
+  fountain: 1.6,
+  statue: 1.8,
 };
 
 /** Largest horizontal dimension, in hero heights. */
 export const BUILDING_FOOT_H: Record<BuildingType, number> = {
-  archers: 1.8,
-  siege: 2.8,
-  wall: 1.8,
-  barracks: 3.8,
-  trap: 1.4,
-  mage: 1.8,
-  forge: 2.9,
-  chapel: 2.9,
-  farm: 3.4,
-  mine: 2.9,
-  market: 2.9,
-  tavern: 2.9,
-  stable: 2.9,
-  flag: 1.0,
-  torch: 0.9,
-  garden: 2.0,
-  fountain: 2.0,
-  statue: 1.8,
+  archers: 2.0,
+  siege: 3.05,
+  wall: 2.0,
+  barracks: 4.15,
+  trap: 1.55,
+  mage: 2.0,
+  forge: 3.15,
+  chapel: 3.15,
+  farm: 3.7,
+  mine: 3.15,
+  market: 3.15,
+  tavern: 3.15,
+  stable: 3.15,
+  flag: 1.1,
+  torch: 0.95,
+  garden: 2.2,
+  fountain: 2.2,
+  statue: 2.0,
 };
 
 /** Build-circle radius: half the footprint, plus a small ring margin. */

@@ -40,7 +40,7 @@ describe('E7 — fosse à ennemis', () => {
     expect(game.enemies.every((e) => e.pit)).toBe(true);
   });
 
-  it('une manche fait apparaître 3 à 6 ennemis dans l’arène, tous marqués pit', () => {
+  it('une manche fait entrer 3 à 6 ennemis par la porte, tous marqués pit', () => {
     startPitRound(game);
     expect(game.zones.pit.active).toBe(true);
     expect(game.zones.pit.gateOpen).toBe(false);
@@ -50,7 +50,10 @@ describe('E7 — fosse à ennemis', () => {
     for (const e of game.enemies) {
       expect(e.pit).toBe(true);
       const norm = Math.hypot((e.x - zone.x) / zone.rx, (e.y - zone.y) / zone.ry);
-      expect(norm, `ennemi ${e.id} dans l’arène`).toBeLessThanOrEqual(0.75);
+      // G — no fighter materialises in the sand: the squad musters at the
+      // +Z gate and walks in, which is why the spawn is outside the ellipse.
+      expect(norm, `ennemi ${e.id} à la porte`).toBeGreaterThan(0.95);
+      expect(e.pitEnter ?? 0, `ennemi ${e.id} en cours d’entrée`).toBeGreaterThan(0);
     }
   });
 
@@ -138,9 +141,17 @@ describe('E7 — fosse à ennemis', () => {
       game.update(0.05);
       for (const e of game.enemies) {
         if (!e.alive || !e.pit) continue;
+        // During the 1.2 s gate walk-in the fighter is outside by design.
+        if ((e.pitEnter ?? 0) > 0) continue;
         const norm = Math.hypot((e.x - zone.x) / zone.rx, (e.y - zone.y) / zone.ry);
         expect(norm, `ennemi ${e.id} à ${norm.toFixed(2)}`).toBeLessThanOrEqual(1.001);
       }
+    }
+    // Once the round is running, every fighter is inside the palisade.
+    for (const e of game.enemies) {
+      if (!e.alive || !e.pit) continue;
+      const norm = Math.hypot((e.x - zone.x) / zone.rx, (e.y - zone.y) / zone.ry);
+      expect(norm, `ennemi ${e.id} après 5 s`).toBeLessThanOrEqual(1.001);
     }
   });
 

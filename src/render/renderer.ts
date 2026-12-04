@@ -13,7 +13,8 @@ import { pick, t } from '../data/i18n';
 import { GeoBuilder, MAT, windUniform } from './three/materials';
 import { GROWTH, KIT_FOOT, KIT_HEIGHT, kitBuilding, kitDonjon, kitGhost, campProp, collapse, kitMaterial } from './three/kit';
 import { buildPit, buildTrainingGround } from './three/zones';
-import { trainingUnlocked, pitUnlocked, trainingUpgradePoint, pitUpgradePoint, trainingUpgradeCost, pitUpgradeCost, upgradeTraining, upgradePit } from '../game/field-zones';
+import { trainingUnlocked, pitUnlocked, trainingUpgradePoint, pitUpgradePoint, trainingUpgradeCost, pitUpgradeCost, upgradeTraining, upgradePit, trainingRooms } from '../game/field-zones';
+import { defenseRangeAt } from '../game/defense-range';
 import { geometryIssues, geometryProfile } from './three/merge';
 import { auditIssues, auditScene, framingIssues, type AuditReport } from './scene-audit';
 import { fitDistance } from './camera-frame';
@@ -150,6 +151,9 @@ export class Renderer {
   private ramparts: THREE.Group | null = null;
   private trainingGroup: THREE.Group | null = null;
   private trainingLevel = 0;
+  private trainingRoomCount = -1;
+  /** G — firing radius of the defence plot whose circle holds the hero. */
+  private rangeRing: THREE.Mesh | null = null;
   private trainingAnimated: THREE.Object3D[] = [];
   private pitGroup: THREE.Group | null = null;
   private pitLevel = 0;
@@ -524,6 +528,17 @@ export class Renderer {
     this.guideRing.position.y = 1.1;
     this.guideRing.visible = false;
     this.scene.add(this.guideRing);
+    // G — the tower range ring: one mesh, scaled to the building's real
+    // firing radius whenever the hero stands in that building's circle.
+    this.rangeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.955, 1, 96),
+      new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
+    );
+    this.rangeRing.rotation.x = -Math.PI / 2;
+    this.rangeRing.position.y = 1.25;
+    this.rangeRing.visible = false;
+    this.rangeRing.userData.scaleAudit = null;
+    this.scene.add(this.rangeRing);
     this.vignette = document.getElementById('vignette');
     this.resize();
     this.scenery.whenReady(() => {
@@ -1318,21 +1333,40 @@ export class Renderer {
    * upgrade rings reuse the build-ring texture, so the whole addition costs
    * no new texture.
    */
+  /** G — the real firing radius of the defence plot the hero is standing in. */
+  private syncDefenseRange(g: Game): void {
+    const ring = this.rangeRing;
+    if (!ring) return;
+    const view = defenseRangeAt(g, g.hero.x, g.hero.y);
+    if (!view) {
+      ring.visible = false;
+      return;
+    }
+    ring.visible = true;
+    ring.position.set(view.x, 1.25, view.y);
+    ring.scale.setScalar(view.range * (1 + Math.sin(this.time * 2.4) * 0.006));
+    const material = ring.material as THREE.MeshBasicMaterial;
+    material.color.set(view.color);
+    material.opacity = 0.5 + Math.sin(this.time * 3.2) * 0.1;
+  }
+
   private syncZones(g: Game, dt: number): void {
     if (!g.zones) return;
     const training = g.zones.training;
     const pit = g.zones.pit;
     const trainingVisible = trainingUnlocked(g);
     const pitVisible = pitUnlocked(g);
-    if (trainingVisible && (!this.trainingGroup || this.trainingLevel !== training.level)) {
+    const rooms = trainingRooms(g);
+    if (trainingVisible && (!this.trainingGroup || this.trainingLevel !== training.level || this.trainingRoomCount !== rooms)) {
       if (this.trainingGroup) this.scene.remove(this.trainingGroup);
-      const art = buildTrainingGround(training.level);
+      const art = buildTrainingGround(training.level, rooms);
       art.group.position.set(training.x, 0, training.y);
       art.group.userData.scaleAudit = 'zone:training';
       this.scene.add(art.group);
       this.trainingGroup = art.group;
       this.trainingAnimated = art.animated;
       this.trainingLevel = training.level;
+      this.trainingRoomCount = rooms;
     }
     if (this.trainingGroup) {
       this.trainingGroup.visible = trainingVisible;
@@ -2076,6 +2110,7 @@ export class Renderer {
     this.syncDamageGallery();
     this.syncSlots(g);
     this.syncZones(g, dt);
+    this.syncDefenseRange(g);
     // F2.1 — the mechanical pieces turn with the world, not a shader clock:
     // watermill wheels and windmill fans are real animated nodes.
     if (this.machineWorld !== g.worldSize) {

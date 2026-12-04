@@ -10,7 +10,7 @@ import { chromium } from '@playwright/test';
  * footprints in hero heights, projected hero/Donjon boxes) and fails on:
  *   - any category outside its E2 height or footprint budget,
  *   - a building taller than the current Donjon,
- *   - a tower above 0.7× the level-1 Donjon,
+ *   - a tower above 0.88× the level-1 Donjon,
  *   - the hero outside its landscape/portrait screen band,
  *   - the Donjon above 25 % of the screen height,
  *   - any `framingIssues` from the renderer.
@@ -39,7 +39,7 @@ if (ONLY && !VIEWPORTS.length) {
   process.exit(1);
 }
 
-/** Categories that are towers (E2 rule 2: ≤ 0.7 × Donjon level 1). */
+/** Categories that are towers (G rule: ≤ 0.88 × Donjon level 1, ≤ 3 H). */
 const TOWER_CATEGORIES = ['building:archers', 'building:mage', 'building:siege'];
 const DONJON1_HEIGHT = 3.4;
 
@@ -106,8 +106,8 @@ function hierarchyIssues(report) {
   }
   for (const category of TOWER_CATEGORIES) {
     const entry = report.categories[category];
-    if (entry && entry.max > DONJON1_HEIGHT * 0.7 + 1e-6) {
-      issues.push(`${category}: tour ${entry.max.toFixed(2)} H > 0,7 × Donjon niv. 1 (${(DONJON1_HEIGHT * 0.7).toFixed(2)} H)`);
+    if (entry && entry.max > DONJON1_HEIGHT * 0.88 + 1e-6) {
+      issues.push(`${category}: tour ${entry.max.toFixed(2)} H > 0,88 × Donjon niv. 1 (${(DONJON1_HEIGHT * 0.88).toFixed(2)} H)`);
     }
   }
   const tree = report.categories.tree;

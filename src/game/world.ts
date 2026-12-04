@@ -17,6 +17,7 @@ import {
 } from './boss';
 import { audio } from '../core/audio';
 import { clamp, BALANCE } from '../data/balance';
+import { resolveBailey, type BaileyWorld } from '../data/bailey';
 
 // ————————————————————————————————————————————————
 // Effect helpers
@@ -140,6 +141,22 @@ function spawnCoin(g: Game, x: number, y: number, value: number, vx: number, vy:
   g.coins.push(c);
 }
 
+/**
+ * Ambient loot must be collectable at once. A burst coin pops up, lands up to
+ * ~2.5 s later and only then drifts home, which left three-second holes with
+ * nothing positive happening in the middle of a wave. The drip coin is laid
+ * at rest next to the king, inside the base magnet, and picked up immediately.
+ */
+export function spawnAmbientCoin(g: Game, x: number, y: number, value: number): boolean {
+  const before = g.coins.length;
+  spawnCoin(g, x, y, value, 0, 0, false);
+  if (g.coins.length === before) return false;
+  const c = g.coins[g.coins.length - 1];
+  c.grounded = true;
+  c.vy = 0;
+  return true;
+}
+
 export function spawnCoinBurst(g: Game, x: number, y: number, totalValue: number, pieces: number): void {
   const count = Math.max(1, Math.min(16, pieces));
   const each = Math.max(0.5, totalValue / count);
@@ -170,6 +187,10 @@ function heroBuff(g: Game, key: string): number {
 
 function addHeroBuff(g: Game, key: string, time: number, power: number): void {
   g.hero.buffs[key] = { time, power };
+}
+
+function baileyOf(g: Game): BaileyWorld {
+  return { worldSize: g.worldSize, keepX: g.keepX, keepY: g.keepY, dungeon: g.save.dungeon };
 }
 
 export function updateHero(g: Game, dt: number): void {
@@ -212,8 +233,21 @@ export function updateHero(g: Game, dt: number): void {
     vy += g.dashY;
     if (g.dashTimer <= 0) g.dashHit = false;
   }
-  h.x = clamp(h.x + vx * dt, 34, g.worldSize - 34);
-  h.y = clamp(h.y + vy * dt, 46, g.worldSize - 28);
+  // G — the bailey is solid: the king leaves through a gate, never through
+  // the palisade. The previous point tells which side of the wall he is on,
+  // so a fast dash cannot tunnel across it.
+  const prevX = h.x;
+  const prevY = h.y;
+  const next = resolveBailey(
+    clamp(h.x + vx * dt, 34, g.worldSize - 34),
+    clamp(h.y + vy * dt, 46, g.worldSize - 28),
+    prevX,
+    prevY,
+    baileyOf(g),
+    12,
+  );
+  h.x = next.x;
+  h.y = next.y;
   if (moving && (Math.abs(vx) + Math.abs(vy)) > 1) {
     h.facing = Math.atan2(vx, vy);
   } else if (Math.abs(axis.x) > 0.06) {
@@ -615,6 +649,9 @@ function updateEnemies(g: Game, dt: number): void {
   const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
   for (const e of g.enemies) {
     if (!e.alive) continue;
+    const prevX = e.x;
+    const prevY = e.y;
+    if (e.spawnT !== undefined && e.spawnT > 0) e.spawnT = Math.max(0, e.spawnT - dt);
     e.anim += dt;
     e.hitFlash = Math.max(0, e.hitFlash - dt);
     e.attackFlash = Math.max(0, e.attackFlash - dt);
@@ -634,6 +671,21 @@ function updateEnemies(g: Game, dt: number): void {
     // enemy can ever leave the pit.
     if (e.pit) {
       const zone = g.zones.pit;
+      // Fighters enter through the gate: while they are still outside, they
+      // walk to the arena centre instead of cutting across the palisade.
+      if ((e.pitEnter ?? 0) > 0) {
+        e.pitEnter = Math.max(0, (e.pitEnter ?? 0) - dt);
+        const gx = zone.x - e.x;
+        const gy = zone.y - e.y;
+        const gd = Math.hypot(gx, gy) || 1;
+        const speed = e.speed * (1 - e.slowPct);
+        e.x += (gx / gd) * speed * dt;
+        e.y += (gy / gd) * speed * dt;
+        e.facing = Math.atan2(gx, gy);
+        e.dir = gx >= 0 ? 1 : -1;
+        e.targetSlot = -1;
+        continue;
+      }
       const hx = g.hero.x - e.x;
       const hy = g.hero.y - e.y;
       const hd = Math.hypot(hx, hy) || 1;
@@ -826,6 +878,11 @@ function updateEnemies(g: Game, dt: number): void {
       e.x += (pushX / count) * 0.6;
       e.y += (pushY / count) * 0.6;
     }
+    // G — the horde walks through the gates and nowhere else. Knockback and
+    // crowd separation used to squeeze raiders through the wall.
+    const wall = resolveBailey(e.x, e.y, prevX, prevY, baileyOf(g), Math.max(8, e.radius * 0.65));
+    e.x = wall.x;
+    e.y = wall.y;
     e.x = clamp(e.x, -60, g.worldSize + 60);
     e.y = clamp(e.y, -60, g.worldSize + 60);
     e.targetSlot = targetSlot ? g.slots.indexOf(targetSlot) : -1;

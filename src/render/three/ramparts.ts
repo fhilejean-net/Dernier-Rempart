@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, MAT, addCrenellations, addFlag, addTorch, markShadows } from './materials';
+import { baileyWallRadius } from '../../data/bailey';
 
 /**
  * Outer bailey around the keep. It starts as a wooden palisade at Dungeon 2
@@ -47,15 +48,9 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
   const segments = 34;
   // The bailey breathes: a few percent of radial variation stops the outer
   // wall reading as a perfect circus ring. Gates stay pinned to the roads.
-  const wallRadius = (a: number): number => {
-    // Octagon: eight flat faces, vertices between the four road gates. The
-    // apothem is the requested radius, so the wall hugs the outer houses.
-    const sides = 8;
-    const sector = (Math.PI * 2) / sides;
-    const rel = ((a % sector) + sector) % sector;
-    const poly = radius / Math.cos(rel - sector / 2);
-    return poly * (1 + Math.sin(a * 3 + 0.7) * 0.018);
-  };
+  // `baileyWallRadius` is the SINGLE wall outline: the collision uses the
+  // same function, so what the player sees is what stops the fighters.
+  const wallRadius = (a: number): number => baileyWallRadius(a, worldSize, lvl);
 
   for (let i = 0; i < segments; i++) {
     const a = (i / segments) * Math.PI * 2;

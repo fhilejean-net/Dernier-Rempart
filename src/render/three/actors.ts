@@ -619,6 +619,8 @@ interface Fighter {
   enemyId: number;
   released: boolean;
   wolf: boolean;
+  /** Scale of the rig at creation, before the mist emergence ramp. */
+  baseScale: number;
 }
 
 interface FarEntry {
@@ -716,6 +718,7 @@ export class EnemyViews {
       enemyId: -1,
       released: false,
       wolf: false,
+      baseScale: root.scale.x,
     };
     play(fighter.actions, fighter.current, 'idle', 0.001);
     this.scene.add(root);
@@ -780,12 +783,17 @@ export class EnemyViews {
       fighter.root.rotation.z = 0;
       this.chooseClip(fighter, enemy, now);
       fighter.mixer.update(dt);
+      // G — spawn emergence: the body grows out of the camp mist instead of
+      // appearing at full height in a single frame.
+      const spawn = enemy.spawnT && enemy.spawnT > 0 ? 0.4 + 0.6 * (1 - Math.min(1, enemy.spawnT / 0.8)) : 1;
       if (enemy.boss) {
         // A boss reads at a glance: 1.8 H, never the 2.9 H mountain of the
         // old 1.45 multiplier applied on top of an already scaled rig.
         const art = enemy.def.art;
         const target = ENEMY_HEIGHT * Math.max(1.8, ART_HEIGHT[art] ?? 1);
-        fighter.root.scale.setScalar(target / roleHeight(fighter.root));
+        fighter.root.scale.setScalar((target / roleHeight(fighter.root)) * spawn);
+      } else {
+        fighter.root.scale.setScalar(fighter.baseScale * spawn);
       }
     }
 
@@ -828,7 +836,8 @@ export class EnemyViews {
       this.dummy.rotation.set(0, enemy.facing, 0);
       // The wolf geometry was baked to 0.55 H above; humans are baked at their
       // native 1.81 m and need the hero-height conversion.
-      this.dummy.scale.setScalar(art === 'wolf' ? 1 : ENEMY_HEIGHT / 1.81);
+      const spawn = enemy.spawnT && enemy.spawnT > 0 ? 0.4 + 0.6 * (1 - Math.min(1, enemy.spawnT / 0.8)) : 1;
+      this.dummy.scale.setScalar((art === 'wolf' ? 1 : ENEMY_HEIGHT / 1.81) * spawn);
       this.dummy.updateMatrix();
       crowd.mesh.setMatrixAt(index, this.dummy.matrix);
       counts.set(key, index + 1);

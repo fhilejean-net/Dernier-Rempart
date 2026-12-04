@@ -328,6 +328,10 @@ export interface Enemy {
   bossAttackCd?: number;
   /** G3: bitmask of phases whose adds have already arrived. */
   summoned?: number;
+  /** G — seconds left of the mist emergence; the model scales in from fog. */
+  spawnT?: number;
+  /** G — seconds left before a pit fighter has walked in through the gate. */
+  pitEnter?: number;
 }
 
 export interface Coin {
