@@ -398,7 +398,8 @@ export function startPitRound(game: Game): void {
   zone.round += 1;
   game.save.flags.pitRounds = zone.round;
   const chapter = chapterOf(game.wave);
-  const pool = ['bandit', 'pillard', 'loup', 'brute'].filter((id) => ENEMIES[id] && ENEMIES[id].chapter <= Math.max(1, chapter));
+  // Only real ids: 'brute' never existed and the filter silently dropped it.
+  const pool = ['bandit', 'pillard', 'loup'].filter((id) => ENEMIES[id] && ENEMIES[id].chapter <= Math.max(1, chapter));
   const count = Math.min(6, 3 + Math.floor(zone.level / 2) + (zone.round % 2));
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2 + 0.3;

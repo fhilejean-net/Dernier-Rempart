@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PIT_GATE_HALF } from '../../data/pit';
+import { PIT_GATE_HALF, PIT_PORTAL_HALF } from '../../data/pit';
 import { GeoBuilder, MAT } from './materials';
 
 /**
@@ -289,8 +289,8 @@ export function buildPit(level: number): ZoneArt {
 
   // Gate frame: two masonry pillars, a lintel and a raised portcullis.
   for (const side of [-1, 1]) {
-    b.box(9, 1.65 * H, 9, MAT.stoneDark, [side * 26, 1.65 * H * 0.5, rz + 10]);
-    b.box(7, 8, 7, MAT.stoneDark, [side * 26, 1.65 * H + 4, rz + 10]);
+    b.box(9, 1.65 * H, 9, MAT.stoneDark, [side * (PIT_PORTAL_HALF + 4.5), 1.65 * H * 0.5, rz + 10]);
+    b.box(7, 8, 7, MAT.stoneDark, [side * (PIT_PORTAL_HALF + 4.5), 1.65 * H + 4, rz + 10]);
   }
   b.box(62, 10, 9, MAT.stoneDark, [0, 1.4 * H, rz + 10]);
   b.box(56, 12, 4, MAT.woodDark, [0, 1.1 * H, rz + 12]);

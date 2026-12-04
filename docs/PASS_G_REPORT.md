@@ -38,7 +38,8 @@ affiche un anneau doré à cette distance (`rangeRing` dans
 
 Preuve : `test/defense-range.test.ts` (4 tests) et la capture annotée
 `docs/screenshots/g-defense-range.png` regardée : le repère « tour » est au
-centre de l'anneau, héros à 0,88 × rayon.
+centre de l'anneau, héros à 0,88 × rayon du **cercle de construction** (la
+portée de tir, elle, couvre tout l'anneau doré).
 
 ### 3. Distinguer le terrain d'entraînement de l'arène
 

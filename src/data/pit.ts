@@ -11,8 +11,14 @@
 /** Half-angle of the palisade opening, in radians (drawing). */
 export const PIT_GATE_HALF = 0.36;
 
-/** Half-width of the masonry portal, minus a fighter's body margin. */
-export const PIT_ENTRY_HALF = 12;
+/** Inner face of the two masonry pillars, from the gate axis. */
+export const PIT_PORTAL_HALF = 21.5;
+
+/** Conservative body radius that must fit between the pillars. */
+export const PIT_BODY_RADIUS = 13;
+
+/** Centre offset available to a fighter: the portal, minus its body. */
+export const PIT_ENTRY_HALF = PIT_PORTAL_HALF - PIT_BODY_RADIUS;
 
 /** Lateral offset of fighter `index` in a squad of `count` entering by +Z. */
 export function pitEntryOffset(index: number, count: number): number {
