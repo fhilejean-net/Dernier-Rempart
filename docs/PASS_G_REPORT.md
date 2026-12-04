@@ -5,10 +5,10 @@
 | | |
 | --- | --- |
 | URL | <https://fhilejean-net.github.io/Dernier-Rempart/> |
-| Dernière version publique | **`19d4736`** (passe G, déployée) |
-| Commit de code de cette passe | **`ffdadc6`** (`main`), baselines `96e5933` |
-| Run CI de la passe G | publication finale en cours au moment d'écrire |
-| **EN LIGNE : oui** | `version.json` sert `19d4736` ; le push final déploie `ffdadc6` |
+| Dernière version publique | **`5d8a462`** (passe G, déployée) |
+| Commit de code de cette passe | **`ffdadc6`** (`main`), baselines `96e5933`, rapport `5d8a462` |
+| Run CI de la passe G | [run 47405034610](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47405034610) — succès |
+| **EN LIGNE : oui** | `version.json` a servi **`5d8a462`** (vérifié le 4 décembre 2026) |
 
 ## Les six problèmes signalés
 
