@@ -140,6 +140,7 @@ import('three').then((three) => {
     if (enemy) {
       enemy.x = game.keepX + ((i % 5) - 2) * 34;
       enemy.y = game.keepY - 30 + Math.floor(i / 5) * 28;
+      enemy.spawnT = 0;
       enemy.lane = -1;
     }
   }
@@ -246,6 +247,8 @@ import('three').then((three) => {
       e.y = game.keepY + Math.sin(a) * r;
       e.facing = a + Math.PI;
       e.anim = i * 0.37;
+      // Posed scene: a real spawn would still be a 0.05-scale mist ghost.
+      e.spawnT = 0;
       e.hp = e.maxHp * (i % 4 === 0 ? 0.55 : 1);
     }
     face(game.keepX, game.keepY + 150);
@@ -289,6 +292,7 @@ import('three').then((three) => {
         e.y = p.y + Math.sin(a) * 48;
         e.facing = a + Math.PI;
         e.anim = i * 0.5;
+        e.spawnT = 0;
       }
       break;
     }
@@ -327,7 +331,11 @@ import('three').then((three) => {
   }
   if (name === 'wave60') {
     game.enemies.length = 0;
-    for (let i = 0; i < 60; i++) game.spawnEnemy(i % 7 === 0 ? 'loup' : 'bandit', i % 4, false);
+    for (let i = 0; i < 60; i++) {
+      game.spawnEnemy(i % 7 === 0 ? 'loup' : 'bandit', i % 4, false);
+      const enemy = game.enemies[game.enemies.length - 1];
+      if (enemy) enemy.spawnT = 0;
+    }
     game.phase = 'wave';
     return name;
   }

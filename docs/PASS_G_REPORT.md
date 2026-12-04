@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | URL | <https://fhilejean-net.github.io/Dernier-Rempart/> |
-| Dernière version publique | **`f7e9599`** (passe E) au moment d'écrire |
+| Dernière version publique | **`19d4736`** (passe G) |
 | Commit de code de cette passe | **`19d4736`** (`main`) |
 | Run CI de la passe G | [run 47398635050](https://github.com/fhilejean-net/Dernier-Rempart/actions/runs/47398635050) — succès |
 | **EN LIGNE : oui** | `version.json` sert **`19d4736`** (vérifié le 4 décembre 2026) |
@@ -26,8 +26,9 @@ mur plein et un déplacement de 400 u en un pas (anti-tunneling).
 Preuve : `test/bailey.test.ts` (5 tests), `test/lanes.test.ts` (les ennemis
 suivent la route), et `sim:flow` qui tue 47 ennemis en vague 5 en les faisant
 entrer par les portes. La même règle vaut pour la palissade de la fosse : les
-six combattants entrent dans le portique (±12 u) au lieu d'être étalés à
-±90 u et de traverser la clôture (`PIT_ENTRY_HALF`, `src/data/pit.ts`).
+six combattants entrent dans le portique (±8,5 u de centre, bord du corps à
+21,5 u) au lieu d'être étalés à ±90 u et de traverser la clôture
+(`PIT_ENTRY_HALF`, `PIT_PORTAL_HALF`, `src/data/pit.ts`).
 
 ### 2. Voir la portée d'attaque de la tour quand on est dans son cercle
 
@@ -56,11 +57,12 @@ gagnées, badge 3/4.
 ### 4. Ne plus voir les ennemis apparaître
 
 Les ennemis naissent derrière le camp de rassemblement (60 u en arrière, hors
-du cercle de tentes), dans deux volutes de brume, et grandissent de 0,4 à 1 en
-0,8 s (`BALANCE.spawnEmergeSeconds`, `spawnT`, `actors.ts`). Les combattants
-de fosse, eux, entrent par la porte au lieu de surgir au centre. Le spawn
-reste visible si la caméra est collée au camp : la preuve est le code et le
-test, pas une capture.
+du cercle de tentes), dans deux volutes de brume, et grandissent de **0,05 à
+1** en 0,8 s (`BALANCE.spawnEmergeSeconds`, `spawnT`, `actors.ts`) : à
+l'instant zéro le corps n'existe pas, il sort de la brume. Les combattants de
+fosse, eux, entrent par la porte au lieu de surgir au centre. Le spawn reste
+visible si la caméra est collée au camp : la preuve est le code et le test,
+pas une capture.
 
 Preuve : `test/training-rooms.test.ts` (un ennemi de vague a `spawnT > 0`),
 `sim:flow` (les vagues fonctionnent toujours), et le code de spawn partagé.

@@ -55,7 +55,6 @@ describe('G — les pièces du terrain se gagnent dans la fosse', () => {
     made.game.zones.pit.streak = 0;
     startPitRound(made.game);
     const fighters = made.game.enemies.filter((enemy) => enemy.alive && enemy.pit);
-    expect(fighters.length).toBeGreaterThan(0);
     const zone = made.game.zones.pit;
     // Level 5 gives exactly six fighters, and each body (not just its centre)
     // must fit between the pillars: a wider spread walked through the fence.

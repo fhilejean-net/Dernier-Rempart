@@ -85,8 +85,8 @@
   au rendu et à la simulation ; le héros (rayon 12) et les ennemis (0,65 ×
   leur rayon) sont repoussés, seules les portes laissent passer. 5 tests
   d'enceinte + anti-tunneling (`test/bailey.test.ts`). La palissade de la fosse
-  a son propre portique partagé (`src/data/pit.ts`, ±12 u) et le test vérifie
-  que les six combattants passent dedans.
+  a son propre portique partagé (`src/data/pit.ts`, ±8,5 u de centre, bord du
+  corps à 21,5 u) et le test vérifie que les six combattants passent dedans.
 - [x] **G-Portée** Cercle d'attaque de la tour affiché quand le héros est dans
   son cercle : `src/game/defense-range.ts`, anneau doré au vrai
   `buildingStats(...).range`, 4 tests ; capture `g-defense-range.png`
@@ -96,7 +96,7 @@
   exige une salle. `test/training-rooms.test.ts` (5), capture
   `g-training-rooms.png` regardée (hall + deux chambres à 3 pièces).
 - [x] **G-Spawn** Les ennemis naissent derrière le camp de rassemblement, dans
-  deux volutes de brume, et grandissent de 0,4 à 1 en 0,8 s ; les combattants
+  deux volutes de brume, et grandissent de 0,05 à 1 en 0,8 s ; les combattants
   de fosse entrent par la porte +Z. `spawnT` + test.
 - [x] **G-Rivière** La rivière rejoint les deux bords de la carte, avec étangs
   de source et roseaux ; le pont est sur l'axe radial de la porte, les routes

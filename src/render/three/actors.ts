@@ -786,7 +786,7 @@ export class EnemyViews {
       fighter.mixer.update(dt);
       // G — spawn emergence: the body grows out of the camp mist instead of
       // appearing at full height in a single frame.
-      const spawn = enemy.spawnT && enemy.spawnT > 0 ? 0.4 + 0.6 * (1 - Math.min(1, enemy.spawnT / BALANCE.spawnEmergeSeconds)) : 1;
+      const spawn = enemy.spawnT && enemy.spawnT > 0 ? 0.05 + 0.95 * (1 - Math.min(1, enemy.spawnT / BALANCE.spawnEmergeSeconds)) : 1;
       if (enemy.boss) {
         // A boss reads at a glance: 1.8 H, never the 2.9 H mountain of the
         // old 1.45 multiplier applied on top of an already scaled rig.
@@ -837,7 +837,7 @@ export class EnemyViews {
       this.dummy.rotation.set(0, enemy.facing, 0);
       // The wolf geometry was baked to 0.55 H above; humans are baked at their
       // native 1.81 m and need the hero-height conversion.
-      const spawn = enemy.spawnT && enemy.spawnT > 0 ? 0.4 + 0.6 * (1 - Math.min(1, enemy.spawnT / BALANCE.spawnEmergeSeconds)) : 1;
+      const spawn = enemy.spawnT && enemy.spawnT > 0 ? 0.05 + 0.95 * (1 - Math.min(1, enemy.spawnT / BALANCE.spawnEmergeSeconds)) : 1;
       this.dummy.scale.setScalar((art === 'wolf' ? 1 : ENEMY_HEIGHT / 1.81) * spawn);
       this.dummy.updateMatrix();
       crowd.mesh.setMatrixAt(index, this.dummy.matrix);
