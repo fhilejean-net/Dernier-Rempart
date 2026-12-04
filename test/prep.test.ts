@@ -61,7 +61,7 @@ describe('E4 — temps de préparation', () => {
     expect(BALANCE.initialPrepSeconds).toBe(90);
   });
 
-  it('le premier bâtiment lance la manche 1 après 14 s, les suivantes gardent le temps plein', () => {
+  it('F2.3 — le premier bâtiment ouvre 30 s visibles, jamais un raccourci ensuite', () => {
     const { game } = makeGame();
     const task = {
       type: 'farm',
@@ -78,12 +78,18 @@ describe('E4 — temps de préparation', () => {
     game.slots[0].task = { ...task };
     game.completeBuildTask(game.slots[0]);
     expect(game.firstBuildDone).toBe(true);
-    expect(game.prepLeft).toBe(14);
+    // Thirty visible seconds, and the launch button is already live: the
+    // player can cut it short with "Lancer maintenant".
+    expect(game.prepLeft).toBe(30);
 
-    game.wave = 2;
-    game.prepLeft = 70;
-    game.slots[1].task = { ...task };
-    game.completeBuildTask(game.slots[1]);
-    expect(game.prepLeft).toBe(70);
+    for (const wave of [2, 3, 7, 21, 40]) {
+      game.wave = wave;
+      game.prepLeft = 70;
+      game.firstBuildDone = false;
+      game.slots[wave % game.slots.length].task = { ...task };
+      game.completeBuildTask(game.slots[wave % game.slots.length]);
+      expect(game.firstBuildDone, `vague ${wave}`).toBe(true);
+      expect(game.prepLeft, `vague ${wave} garde le temps plein`).toBe(70);
+    }
   });
 });

@@ -105,6 +105,66 @@ Les effets sont chargés après le premier geste, en parallèle de la musique.
 - Le fondu de 2 s et le ducking passent par des rampes de gain WebAudio, pas par
   des timers JS.
 
+## G9 — trois bus, spatialisation, normalisation
+
+### Trois bus persistés
+
+`src/core/audio.ts` crée trois `GainNode` sous le master global :
+
+| Bus | Réglage | Défaut | Rôle |
+|---|---|---|---|
+| musique | `settings.musicVolume` | 0,8 | pistes de préparation / vague / boss |
+| effets | `settings.sfxVolume` | 0,9 | tous les `audio.play()` et les pièces |
+| ambiance | `settings.ambienceVolume` | 0,7 | oiseaux / grillons |
+
+`audio.setBusVolume(bus, 0..1)`, `audio.setBusVolumes({...})` et
+`audio.busVolumes()`. `normalizeSave()` borne les trois valeurs à 0..1 et
+remet le défaut sur une sauvegarde ancienne ou bricolée. Le mode muet global
+(`settings.sound`) reste un master : il coupe les trois bus d'un coup.
+
+### Focus d'onglet
+
+`audio.handleVisibility(hidden)` : l'onglet caché suspend l'`AudioContext` ;
+au retour, le son revient **sauf** si la partie est en pause (`setPaused(true)`
+reste prioritaire). L'UI doit appeler cette méthode depuis
+`visibilitychange` — le câblage est laissé au propriétaire de `main.ts`.
+
+### Spatialisation
+
+`spatialGain(cameraX, cameraY, sourceX, sourceY, ref, max)`
+(`src/audio/spatial.ts`) vaut 1 à la source, décroît en 1/d puis linéairement
+jusqu'à 0 exactement à `max` ; entrées non finies → 0, jamais de NaN.
+
+Cinq lieux ont une texture continue construite **uniquement** à partir
+d'échantillons existants (aucun nouvel asset), ralentis et filtrés :
+
+| Lieu | Échantillon | Vitesse | Passe-bas | Plafond |
+|---|---|---|---|---|
+| forge | `build_hammer.wav` | 0,55 | 780 Hz | 0,16 |
+| fosse | `boss_roar.wav` | 0,32 | 420 Hz | 0,14 |
+| entraînement | `sword_swing.wav` | 0,50 | 1 300 Hz | 0,10 |
+| moulin | `build_hammer.wav` | 0,22 | 480 Hz | 0,09 |
+| caserne | `horn.mp3` | 0,45 | 900 Hz | 0,07 |
+
+`audio.setSourceGain(id, 0..1)` applique le gain (le nœud n'est créé qu'au
+premier gain non nul, après le décodage de l'échantillon) ;
+`audio.playSpatial(name, camX, camY, x, y)` atténue un coup unique — c'est le
+chemin prévu pour le cor de vague et les bruits de lieu. Le câblage caméra →
+`setSourceGain` appartient au propriétaire du rendu/UI.
+
+### Normalisation LUFS (porte CI)
+
+`node scripts/normalize-audio.mjs` mesure chaque fichier de `public/audio` avec
+`ffmpeg -af loudnorm` (EBU R128) et écrit `docs/audio-loudness.json` :
+LUFS intégré, vraie crête, LRA. La porte échoue si un fichier s'écarte de plus
+de ±3 LU de −16 LUFS ou atteint −1 dBTP. **Aucun binaire n'est ré-encodé.**
+
+État honnête au 4 décembre 2026 : ffmpeg n'est pas installé dans le bac à sable
+de développement et sudo est bloqué ; le script écrit alors un rapport
+`skipped` avec la raison et sort en 0. La CI doit installer ffmpeg
+(`sudo apt-get install -y ffmpeg`) pour que la porte soit réelle ; le script
+échoue franchement si ffmpeg est présent et qu'un fichier dépasse les bornes.
+
 ## Reproduire
 
 ```bash

@@ -2050,3 +2050,31 @@ body.tier-studio .debug-version {
   from { opacity: 0; transform: translate(-50%, -10px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+
+/* G8 — a lost WebGL context is explained on screen, not a black freeze. */
+.context-lost {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: rgb(10 9 7 / 88%);
+  color: #f3ead6;
+  font: 600 18px/1.4 'Cinzel', Georgia, serif;
+}
+.context-lost[hidden] { display: none; }
+.context-lost span { font-size: 13px; font-weight: 400; color: #cbbfa6; max-width: 340px; }
+body.power-save .hud-vignette { display: none; }
+
+/* F0.3 — visual baselines capture a fixed frame, not a transition. */
+.visual-frozen *,
+.visual-frozen *::before,
+.visual-frozen *::after {
+  transition: none !important;
+  animation: none !important;
+}

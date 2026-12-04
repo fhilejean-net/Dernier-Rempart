@@ -1,160 +1,76 @@
-# TODO — passe E0 → E9
+# TODO — passe F0 → F13
 
 > Règle : une case n'est cochée que si le code **et** la preuve (test, mesure
-> ou capture regardée) sont présents dans le dépôt. `[~]` = implémenté mais
-> preuve ou porte incomplète. Les cases ouvertes sont des manques assumés.
+> ou capture regardée) sont dans le dépôt. `[~]` = implémenté, preuve
+> incomplète ou cible en échec. Rien n'est coché sur la foi d'un ancien run.
 
-## E0. Outils de vérification
-- [x] Polices libres embarquées pour que les captures soient lisibles :
-  `src/ui/fonts/NotoSans-Regular.ttf`, `NotoSans-Bold.ttf`, `Cinzel.ttf`,
-  licences OFL, `@font-face` dans `src/style.css`.
-- [x] `window.__sceneAudit()` renvoie les hauteurs en H, les emprises
-  (`footMin`/`footMax`) et les boîtes projetées (`heroScreen`,
-  `donjonScreen`, `pctW`/`pctH`) — `src/render/renderer.ts`,
-  `src/render/scene-audit.ts`.
-- [x] `framingIssues()` expose les violations de cadrage.
-- [x] `check:scale` couvre les **6** viewports, bloque sur les hauteurs,
-  emprises, cadrage et hiérarchie, et écrit les 12 captures
-  `docs/screenshots/scale-audit-<viewport>.png` / `-donjon1.png`.
-- [x] Dernier `scale-audit.json` vert : 24 états, 0 écart, 0 problème de
-  cadrage ; arbres ≤ 3,03 H, murs ≤ 1,85 H (relevé du 3 décembre 2026).
-- [ ] Vérifier sur capture que HUD, prix et chiffres de dégâts sont lisibles
-  avec les polices embarquées (aucune capture E0 récente regardée).
+## F0. Preuves et portes
+- [x] `version.json` et liens CI vérifiés après chaque push (`scripts/verify-live.mjs`).
+- [~] CI : tests, build, poids, échelle, paliers, e2e. Les nouveaux e2e
+  robustesse (G1/G8) sont écrits mais pas encore branchés dans le workflow.
+- [~] Baselines visuelles : 6 états × 3 viewports, comparaison 640 px,
+  tolérance 3 % de pixels, `npm run baselines:update` /
+  `npm run visuals`. Régénérées sur le build final ; les 18 fichiers ne sont
+  pas encore tous présents au moment d'écrire ces lignes.
+- [ ] Gates `visuals`, `balance:check`, `normalize:audio` dans la CI :
+  `balance:check` échoue encore 2 cibles (voir G7), donc il n'est pas
+  branché en bloquant.
 
-## E1. Cadrage caméra
-- [x] Caméra « contain » : la dimension la plus contraignante décide du zoom
-  (`src/render/renderer.ts`), cible paysage 640 u de haut, portrait 360 u de
-  large.
-- [x] Zoom manuel borné ×0,7–×1,4 (molette et pincement).
-- [x] Fondu d'occlusion conservé pour les bâtiments qui masquent le héros.
-- [x] Relevé complet des 6 viewports : héros 6,0–6,2 %H paysage / 9,8 %W
-  portrait, Donjon 12,2–15,2 %H, `framingIssues()` vide partout.
-- [x] `check:scale` bloquant en CI (voir E0/E9), vert sur le run 72.
+## F1. Le jeu montre ce qu'il promet
+- [x] **F1a** 6 exercices autoriaux distincts (`training-poses.ts`), appliqués
+  après le mixer sur les os du héros, 12 poses testées par exercice
+  (`test/training-poses.test.ts`, 5 tests). Planche `training-anim.png`
+  regardée : les 6 poses sont lisibles et différentes.
+- [x] **F1b** Fosse : aucun décor haut dans 1,5× l'arène, caméra resserrée
+  (zoom 0,92). `fosse-niveaux.png` regardée : 6 ennemis, hauteur écran
+  **5,7–5,8 %** (cible ≥ 4 %) aux niveaux 1, 3 et 5.
+- [x] **F1c** `chatelets-ponts.png` regardée : châtelet et pont intacts puis
+  endommagés (pierre assombrie, planches cassées, débris). Caméra de scène
+  réelle, pas de studio.
+- [~] **F1d** `pause-menu.png` et `pause-countdown.png` regardées et lisibles.
+  Le test e2e « monde figé 5 s pendant la pause » n'est pas encore écrit.
+- [~] **F1e** Flood-fill 2 H : `test/corridors.test.ts` vert, chaque cercle
+  relié au Donjon et aux portes, ≥ 45 % de surface libre au Donjon 10.
+  Placement corrigé, bâtiments jamais déplacés pour faire passer le test.
+- [~] **F1f** Quatre états de dégâts + barre PV + ruine à moitié prix + réparation
+  par les villageois : galerie `damage-states.png` et e2e `damage.spec.ts`.
+  L'alerte « bâtiment attaqué hors champ » et les villageois au travail
+  instanciés ne sont pas ajoutés.
 
-## E2. Hiérarchie des tailles et place dans la forteresse
-- [x] Table unique `src/data/building-scale.ts` (hauteurs/emprises en H,
-  `buildRadiusFor`, `MAX_BUILD_RADIUS`) consommée par le kit, le jeu et
-  l'audit.
-- [x] Donjon 3,4 → 4,6 H, emprise 3,0 → 4,4 H, cour proportionnelle
-  (`donjonHeight`, `donjonFootprint`, `courtRadius` dans `balance.ts`).
-- [x] Enveloppe de croissance dans les bornes : `GROWTH` ≤ ±6 %,
-  `FOOT_STEP` ≤ ±9,2 % par palier.
-- [x] Tours ≤ 2,3 H et arbres ≈2–3 H dans les tables ; audit vert (arbres
-  2,03–3,03 H, murs 1,78–1,85 H, aucune tour au-dessus du Donjon).
-- [x] Tests bloquants de hiérarchie : `test/scale.test.ts` (Donjon 3,4–4,6 H,
-  tours ≤ 0,7 × Donjon 1, emprises et volumes bornés).
-- [x] Tests de placement : `test/scale.test.ts` (≥ 45 % de surface libre à
-  Donjon 10, cercles = emprise + marge) et `test/gates.test.ts` /
-  `test/lanes.test.ts` pour les couloirs et portes.
-- [x] Les 6 viewports ont leurs captures Donjon 1 et Donjon 10 en village
-  plein (12 fichiers), produites avec la vraie caméra.
-- [x] Les 12 captures ont été relues ; arbres et murs sont dans le budget,
-  E2 mesuré et vert.
+## F2. Flux de partie
+- [~] **F2.1** Pièces mécaniques animées P4+ : non fait.
+- [~] **F2.2** Le Donjon reste dans l'axe de la porte des paliers ; pas de
+  capture dédiée cette passe.
+- [x] **F2.3** Premier compte à rebours de 30 s avec « Lancer maintenant »,
+  jamais ensuite (`prepLeft = min(…, 30)`, `test/prep.test.ts` vert).
+- [ ] **F2.4** `sim:flow` n'a pas été mis à jour pour le flux de la passe F.
 
-## E3. Paliers agressifs et technologiques
-- [x] `src/render/three/tierDetails.ts` : 8 pièces cumulatives par type,
-  étiquetées `aggressive`/`techno`, vocabulaire distinct par bâtiment.
-- [x] Ajouts structurels P2–P5 dans `kit.ts` (palissade, tour d'annexe,
-  poteaux, seconde aile) + pièces à 1,35 ×.
-- [x] `npm run check:tiers` : studio neutre, différence mesurable sur au
-  moins un axe (IoU ≤ 0,88, ≥ 8 % des pixels de l'empreinte, ou
-  luminance −2 %), luminance non montante ; 57 comparaisons sur
-  12 bâtiments + Donjon, 0 écart le 3 décembre 2026. Les 18 planches
-  incluent six décors plafonnés à P3, hors porte des cinq paliers.
-- [x] `docs/TIERS.md` : pièces par bâtiment et par palier, étiquettes,
-  ajouts structurels, limites.
-- [x] Porte visuelle relancée en entier (12 bâtiments + Donjon, 57
-  comparaisons) après les derniers correctifs ; planches à jour.
-- [x] Coquille « Piecs de boisage » corrigée en « Pièces de boisage »
-  (`tierDetails.ts`, mine P3).
-- [ ] Animation des pièces mécaniques à partir de P4 : les pièces de palier
-  sont fusionnées dans le mesh statique ; seules les zones (`zones.ts`) ont
-  `userData.spin`/`bob`. Écart ouvert par rapport à E3.5.
-
-## E4. Plus de temps entre les manches
-- [x] `prepSecondsFor(wave)` : 90 s vagues 1–5, 100 s 6–20, 120 s 21+
-  (`src/data/balance.ts`).
-- [x] Constantes d'alerte T-15 / T-5, gel pendant achat, reprise : présentes
-  dans `BALANCE` et `game.ts` (à confirmer par test).
-- [x] `sim:flow` mis à jour (90/100/120 s, cibles de rythme) et vert :
-  premier achat 3,2 s, première vague 17,4 s, collecte ≤ 3,5 s hors vague.
-  Les zones restent couvertes par leurs tests unitaires, pas par le bot.
-  Le prochain achat abordable peut dépasser 20 s (34,9 s, SOFT) : suivi.
-- [x] Tests : compte à rebours gelé pendant un achat et en pause ; alertes
-  T-15/T-5 ; premier bâtiment qui lance la manche 1 à 14 s ;
-  `test/prep.test.ts` vert (6 tests).
-- [x] Preuve d'action utile : `sim:flow` mesure 3,2 s avant le premier achat
-  et 3,5 s maximum sans pièce à ramasser.
-
-## E5. Pause
-- [x] `game.pauseGame()` / `resumeGame()` avec `resumeIn = 3`
-  (`src/game/game.ts`), `audio.setPaused()` avec fondu.
-- [x] Bouton pause ≥ 44 px, touches P/Échap, menu Reprendre / Réglages /
-  Aide / Recommencer la vague / Quitter (`src/ui/ui.ts`, `index.html`,
-  `src/style.css`).
-- [x] Pause automatique à la perte de focus (logique conservée).
-- [x] Test des 5 s de pause en pleine vague (`test/pause.test.ts`) : positions,
-  PV, timers et pièces identiques, reprise après 3 s.
-- [x] Une seule voie appelle `pauseGame()` (`ui.ts`, phases prep/wave) ; les
-  modales de récompense/défaite ne le rappellent pas.
-
-## E6. Zone d'entraînement
-- [x] `src/game/field-zones.ts` : placement hors enceinte, dwell 0,6 s,
-  exercices, gains toutes les 12 s, fatigue, plafond, éjection à 5 s de la
-  vague, 5 niveaux, déblocage vague 2.
-- [x] `src/render/three/zones.ts` : terrain, mannequins, râtelier, haltères,
-  bannière, pièces animées ; `renderer.syncZones` et zoom ×1,15.
-- [x] Entrées HUD / i18n et action « domaine » (`ui.ts`, `i18n.ts`).
-- [x] Tests unitaires (`test/training.test.ts`) : verrouillage, activation
-  après 0,6 s immobile, gain après 12 s, plafond, fatigue, éjection, domaine.
-- [~] Capture `docs/screenshots/training-anim.png` : la zone et la séance
-  sont visibles (plus de modale), mais les six exercices ne sont pas
-  distincts sur la planche. À refaire.
-
-## E7. Fosse à ennemis
-- [x] `field-zones.ts` : arène, manches de 3–6 ennemis, butin ~35 % d'une
-  vague avec -10 % par manche, KO sans perte, coffre tous les 5, fermeture
-  5 s avant la vague, 5 niveaux, déblocage vague 4 ou Donjon 2.
-- [x] `zones.ts` : herse, palissade, torches, bannière, pièces mobiles.
-- [x] Ennemis de fosse confinés et ciblant le héros (`world.ts`, `Enemy.pit`).
-- [x] Tests (`test/pit.test.ts`) : ennemis confinés, butin seulement en
-  manche, fermeture avant vague, plafond, KO sans perte.
-- [~] Capture `docs/screenshots/fosse-niveaux.png` : présente (niveaux 1,
-  3, 5, manche active), mais les ennemis restent peu lisibles derrière la
-  végétation et la caméra large.
-
-## E8. Répartition de l'assaut, châtelets, ponts
-- [x] Contournement d'un bâtiment bloquant puis attaque après 2 s
-  (`Enemy.blockT`, `world.ts`) ; routage multi-chemins existant.
-- [x] Châtelets aux portes : deux piliers, linteau, herse, hauteur ≤ 2 H
-  (`src/render/three/ramparts.ts`).
-- [x] Vrais ponts : tablier, garde-corps, culées, route arrêtée aux berges
-  (`ramparts.ts`, `scenery.ts`) ; `test/gates.test.ts` et
-  `test/lanes.test.ts` verts lors du dernier passage.
-- [x] Test « 30 ennemis sur route bloquée » : `test/assault.test.ts`
-  (≥ 70 % atteignent la porte en < 40 s, immobilité continue mesurée,
-  pas d'échantillonnage toutes les 3 s ni de crédit pour une attaque sur
-  le seul bâtiment bloqueur).
-- [ ] Captures de contrôle des châtelets et des ponts avec la vraie caméra.
-
-## E9. CI et validation honnête
-- [x] Jobs « entrées réelles 15 s » et « WebKit complet » bloquants : verts
-  sur le run 72 (commit `f7e9599`), sans `continue-on-error`.
-- [x] `npm run check:tiers` et `check:scale` branchés comme étapes
-  bloquantes du job `checks` ; les 6 viewports sont couverts (24 états).
-- [x] Budgets mesurés en village plein : **106 draw calls / 213 485
-  triangles** (test art-budget, 3 décembre 2026), sous 150 / 300 000.
-- [x] Rapport final : `docs/PASS_E_REPORT.md` (URL, hash, run, grille,
-  captures, faiblesses).
-- [x] Redéploiement final : `version.json` en ligne = **`f7e9599`**, run
-  CI 72 (47161896678) entièrement vert, tous les jobs.
-
----
-
-## Preuves existantes à réutiliser
-
-- `test/gates.test.ts`, `test/lanes.test.ts`, `test/buildings.test.ts`,
-  `test/camera.test.ts`, `test/merge.test.ts` : base historique (passe D).
-- `docs/screenshots/` : `scale-audit-*` (6 viewports, 12 captures),
-  `tiers-*` (18 planches), `damage-states.png`, `pass-d-*.png`.
-- `docs/pass-d-tiers.json`, `docs/screenshots/scale-audit.json`.
+## G1 → G10
+- [x] **G1** Silhouette X-ray : un InstancedMesh (1 draw call), raycast réel
+  contre remparts, Donjon et groupes de bâtiments ; le héros, les boss et les
+  élites sont contourés dès qu'ils sont masqués, les combattants ordinaires
+  seulement près d'un bâtiment. Audit 20 positions exposé
+  (`__drVisibilityAudit`), e2e `robustness.spec.ts` (seuil 90 %) écrit.
+  La végétation n'est pas encore dans les occluders du raycast.
+- [~] **G2** Sursaut de caméra de 3 s après une amélioration du Donjon,
+  sautable au premier tap (`playDonjonCinematic`/`skipCinematic`). Le récap de
+  chapitre de 4 s et la séquence d'ouverture complète manquent.
+- [~] **G3** Boss : 3 phases (66 %/33 %), renforts une fois par phase,
+  telegraphs sol/cône de 0,8 s réellement esquivables, vulnérabilité 2,2 s
+  (+50 % de dégâts), relique garantie. Tests `test/boss.test.ts` (6). Le TTK
+  60–120 s n'est pas mesuré et l'intro ≤ 2 s n'est pas ajoutée.
+- [ ] **G4** Non fait.
+- [ ] **G5** Non fait.
+- [ ] **G6** Non fait.
+- [~] **G7** `balance-bot` 3 profils, `docs/BALANCE.md`, cibles CI. Résultats :
+  fosse 2,6 % (≤ 35 %), Donjon 2 en 5,2 min, Donjon 5 en 42 min,
+  **Donjon 10 non atteint en 12 h**, **série max 153 défaites (vague 40)**.
+  Filet +25 % après 3 défaites présent mais insuffisant. Gate non branché.
+- [~] **G8** Perte de contexte WebGL : pause + message + reprise, e2e écrit.
+  Économie d'énergie automatique (batterie ≤ 20 % non branchée, onglet
+  caché) : politique pure testée (`test/power.test.ts`), pixel ratio 0,72.
+  Les e2e CPU ×4 et fuite mémoire ne sont pas faits.
+- [x] **G9** Bus musique/sfx/ambiance persistés, gain spatial, pause à
+  l'onglet caché, `docs/audio-loudness.json`, 13 tests audio. La mesure de
+  loudness ffmpeg n'a pas pu tourner (ffmpeg absent).
+- [ ] **G10** Non fait.

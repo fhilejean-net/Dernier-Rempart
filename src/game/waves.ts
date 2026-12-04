@@ -126,7 +126,27 @@ export function generateWave(wave: number): WavePlan {
     }
   }
 
-  const total = groups.reduce((n, g) => n + g.count, 0);
+  // G7 — late waves were a wall of flyers: wave 41 fielded 63 flying enemies
+  // and no normal profile could clear it. Cap the air share at 30 % and the
+  // bodies at a readable number; hordes keep their bigger budget.
+  const isAir = (g: SpawnGroup): boolean => !!ENEMIES[g.enemyId]?.flying;
+  let total = groups.reduce((n, g) => n + g.count, 0);
+  const airCap = Math.max(6, Math.floor(total * 0.3));
+  let air = groups.reduce((n, g) => n + (isAir(g) ? g.count : 0), 0);
+  if (air > airCap) {
+    const ratio = airCap / air;
+    for (const group of groups) {
+      if (isAir(group)) group.count = Math.max(1, Math.floor(group.count * ratio));
+    }
+    total = groups.reduce((n, g) => n + g.count, 0);
+    air = groups.reduce((n, g) => n + (isAir(g) ? g.count : 0), 0);
+  }
+  const bodyCap = special === 'horde' ? 220 : 90;
+  if (total > bodyCap) {
+    const ratio = bodyCap / total;
+    for (const group of groups) group.count = Math.max(1, Math.floor(group.count * ratio));
+    total = groups.reduce((n, g) => n + g.count, 0);
+  }
   const title = chapterTitle(wave, special, boss);
   return {
     index: wave,

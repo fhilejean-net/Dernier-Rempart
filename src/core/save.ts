@@ -3,6 +3,13 @@ import { BALANCE, dailySeed } from '../data/balance';
 import { BUILDINGS } from '../data/buildings';
 import { HEROES } from '../data/heroes';
 import { makeDailyQuests } from '../game/progress';
+import { BUS_DEFAULT_VOLUMES } from '../audio/manifest';
+
+/** G9: a hand-edited or old save may hold anything; clamp to 0..1. */
+function volumeOrDefault(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
+}
 
 export const SAVE_VERSION = 1;
 const STORAGE_KEY = 'dernier-rempart-save';
@@ -61,7 +68,18 @@ export function createSave(): SaveData {
     pendingBuilds: [],
     hero: freshHero(),
     auto: false,
-    settings: { sound: true, reducedFx: false, vibration: true, lang: 'fr', quality: 'auto', confirmBuy: false, musicStyle: 'menestrel' },
+    settings: {
+      sound: true,
+      reducedFx: false,
+      vibration: true,
+      lang: 'fr',
+      quality: 'auto',
+      confirmBuy: false,
+      musicStyle: 'menestrel',
+      musicVolume: BUS_DEFAULT_VOLUMES.music,
+      sfxVolume: BUS_DEFAULT_VOLUMES.sfx,
+      ambienceVolume: BUS_DEFAULT_VOLUMES.ambience,
+    },
     stats: {
       kills: 0,
       waves: 0,
@@ -164,6 +182,10 @@ export function normalizeSave(raw: unknown): SaveData {
   if (!save.prestige.skins.includes('azure')) save.prestige.skins.unshift('azure');
   if (!save.settings.lang) save.settings.lang = 'fr';
   if (typeof save.settings.confirmBuy !== 'boolean') save.settings.confirmBuy = false;
+  // G9 — three buses survive an old save and cannot leave 0..1.
+  save.settings.musicVolume = volumeOrDefault(save.settings.musicVolume, BUS_DEFAULT_VOLUMES.music);
+  save.settings.sfxVolume = volumeOrDefault(save.settings.sfxVolume, BUS_DEFAULT_VOLUMES.sfx);
+  save.settings.ambienceVolume = volumeOrDefault(save.settings.ambienceVolume, BUS_DEFAULT_VOLUMES.ambience);
   return save;
 }
 

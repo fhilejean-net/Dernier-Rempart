@@ -267,8 +267,14 @@ export class UI implements GameHost {
 
     if (g.phase === 'prep') {
       const bonus = Math.round(Math.max(0, g.prepLeft) * BALANCE.launchBonusPerSecond);
-      this.launchTitle.textContent = t('hud.launch');
-      this.launchSub.innerHTML = `${Math.ceil(g.prepLeft)} s${bonus > 0 ? ` · +${fmt(bonus)} ${icon('coin', 'ui-ico tiny')}` : ''}`;
+      // F2.3 — the first wave keeps its visible 30 s countdown and spells out
+      // the shortcut; later preparations keep the plain full-length button.
+      const firstWave = g.wave === 1 && g.firstBuildDone;
+      this.launchTitle.textContent = firstWave ? t('hud.launchNow') : t('hud.launch');
+      this.launchBtn.classList.toggle('first-wave', firstWave);
+      this.launchSub.innerHTML = firstWave
+        ? `${Math.ceil(g.prepLeft)} s · ${t('hud.launchNowHint')}`
+        : `${Math.ceil(g.prepLeft)} s${bonus > 0 ? ` · +${fmt(bonus)} ${icon('coin', 'ui-ico tiny')}` : ''}`;
       this.launchBtn.disabled = false;
       this.launchBtn.classList.remove('disabled');
     } else if (g.phase === 'wave') {
@@ -874,6 +880,7 @@ export class UI implements GameHost {
       case 'dungeon-upgrade':
         if (upgradeDungeon(this.save)) {
           audio.play('upgrade');
+          this.renderer?.playDonjonCinematic();
           g.afterDungeonUpgrade();
           this.renderModal();
           this.syncHud(true);

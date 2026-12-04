@@ -68,10 +68,14 @@ export function trainingBonus(game: Game): { damage: number; hp: number; speed: 
  * each other. The training ground takes the quietest bearing; the pit takes
  * the next one at least 80° away, so the two zones never share an entrance.
  */
-export function createFieldZones(game: Game): FieldZones {
-  const size = game.worldSize;
-  const lanes = approachLanes(size, game.keepX, game.keepY, game.save.dungeon);
-  const wall = gateRadius(size, game.save.dungeon);
+export function zoneAnchors(
+  size: number,
+  keepX: number,
+  keepY: number,
+  dungeon: number,
+): { training: { x: number; y: number; radius: number }; pit: { x: number; y: number; rx: number; ry: number } } {
+  const lanes = approachLanes(size, keepX, keepY, dungeon);
+  const wall = gateRadius(size, dungeon);
   const trainingRadius = HERO_HEIGHT * 4;
   const pitRx = HERO_HEIGHT * 5;
   const pitRy = HERO_HEIGHT * 3.6;
@@ -79,8 +83,8 @@ export function createFieldZones(game: Game): FieldZones {
   for (let i = 0; i < 72; i++) {
     const angle = (i / 72) * Math.PI * 2;
     const dist = wall + Math.max(trainingRadius, pitRx) + 30;
-    const x = game.keepX + Math.cos(angle) * dist;
-    const y = game.keepY + Math.sin(angle) * dist;
+    const x = keepX + Math.cos(angle) * dist;
+    const y = keepY + Math.sin(angle) * dist;
     if (x < pitRx + ZONE_MARGIN || x > size - pitRx - ZONE_MARGIN) continue;
     if (y < pitRy + ZONE_MARGIN || y > size - pitRy - ZONE_MARGIN) continue;
     const laneClear = distanceToLanes(x, y, lanes);
@@ -91,8 +95,8 @@ export function createFieldZones(game: Game): FieldZones {
   const trainingSpot = candidates[0] ?? {
     angle: 0,
     score: 0,
-    x: game.keepX + wall + trainingRadius + 30,
-    y: game.keepY,
+    x: keepX + wall + trainingRadius + 30,
+    y: keepY,
     r: wall,
   };
   let pitSpot = candidates.find(
@@ -103,21 +107,36 @@ export function createFieldZones(game: Game): FieldZones {
     pitSpot = {
       angle,
       score: 0,
-      x: game.keepX + Math.cos(angle) * (wall + pitRx + 30),
-      y: game.keepY + Math.sin(angle) * (wall + pitRy + 30),
+      x: keepX + Math.cos(angle) * (wall + pitRx + 30),
+      y: keepY + Math.sin(angle) * (wall + pitRy + 30),
       r: wall,
     };
   }
-  // Keep both centres inside the playable island even when the keep is
-  // off-centre; the visual zone may touch the map edge, its gameplay centre
-  // must not.
   const clampSpot = (x: number, y: number, rx: number, ry: number) => ({
     x: Math.max(rx + ZONE_MARGIN, Math.min(size - rx - ZONE_MARGIN, x)),
     y: Math.max(ry + ZONE_MARGIN, Math.min(size - ry - ZONE_MARGIN, y)),
   });
   const tSpot = clampSpot(trainingSpot.x, trainingSpot.y, trainingRadius, trainingRadius);
   const pSpot = clampSpot(pitSpot.x, pitSpot.y, pitRx, pitRy);
+  return {
+    training: { x: tSpot.x, y: tSpot.y, radius: trainingRadius },
+    pit: { x: pSpot.x, y: pSpot.y, rx: pitRx, ry: pitRy },
+  };
+}
+
+/**
+ * Picks two bearings outside the wall, far from every invasion road and from
+ * each other. The training ground takes the quietest bearing; the pit takes
+ * the next one at least 80° away, so the two zones never share an entrance.
+ */
+export function createFieldZones(game: Game): FieldZones {
   const flags = game.save.flags;
+  const spots = zoneAnchors(game.worldSize, game.keepX, game.keepY, game.save.dungeon);
+  const trainingRadius = HERO_HEIGHT * 4;
+  const pitRx = HERO_HEIGHT * 5;
+  const pitRy = HERO_HEIGHT * 3.6;
+  const tSpot = spots.training;
+  const pSpot = spots.pit;
   const domain: TrainingDomain =
     Number(flags.trainDomain) === 2 ? 'endurance' : Number(flags.trainDomain) === 3 ? 'speed' : 'force';
   return {
@@ -248,7 +267,8 @@ export function updateTraining(game: Game, dt: number): void {
     zone.gainTimer += dt;
     zone.fatigue = Math.min(100, zone.fatigue + (4.5 + (zone.level - 1) * 0.4) * dt);
     const cycle = 4;
-    const nextExercise = Math.floor(zone.time / cycle) % 5;
+    // F1a: six drills, four seconds each, so the montage can prove all six.
+    const nextExercise = Math.floor(zone.time / cycle) % 6;
     if (nextExercise !== zone.exercise) {
       zone.exercise = nextExercise;
       spawnParticle(game, game.hero.x, game.hero.y, (Math.random() - 0.5) * 20, -8, '#d8c9a8', 'dust', 0.4, 3, -20);

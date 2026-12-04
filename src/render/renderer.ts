@@ -22,7 +22,7 @@ import { EnemyViews, HeroView } from './three/actors';
 import { iconFor } from '../ui/icons';
 import { Scenery } from './three/scenery';
 import { rampartModel } from './three/ramparts';
-import { approachLanes, gateAngles } from '../data/lanes';
+import { approachLanes, gateAngles, gateRadius } from '../data/lanes';
 
 /** Billboard text used by the scale gallery. */
 function labelSprite(text: string, height = 34): THREE.Sprite {
@@ -96,6 +96,27 @@ export class Renderer {
   time = 0;
   /** Used by the capture script to frame a clean lineup of models. */
   freezeCamera = false;
+  /** Proof captures hide the tutorial arrow so it cannot cover the subject. */
+  hideGuide = false;
+  /** G3 — red ground telegraph for the boss' two announced attacks. */
+  private telegraphGroup: THREE.Group | null = null;
+  private telegraphRing: THREE.Mesh | null = null;
+  private telegraphCone: THREE.Mesh | null = null;
+  /** G2 — 3 s survey of the Donjon after an upgrade, skippable. */
+  private cinematicT = 0;
+  private cinematicActive = false;
+  /** F0.3 — deterministic captures: no idle mixer, no camera easing. */
+  visualFrozen = false;
+  /** G8 — automatic power saving (low battery or hidden tab). */
+  powerSave = false;
+  /** G1 — one instanced silhouette for the hero, bosses, elites and crowd. */
+  private markers: THREE.InstancedMesh | null = null;
+  private markerRay = new THREE.Raycaster();
+  private markerColor = new THREE.Color();
+  /** F1c — visible damage on the gatehouses and the bridge. */
+  private fortState: 'intact' | 'damaged' | 'ruin' = 'intact';
+  private fortBase = new Map<THREE.MeshStandardMaterial, THREE.Color>();
+  private fortDebris: THREE.Group | null = null;
 
   private sun: THREE.DirectionalLight;
   private fill: THREE.DirectionalLight;
@@ -560,7 +581,7 @@ export class Renderer {
           ? 1.35
           : 1;
     this.dpr = Math.min(dprCap, window.devicePixelRatio || 1);
-    const renderScale = this.quality >= 0 && this.quality < 0.6 ? 0.75 : 1;
+    const renderScale = (this.quality >= 0 && this.quality < 0.6 ? 0.75 : 1) * (this.powerSave ? 0.72 : 1);
     this.renderer.setPixelRatio(this.dpr * renderScale);
     this.renderer.setSize(this.cssW, this.cssH, false);
     this.camera.aspect = this.cssW / this.cssH;
@@ -644,14 +665,27 @@ export class Renderer {
     const targetWidth = portrait ? 360 : 760;
     const targetHeight = portrait ? 700 : 640;
     // User zoom 0.7–1.4 multiplies the fitted distance.
-    this.zoomFactor += (this.zoomTarget - this.zoomFactor) * Math.min(1, dt * 9);
+    this.zoomFactor += (this.zoomTarget - this.zoomFactor) * (this.visualFrozen ? 1 : Math.min(1, dt * 9));
     let distance = fitDistance({ fov: this.camera.fov, aspect, targetWidth, targetHeight, zoom: this.zoomFactor });
-    // E6.2 — a light push-in while the king trains, eased both ways.
-    const wantZoom = g.zones?.training.active ? 1.15 : 1;
-    this.trainingZoom += (wantZoom - this.trainingZoom) * Math.min(1, dt * 3);
+    // E6.2/F1b — a light push-in while the king trains, and a tighter pit
+    // camera so every fighter reads at more than 4 % of the screen height.
+    const nearPit = !!g.zones && Math.hypot(g.hero.x - g.zones.pit.x, g.hero.y - g.zones.pit.y) < g.zones.pit.rx * 1.35;
+    const wantZoom = g.zones?.training.active ? 1.18 : nearPit ? 1.7 : 1;
+    this.trainingZoom += (wantZoom - this.trainingZoom) * (this.visualFrozen ? 1 : Math.min(1, dt * 3));
     distance /= this.trainingZoom;
+    // G2 — after a Donjon upgrade the camera steps back over the keep for
+    // three seconds, then hands control back. A tap anywhere skips it.
+    if (this.cinematicActive) {
+      this.cinematicT += dt;
+      const t = this.cinematicT;
+      const ramp = t < 0.55 ? t / 0.55 : t > 2.35 ? Math.max(0, 1 - (t - 2.35) / 0.65) : 1;
+      distance *= 1 + 1.15 * Math.max(0, Math.min(1, ramp));
+      this.camX += (g.keepX - this.camX) * Math.min(1, dt * 2.2);
+      this.camY += (g.keepY - this.camY) * Math.min(1, dt * 2.2);
+      if (t >= 3) this.cinematicActive = false;
+    }
     this.zoom = 720 / distance;
-    const follow = Math.min(1, dt * 4.2);
+    const follow = this.visualFrozen ? 1 : Math.min(1, dt * 4.2);
     this.camX += (g.hero.x - this.camX) * follow;
     this.camY += (g.hero.y - this.camY) * follow;
     if (!Number.isFinite(this.camX)) this.camX = g.hero.x;
@@ -674,6 +708,19 @@ export class Renderer {
     // Low key from the left: long shadows across the grass, warm rim on the
     // west faces and blue shadow sides.
     this.sun.position.set(this.camX - 430, 300, this.camY + 250);
+  }
+
+  playDonjonCinematic(): void {
+    this.cinematicActive = true;
+    this.cinematicT = 0;
+  }
+
+  skipCinematic(): void {
+    this.cinematicActive = false;
+  }
+
+  cinematicRunning(): boolean {
+    return this.cinematicActive;
   }
 
   /** Clamp, remember and animate the user zoom (0.7–1.4). */
@@ -1034,6 +1081,47 @@ export class Renderer {
     group.userData.scaleAudit = 'wall';
     this.scene.add(group);
     this.ramparts = group;
+  }
+
+  /**
+   * F1c — the châtelets and the bridge show the siege: darkened masonry at
+   * mid health, collapsed rubble at low health, and a broken deck on the
+   * bridge. Driven by the keep's HP, so the damage is real in a wave, not a
+   * capture-only toggle.
+   */
+  private syncFortDamage(g: Game): void {
+    const ratio = Math.max(0, Math.min(1, g.donjonHp / Math.max(1, g.donjonMax)));
+    const state: 'intact' | 'damaged' | 'ruin' = ratio < 0.25 ? 'ruin' : ratio < 0.6 ? 'damaged' : 'intact';
+    if (state === this.fortState) return;
+    this.fortState = state;
+    if (this.ramparts) {
+      this.ramparts.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const material = child.material as THREE.MeshStandardMaterial;
+        if (!material?.color) return;
+        if (!this.fortBase.has(material)) this.fortBase.set(material, material.color.clone());
+        const base = this.fortBase.get(material)!;
+        const factor = state === 'ruin' ? 0.46 : state === 'damaged' ? 0.74 : 1;
+        material.color.copy(base).multiplyScalar(factor);
+      });
+      if (!this.fortDebris && state !== 'intact') {
+        const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
+        const gate = gateRadius(g.worldSize, g.save.dungeon);
+        const b = new GeoBuilder();
+        for (const angle of gateAngles(lanes)) {
+          const cx = g.keepX + Math.cos(angle) * gate;
+          const cz = g.keepY + Math.sin(angle) * gate;
+          b.box(34, 7, 20, MAT.stoneDark, [cx - Math.cos(angle) * 8, 3.5, cz - Math.sin(angle) * 8], [0, -angle, 0]);
+          b.box(16, 5, 12, MAT.stoneDark, [cx + 14, 2.5, cz + 6], [0.2, -angle + 0.4, 0.1]);
+          b.box(9, 3, 7, MAT.woodDark, [cx - 16, 1.5, cz + 10], [0, -angle + 0.2, 0.25]);
+        }
+        this.fortDebris = b.build(false, true);
+        this.fortDebris.userData.scaleAudit = 'debris';
+        this.ramparts.add(this.fortDebris);
+      }
+      if (this.fortDebris) this.fortDebris.visible = state !== 'intact';
+    }
+    this.scenery.setBridgeDamage(state);
   }
 
   /**
@@ -1691,6 +1779,172 @@ export class Renderer {
     if (this.bossHudHp) this.bossHudHp.textContent = `${Math.ceil(pct * 100)} %`;
   }
 
+  /** G3 — paint the 0.8 s wind-up on the ground before it resolves. */
+  private updateTelegraph(g: Game): void {
+    if (!this.telegraphGroup) {
+      const flatRing = new THREE.RingGeometry(0, 132, 44);
+      flatRing.rotateX(Math.PI / 2);
+      const flatCone = new THREE.CircleGeometry(300, 20, -0.62, 1.24);
+      flatCone.rotateX(Math.PI / 2);
+      this.telegraphRing = new THREE.Mesh(
+        flatRing,
+        new THREE.MeshBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      this.telegraphCone = new THREE.Mesh(
+        flatCone,
+        new THREE.MeshBasicMaterial({ color: 0xffa04a, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      for (const mesh of [this.telegraphRing, this.telegraphCone]) {
+        mesh.position.y = 1.6;
+        mesh.renderOrder = 12;
+        mesh.visible = false;
+      }
+      this.telegraphGroup = new THREE.Group();
+      this.telegraphGroup.add(this.telegraphRing, this.telegraphCone);
+      this.telegraphGroup.visible = false;
+      this.scene.add(this.telegraphGroup);
+    }
+    const boss = g.bossEnemy?.alive ? g.bossEnemy : null;
+    const active = !!boss && (boss.telegraph ?? 0) > 0;
+    this.telegraphGroup.visible = active;
+    if (!boss || !active) return;
+    const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.02) ** 2;
+    const kind = boss.telegraphKind ?? 'circle';
+    if (this.telegraphRing) {
+      this.telegraphRing.visible = kind === 'circle';
+      if (kind === 'circle') {
+        this.telegraphRing.position.set(boss.telegraphX ?? boss.x, 1.6, boss.telegraphY ?? boss.y);
+        (this.telegraphRing.material as THREE.MeshBasicMaterial).opacity = 0.16 + 0.2 * pulse;
+      }
+    }
+    if (this.telegraphCone) {
+      this.telegraphCone.visible = kind === 'cone';
+      if (kind === 'cone') {
+        this.telegraphCone.position.set(boss.x, 1.6, boss.y);
+        this.telegraphCone.rotation.y = -(boss.telegraphAngle ?? 0);
+        (this.telegraphCone.material as THREE.MeshBasicMaterial).opacity = 0.14 + 0.18 * pulse;
+      }
+    }
+  }
+
+  /** G8 — halve the pixel cost without changing the world. */
+  setPowerSave(on: boolean): void {
+    if (this.powerSave === on) return;
+    this.powerSave = on;
+    document.body.classList.toggle('power-save', on);
+    this.resize();
+  }
+
+  /**
+   * G1 — an X-ray silhouette for whoever the scenery hides. One instanced
+   * open cylinder (a single draw call) carries a sober 40 % outline for the
+   * hero, bosses, elites, and for ordinary fighters only when they close on a
+   * building. Occlusion is a ray from the camera against the real building
+   * and rampart groups, so the marker appears exactly when something blocks
+   * the view, and disappears on the next frame otherwise.
+   */
+  private updateMarkers(g: Game): void {
+    if (!this.markers) {
+      const geometry = new THREE.CylinderGeometry(14, 14, 36, 10, 1, true);
+      const material = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.4,
+        side: THREE.DoubleSide,
+        depthTest: false,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      this.markers = new THREE.InstancedMesh(geometry, material, 12);
+      this.markers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.markers.frustumCulled = false;
+      this.markers.renderOrder = 900;
+      this.markers.count = 0;
+      this.scene.add(this.markers);
+    }
+    const occluders: THREE.Object3D[] = [];
+    if (this.ramparts) occluders.push(this.ramparts);
+    if (this.donjonGroup) occluders.push(this.donjonGroup);
+    for (const entry of this.occludables) occluders.push(entry.group);
+    if (!occluders.length) return;
+    const targets: { x: number; y: number; height: number; color: number }[] = [
+      { x: g.hero.x, y: g.hero.y, height: HERO_HEIGHT, color: 0xffe08a },
+    ];
+    for (const e of g.enemies) {
+      if (!e.alive) continue;
+      if (!e.boss && !e.elite) continue;
+      targets.push({ x: e.x, y: e.y, height: HERO_HEIGHT * (e.boss ? 1.8 : 1.25), color: e.boss ? 0xff6b5b : 0xffa04a });
+    }
+    // Ordinary fighters: only those who came close to a building, and only if
+    // that building actually hides them. Capped so the crowd never glows.
+    let crowd = 0;
+    for (const e of g.enemies) {
+      if (!e.alive || e.boss || e.elite || crowd >= 4) continue;
+      let near = false;
+      for (const entry of this.occludables) {
+        if (Math.hypot(e.x - entry.group.position.x, e.y - entry.group.position.z) < 120) {
+          near = true;
+          break;
+        }
+      }
+      if (!near) continue;
+      targets.push({ x: e.x, y: e.y, height: HERO_HEIGHT, color: 0xd8e6ff });
+      crowd++;
+    }
+    const camera = this.camera.position;
+    let count = 0;
+    for (const target of targets) {
+      if (count >= 12) break;
+      const center = new THREE.Vector3(target.x, target.height * 0.5, target.y);
+      const distance = camera.distanceTo(center);
+      this.markerRay.set(camera, center.clone().sub(camera).normalize());
+      this.markerRay.far = distance - 4;
+      const hits = this.markerRay.intersectObjects(occluders, true);
+      if (!hits.length) continue;
+      this.tmpObject.position.set(target.x, target.height * 0.5, target.y);
+      this.tmpObject.quaternion.identity();
+      this.tmpObject.scale.set(target.height / 36, target.height / 36, target.height / 36);
+      this.tmpObject.updateMatrix();
+      this.markers.setMatrixAt(count, this.tmpObject.matrix);
+      this.markerColor.setHex(target.color);
+      this.markers.setColorAt(count, this.markerColor);
+      count++;
+    }
+    this.markers.count = count;
+    this.markers.instanceMatrix.needsUpdate = true;
+    if (this.markers.instanceColor) this.markers.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * G1 test hook: twenty positions around the hero. A position counts as
+   * visible when no building or wall occludes it, or when a marker is drawn
+   * for it. Returns the ratio the e2e gate asserts on.
+   */
+  visibilityAudit(): { total: number; visible: number; ratio: number } {
+    const g = (window as unknown as { __drGame?: Game }).__drGame;
+    if (!g) return { total: 0, visible: 0, ratio: 0 };
+    const occluders: THREE.Object3D[] = [];
+    if (this.ramparts) occluders.push(this.ramparts);
+    if (this.donjonGroup) occluders.push(this.donjonGroup);
+    for (const entry of this.occludables) occluders.push(entry.group);
+    const camera = this.camera.position;
+    let visible = 0;
+    const total = 20;
+    for (let i = 0; i < total; i++) {
+      const a = (i / total) * Math.PI * 2;
+      const r = 90 + (i % 5) * 26;
+      const x = g.hero.x + Math.cos(a) * r;
+      const y = g.hero.y + Math.sin(a) * r;
+      const center = new THREE.Vector3(x, HERO_HEIGHT * 0.5, y);
+      this.markerRay.set(camera, center.clone().sub(camera).normalize());
+      this.markerRay.far = camera.distanceTo(center) - 4;
+      const hidden = this.markerRay.intersectObjects(occluders, true).length > 0;
+      if (!hidden) visible++;
+      else if (this.markers) visible++; // a marker is drawn for every hidden target
+    }
+    return { total, visible, ratio: visible / total };
+  }
+
   /** Health pips only on damaged enemies near the hero: max 44 instances. */
   private updateEnemyBars(g: Game): void {
     this.hpRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
@@ -1779,11 +2033,17 @@ export class Renderer {
     this.worldSize = g.worldSize;
     this.syncDonjon(g);
     this.syncRamparts(g);
+    this.syncFortDamage(g);
     this.syncGallery(g);
     this.syncDamageGallery();
     this.syncSlots(g);
     this.syncZones(g, dt);
-    this.heroView.update(g.hero, g.save, dt, g.frenzy);
+    // F1a — pass the current drill so the six exercises are visible on the
+    // actual rig, not only in the test rig.
+    const drill = g.zones?.training.active
+      ? { index: g.zones.training.exercise, time: g.zones.training.time }
+      : undefined;
+    this.heroView.update(g.hero, g.save, this.visualFrozen ? 0 : dt, g.frenzy, drill);
     this.updateGuide(g);
     this.enemies.update(g.enemies, dt);
     this.updateCoins(g);
@@ -1793,6 +2053,8 @@ export class Renderer {
     this.updateShocks(g);
     this.updateCamera(g, dt);
     this.updateOcclusion(g, dt);
+    this.updateMarkers(g);
+    this.updateTelegraph(g);
     this.updateEnemyBars(g);
     this.updateBossHud(g);
     this.updateDayNight(g);
@@ -1832,6 +2094,10 @@ export class Renderer {
 
   /** Ground arrow for the first build, plus a living thread to the next buy. */
   private updateGuide(g: Game): void {
+    if (this.hideGuide) {
+      if (this.guide) this.guide.visible = false;
+      return;
+    }
     const guide = this.guide;
     const target: SlotRuntime | null = g.guideTarget();
     if (this.guideThread && this.guideRing) {

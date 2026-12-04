@@ -137,7 +137,16 @@ export function buildTrainingGround(level: number): ZoneArt {
     b.box(2.4, 14, 2.4, MAT.woodDark, [x, 7, z], [0, -a, 0]);
   }
   for (const side of [-1, 1]) {
-    b.add(new THREE.TorusGeometry(1, 0.35, 4, 40, Math.PI), MAT.woodDark, [0, 10, side * 2.82 * H], [0, 0, 0], [3.78 * H, 2.82 * H, 1]);
+    // The rail used to keep the torus' default XY plane: two giant black arcs
+    // stood vertically over the yard and hid the drills from the game camera.
+    // Lay it flat on the ground and bias it to the outer edge of the fence.
+    b.add(
+      new THREE.TorusGeometry(1, 0.014, 4, 48, Math.PI),
+      MAT.woodDark,
+      [0, 10, side * 1.42 * H],
+      [-Math.PI / 2, 0, side > 0 ? 0 : Math.PI],
+      [3.78 * H, 2.82 * H, 1],
+    );
   }
 
   // Banner at the north edge.

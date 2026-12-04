@@ -5,6 +5,8 @@ const D: Record<string, [string, string]> = {
   'hud.wave': ['Vague {n}', 'Wave {n}'],
   'hud.prep': ['Préparation', 'Preparation'],
   'hud.launch': ['Lancer la vague', 'Start wave'],
+  'hud.launchNow': ['Lancer maintenant', 'Start now'],
+  'hud.launchNowHint': ['prêt', 'ready'],
   'hud.auto': ['AUTO', 'AUTO'],
   'hud.autoOn': ['AUTO activé', 'AUTO on'],
   'hud.dodge': ['Esquive', 'Dodge'],
@@ -60,6 +62,7 @@ const D: Record<string, [string, string]> = {
   'tut.done': ['À vous de jouer ! Le royaume est à vous.', 'You are ready! The realm is yours.'],
 
   'toast.missingCoins': ['Il manque {n} pièces', 'Missing {n} coins'],
+  'toast.helpBonus': ['Trois défaites de suite : les villageois t’offrent un élan de +25 % pour une vague.', 'Three defeats in a row: the villagers grant +25% for one wave.'],
   'toast.bossIncoming': ['☠ {name} approche !', '☠ {name} approaches!'],
   'toast.horde': ['Une horde innombrable approche !', 'A countless horde approaches!'],
   'toast.newRoad': ['Une nouvelle route s’ouvre à l’ennemi !', 'A new road opens to the enemy!'],

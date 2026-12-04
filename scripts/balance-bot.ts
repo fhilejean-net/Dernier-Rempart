@@ -1,382 +1,311 @@
 /**
- * Deterministic balance bot.
+ * G7 — balance of the long game.
  *
- * It plays a whole campaign in an accelerated model built from the real data
- * tables (waves, enemies, buildings, hero curves and economy). The model does
- * not render or simulate every collision: it estimates a wave's clear time from
- * the wave's total effective HP and the bot's effective DPS, then feeds the
- * resulting rewards back into upgrades. This is deliberately fast enough to run
- * on every balance change, and it is deterministic (no Math.random).
+ * Runs the real `Game` class headlessly under three deterministic profiles
+ * (see `scripts/balance-profiles.ts`), writes `docs/BALANCE.md` and enforces
+ * the release targets.
  *
- * Usage: npm run balance
- *        npm run balance -- --json
+ *   npx vite-node scripts/balance-bot.ts                 # 3 h x 3 profils
+ *   npx vite-node scripts/balance-bot.ts --hours=12      # mesure longue
+ *   npx vite-node scripts/balance-bot.ts --check         # sort 1 si une cible casse
+ *   npx vite-node scripts/balance-bot.ts --json          # données brutes
+ *
+ * The CI wiring belongs to the parent agent: `npm run balance:check` should
+ * map to `vite-node scripts/balance-bot.ts --check`.
  */
-import {
-  BALANCE,
-  dungeonCost,
-  dungeonHp,
-  dungeonWaveReq,
-  equipUpgradeCost,
-  heroXpForLevel,
-  tierCap,
-} from '../src/data/balance';
-import { BUILDINGS, buildingStats, type BuildingType } from '../src/data/buildings';
-import { ENEMIES, enemyScale } from '../src/data/enemies';
-import { HEROES, heroStatUpgradeCost } from '../src/data/heroes';
-import { costForBuild, costForUpgrade } from '../src/game/progress';
-import { buildSpawnQueue, generateWave, threatBudget } from '../src/game/waves';
-import { SLOTS } from '../src/data/buildings';
-import type { BuildingSave, SaveData, SlotRuntime, StatKey } from '../src/types';
+import { writeFileSync } from 'node:fs';
+import { formatMinutes, PROFILES, runProfile, type ProfileResult } from './balance-profiles';
+import { BALANCE, dungeonCost, dungeonWaveReq } from '../src/data/balance';
+import { ENEMIES } from '../src/data/enemies';
+import { generateWave } from '../src/game/waves';
 
-const PREP_SECONDS = BALANCE.prepSeconds;
-const BUILD_SECONDS = 2.2;
-const APPROACH_SECONDS = 5.5;
-const TOWER_UPTIME = 0.62;
-const HERO_UPTIME = 0.72;
-const AO_EFFICIENCY = 1.7;
-const COIN_COLLECTION = 0.82;
-const RETRY_FACTOR = 1.35;
-const MAX_SIM_SECONDS = 16 * 3600;
-
-type Slot = SlotRuntime & { def: (typeof SLOTS)[number] };
-
-interface WaveStats {
-  wave: number;
-  time: number;
-  prep: number;
-  totalHp: number;
-  dps: number;
-  enemies: number;
-  reward: number;
-  coinsAfter: number;
-  donjonLevel: number;
-  towers: number;
-  failed: boolean;
+interface Target {
+  name: string;
+  value: string;
+  ok: boolean;
+  detail: string;
 }
 
-function makeBuilding(type: BuildingType, tier: number, branch = 0): BuildingSave {
-  const st = buildingStats(type, tier, branch);
-  return {
-    type,
-    tier,
-    branch,
-    hp: st.hp,
-    maxHp: st.hp,
-    cooldown: 0,
-    prodTimer: 0,
-    flash: 0,
-    soldiers: 0,
-    soldierHp: 0,
-    soldierMaxHp: 0,
-    buffTimer: 0,
-  };
+function pct(part: number, total: number): string {
+  return total > 0 ? `${((part / total) * 100).toFixed(1)} %` : '0 %';
 }
 
-function emptySave(): SaveData {
-  const now = Date.now();
-  return {
-    version: 1,
-    createdAt: now,
-    lastSeen: now,
-    coins: 75,
-    crowns: 0,
-    maxWave: 1,
-    currentWave: 1,
-    dungeon: 1,
-    buildings: {},
-    pendingBuilds: [],
-    hero: {
-      id: 'knight',
-      level: 1,
-      xp: 0,
-      stats: { damage: 0, rate: 0, hp: 0, speed: 0, magnet: 0, coin: 0, regen: 0, crit: 0 },
-      equipment: { weapon: 0, helm: 0, armor: 0, offhand: 0, mount: 0 },
-      talents: {},
-      relics: [null, null, null],
-      unlocked: ['knight'],
-    },
-    auto: false,
-          settings: { sound: false, reducedFx: true, vibration: false, lang: 'fr', quality: 'low', confirmBuy: false },
-    stats: {
-      kills: 0,
-      waves: 0,
-      bosses: 0,
-      coinsEarned: 0,
-      builds: 0,
-      prestiges: 0,
-      maxCombo: 0,
-      playtime: 0,
-      bestWave: 1,
-      heroesUnlocked: 1,
-    },
-    achievements: {},
-    relics: {},
-    quests: { date: 'bot', items: [] },
-    daily: { last: '', streak: 0 },
-    prestige: { count: 0, bonuses: {}, skins: ['azure'], activeSkin: null },
-    tutorial: 5,
-    flags: {},
-  };
+function runTargets(results: ProfileResult[], pacing: ProfileResult | null): Target[] {
+  const active = results.find((r) => r.profile === 'actif')!;
+  const exploit = results.find((r) => r.profile === 'exploit')!;
+  const targets: Target[] = [];
+
+  // — Dungeon pacing. Tolerances are deliberately wide: this is a tycoon, not
+  // a stopwatch. The target itself (2 at 5 min, 5 at 45 min, 10 at 8–10 h) is
+  // the design contract; the harness fails outside the documented bands.
+  const d2 = active.dungeonTimes[2];
+  targets.push({
+    name: 'Donjon 2 vers 5 min (2–8 min)',
+    value: formatMinutes(d2),
+    ok: d2 !== null && d2 >= 120 && d2 <= 480,
+    detail: 'profil actif, mesure réelle',
+  });
+  const d5 = active.dungeonTimes[5];
+  targets.push({
+    name: 'Donjon 5 vers 45 min (20–70 min)',
+    value: formatMinutes(d5),
+    ok: d5 !== null && d5 >= 20 * 60 && d5 <= 70 * 60,
+    detail: 'profil actif, mesure réelle',
+  });
+  const long = pacing ?? active;
+  const d10 = long.dungeonTimes[10];
+  targets.push({
+    name: 'Donjon 10 vers 8–10 h (6–15 h)',
+    value: d10 === null ? `non atteint en ${(long.simulatedSeconds / 3600).toFixed(1)} h` : formatMinutes(d10),
+    ok: d10 !== null && d10 >= 6 * 3600 && d10 <= 15 * 3600,
+    detail: pacing ? 'profil actif, fenêtre longue dédiée' : 'profil actif, fenêtre courte (mesure non concluante)',
+  });
+
+  // — Pit exploit: money earned by looping the pit must stay a minority of a
+  // normal player's income. Attribution is documented in docs/BALANCE.md:
+  // coins credited while the pit round is running (or while standing in the
+  // arena during prep) count as pit income.
+  const exploitShare = active.coinsEarned > 0 ? exploit.pitCoins / active.coinsEarned : 1;
+  targets.push({
+    name: 'fosse en boucle ≤ 35 % de l’argent actif',
+    value: pct(exploit.pitCoins, active.coinsEarned),
+    ok: active.coinsEarned > 0 && exploitShare <= 0.35,
+    detail: `${exploit.pitCoins} pièces de fosse / ${active.coinsEarned} pièces actives`,
+  });
+
+  // — Training cap. The game caps permanent points; the harness checks the
+  // cap was never exceeded and that it actually bounds the gains.
+  targets.push({
+    name: 'entraînement plafonné',
+    value: `${active.training.points} / ${active.training.maxCap}`,
+    ok: active.training.capHeld && active.training.points <= active.training.maxCap,
+    detail: 'points permanents ≤ plafond à chaque pas',
+  });
+
+  // — No unwinnable wave for the normal profile. Three defeats in a row is
+  // the design's signal for a help bonus; the game has no such mechanism today,
+  // so the harness reports the exact gap instead of hiding it.
+  const wall = pacing ?? active;
+  targets.push({
+    name: 'aucune vague infranchissable (actif long)',
+    value: `${wall.defeats} défaite(s), série max ${wall.maxDefeatStreak} (vague ${wall.defeatStreakWave}), ${wall.wavesCleared} vagues`,
+    ok: wall.maxDefeatStreak < 3,
+    detail: wall.safetyNet.mechanismPresent
+      ? 'filet de sécurité détecté'
+      : 'aucun filet de sécurité dans le jeu (defeatStreak/helpBonus absents)',
+  });
+
+  return targets;
 }
 
-function slotsFor(save: SaveData): Slot[] {
-  return SLOTS.filter((s) => s.unlock <= save.dungeon).map((s) => ({
-    ...s,
-    x: 450 + s.nx * 450,
-    y: 450 + s.ny * 450,
-    building: save.buildings[s.id] ?? null,
-    task: null,
-    pulse: 0,
-    touched: 0,
-  }));
+function powerTable(results: ProfileResult[]): string {
+  const active = results.find((r) => r.profile === 'actif')!;
+  if (!active.power.length) return 'Aucun relevé (fenêtre trop courte).';
+  const rows = active.power.map(
+    (p) =>
+      `| ${p.minutes} min | ${p.dungeon} | ${p.heroLevel} | ${p.damage} | ${p.rate} | ${p.maxHp} | ${p.power} | ${p.score} |`,
+  );
+  return [
+    '| temps | Donjon | héros | dégâts | cadence | PV | dégâts × cadence × PV | score |',
+    '| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ...rows,
+  ].join('\n');
 }
 
-function heroDps(save: SaveData): { hero: number; towers: number; soldiers: number } {
-  const def = HEROES[save.hero.id];
-  const st = save.hero.stats;
-  const eq = save.hero.equipment;
-  const dungeonMult = 1 + (save.dungeon - 1) * 0.14;
-  const damage = def.damage * (1 + 0.14 * st.damage) * (1 + 0.12 * eq.weapon) * dungeonMult;
-  const rate = def.rate * (1 + 0.05 * st.rate) * (1 + 0.07 * eq.offhand);
-  const crit = Math.min(0.85, 0.05 + 0.025 * st.crit + 0.02 * eq.helm + 0.01 * eq.offhand);
-  const critDamage = 1.8;
-  const hero = damage * rate * (1 + crit * (critDamage - 1)) * AO_EFFICIENCY * HERO_UPTIME;
+function dungeonTable(results: ProfileResult[], pacing: ProfileResult | null): string {
+  const rows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((level) => {
+    const cells = results.map((r) => formatMinutes(r.dungeonTimes[level]));
+    const long = pacing ? ` ${formatMinutes(pacing.dungeonTimes[level])} |` : '';
+    return `| ${level} | ${cells.join(' | ')} |${long}`;
+  });
+  const head = pacing
+    ? '| Donjon | actif 3 h | passif 3 h | exploit 3 h | actif long |'
+    : '| Donjon | actif | passif | exploit |';
+  const rule = pacing ? '| ---: | ---: | ---: | ---: | ---: |' : '| ---: | ---: | ---: | ---: |';
+  return [head, rule, ...rows].join('\n');
+}
 
-  let towers = 0;
-  let soldiers = 0;
-  for (const b of Object.values(save.buildings)) {
-    if (!b) continue;
-    const s = buildingStats(b.type, b.tier, b.branch);
-    if (b.type === 'barracks') {
-      soldiers += s.soldiers * (s.soldierDamage / 0.8) * 0.72;
-    } else if (b.type === 'wall') {
-      continue;
-    } else if (s.damage > 0) {
-      let dps = s.damage * s.rate * TOWER_UPTIME;
-      if (b.type === 'siege' || b.type === 'mage' || b.type === 'trap') dps *= AO_EFFICIENCY * 0.55 + 0.45;
-      towers += dps;
+function waveTable(results: ProfileResult[], pacing: ProfileResult | null): string {
+  const active = pacing ?? results.find((r) => r.profile === 'actif');
+  if (!active) return '';
+  const rows: string[] = ['| vague | départs | défaites | taux |', '| ---: | ---: | ---: | ---: |'];
+  const waves = new Set([...Object.keys(active.startsByWave), ...Object.keys(active.defeatByWave)].map(Number));
+  for (const wave of [...waves].sort((a, b) => a - b)) {
+    const starts = active.startsByWave[wave] ?? 0;
+    const losses = active.defeatByWave[wave] ?? 0;
+    rows.push(`| ${wave} | ${starts} | ${losses} | ${starts > 0 ? `${Math.round((losses / starts) * 100)} %` : '—'} |`);
+  }
+  if (rows.length === 2) rows.push('| — | — | 0 | 0 % |');
+  return rows.join('\n');
+}
+
+function buildReport(results: ProfileResult[], targets: Target[], hours: number, pacing: ProfileResult | null): string {
+  const active = results.find((r) => r.profile === 'actif')!;
+  const exploit = results.find((r) => r.profile === 'exploit')!;
+  const passif = results.find((r) => r.profile === 'passif') ?? active;
+  const lines: string[] = [];
+  lines.push('# Équilibrage long terme');
+  lines.push('');
+  lines.push('Mesure automatique du **vrai `Game`** (sans rendu), pas d’un modèle.');
+  lines.push('');
+  lines.push(`- Commande : \`npx vite-node scripts/balance-bot.ts --hours=${hours}\``);
+  lines.push(`- Graines : actif \`${active.seed}\`, passif \`${passif.seed}\`, exploit \`${exploit.seed}\``);
+  lines.push(`- Fenêtre : ${hours} h simulées par profil, pas de ${(0.05).toFixed(2)} s (20 Hz, comme la boucle de jeu)${pacing ? ` ; fenêtre longue dédiée de ${(pacing.simulatedSeconds / 3600).toFixed(1)} h pour les paliers` : ''}`);
+  lines.push(`- Temps machine : actif ${(active.runtimeMs / 1000).toFixed(1)} s · passif ${(passif.runtimeMs / 1000).toFixed(1)} s · exploit ${(exploit.runtimeMs / 1000).toFixed(1)} s`);
+  lines.push('');
+  lines.push('## Résultats par profil');
+  lines.push('');
+  lines.push('| profil | vagues | Donjon | héros | pièces gagnées | fosse | entraînement | autres | défaites |');
+  lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
+  for (const r of results) {
+    lines.push(
+      `| ${r.profile} | ${r.wavesCleared} | ${r.dungeon} | ${r.heroLevel} | ${r.coinsEarned} | ${pct(r.pitCoins, r.coinsEarned)} | ${pct(r.trainingCoins, r.coinsEarned)} | ${pct(r.otherCoins, r.coinsEarned)} | ${r.defeats} |`,
+    );
+  }
+  lines.push('');
+  lines.push('La colonne « fosse » est la part des pièces créditées pendant une manche de fosse (ou en station debout dans l’arène en préparation) ; « entraînement » celle créditée pendant une séance. L’entraînement ne donne pas de pièces directement : son apport est en points permanents, pas en or.');
+  lines.push('');
+  lines.push('## Paliers du Donjon');
+  lines.push('');
+  lines.push(dungeonTable(results, pacing));
+  lines.push('');
+  if (pacing) {
+    lines.push(`Mesure longue dédiée : profil actif simulé ${(pacing.simulatedSeconds / 3600).toFixed(1)} h, Donjon 10 à ${formatMinutes(pacing.dungeonTimes[10])} (${pacing.wavesCleared} vagues, ${pacing.defeats} défaites, série max ${pacing.maxDefeatStreak} à la vague ${pacing.defeatStreakWave}).`);
+    lines.push('');
+  }
+  lines.push(`Coûts réels : ${Array.from({ length: 9 }, (_, i) => `${i + 2}: ${dungeonCost(i + 1)}`).join(' · ')} pièces.`);
+  lines.push('');
+  lines.push('## Courbe de puissance (profil actif)');
+  lines.push('');
+  lines.push(powerTable(results));
+  lines.push('');
+  lines.push('## Défaites par vague (profil actif)');
+  lines.push('');
+  lines.push(waveTable(results, pacing));
+  lines.push('');
+  lines.push('## Cibles');
+  lines.push('');
+  for (const target of targets) {
+    lines.push(`- ${target.ok ? '**OK**' : '**ÉCHEC**'} — ${target.name} : ${target.value} (${target.detail})`);
+  }
+  lines.push('');
+  lines.push('### Tolérances');
+  lines.push('');
+  lines.push('Donjon 2 : 5 min ± 3 min. Donjon 5 : 45 min ± 25 min. Donjon 10 : 9 h ± 3 h. Ces bandes absorbent la variance des choix du bot sans masquer une dérive de courbe.');
+  lines.push('');
+  lines.push('## Conclusions');
+  lines.push('');
+  const d2 = active.dungeonTimes[2];
+  const d5 = active.dungeonTimes[5];
+  const d10 = (pacing ?? active).dungeonTimes[10];
+  lines.push(`1. **Rythme du Donjon.** 2 à ${formatMinutes(d2)}, 5 à ${formatMinutes(d5)}, 10 à ${formatMinutes(d10)}. ${d10 === null ? 'Le niveau 10 n’est pas atteint dans la fenêtre : la cible 8–10 h n’est pas démontrée, et le harnais le dit.' : ''}`);
+  lines.push(`2. **Fosse.** Elle pèse ${pct(exploit.pitCoins, exploit.coinsEarned)} des revenus du profil exploit et ${pct(active.pitCoins, active.coinsEarned)} de ceux du profil actif. ${exploit.pitCoins <= active.coinsEarned * 0.35 ? 'Le plafond de 35 % tient.' : 'Le plafond de 35 % est dépassé.'}`);
+  lines.push(`3. **Entraînement.** ${active.training.points} points pour un plafond de ${active.training.maxCap}, ${active.training.minutes} min de séance cumulées (${active.training.pointsPerHour} points/h). ${active.training.capHeld ? 'Le plafond n’a jamais été franchi.' : 'Le plafond a été franchi : régression.'}`);
+  lines.push(`4. **Difficulté.** ${active.defeats} défaite(s) sur ${active.waveStarts} vagues lancées pour le profil actif ; série maximale ${active.maxDefeatStreak}, à la vague ${active.defeatStreakWave}. ${active.maxDefeatStreak >= 3 ? 'Trois défaites de suite devraient déclencher une aide : le jeu ne le fait pas.' : ''}`);
+  if (pacing) {
+    lines.push('');
+    lines.push(`Fenêtre longue : ${pacing.wavesCleared} vagues en ${(pacing.simulatedSeconds / 3600).toFixed(1)} h, ${pacing.defeats} défaites, série maximale ${pacing.maxDefeatStreak} à la vague ${pacing.defeatStreakWave}.`);
+  }
+  if ((pacing ?? active).maxDefeatStreak >= 3 && (pacing ?? active).defeatStreakWave > 0) {
+    const plan = generateWave((pacing ?? active).defeatStreakWave);
+    const flyers = plan.groups
+      .filter((group) => ENEMIES[group.enemyId]?.flying)
+      .reduce((sum, group) => sum + group.count, 0);
+    lines.push('');
+    lines.push(`> **Mur mesuré, vague ${(pacing ?? active).defeatStreakWave}** : ${plan.total} ennemis, dont ${flyers} volants, ${plan.groups.length} groupes, chapitre ${plan.chapter}. Le héros et la base maxés n’en sortent pas, et aucune aide n’est proposée après trois défaites.`);
+  }
+  lines.push(`5. **Filet de sécurité.** ${active.safetyNet.mechanismPresent ? 'Présent dans le jeu.' : 'Absent du jeu : aucun `defeatStreak` ni bonus d’aide après trois défaites. Correctif recommandé ci-dessous.'}`);
+  if (active.pooledPitLeak > 0 || exploit.pooledPitLeak > 0) {
+    lines.push(`6. **Défaut trouvé par le harnais.** ${active.pooledPitLeak + exploit.pooledPitLeak} ennemi(s) de vague ont hérité du drapeau \`pit\` d’un combattant de fosse recyclé : ils restent aimantés dans une arène fermée et rendent la vague infinissable. Correctif exact : dans \`Game.spawnEnemy\`, ajouter \`pit: false\` à l’\`Object.assign\`. Le harnais neutralise ce drapeau pour continuer à mesurer et compte chaque occurrence.`);
+  }
+  lines.push('');
+  if (!active.safetyNet.mechanismPresent) {
+    lines.push('### Correctif recommandé (filet de sécurité)');
+    lines.push('');
+    lines.push('Dans `src/game/game.ts`, ajouter `defeatStreak = 0;` et, dans `defeat()`, incrémenter la série ; dans `enterPrep()`, si `defeatStreak >= 3`, accorder un bonus temporaire discret (par exemple +25 % de dégâts pendant la manche, ou 30 % des pièces perdues rendues) et remettre la série à zéro après une victoire. Le harnais ne peut pas l’ajouter lui-même : `game.ts` appartient à un autre lot.');
+  }
+  lines.push('');
+  lines.push('## Porte CI');
+  lines.push('');
+  lines.push('```bash');
+  lines.push('npx vite-node scripts/balance-bot.ts --hours=3 --check --long-hours=12');
+  lines.push('```');
+  lines.push('');
+  lines.push('`--check` sort en code 1 si une cible échoue. Pour la brancher comme script npm (fichier `package.json`, lot d’un autre agent) : `"balance:check": "vite-node scripts/balance-bot.ts --hours=3 --check"`. Le job CI doit l’appeler tel quel ; le temps machine mesuré est d’environ 60 s.');
+  lines.push('');
+  lines.push(`## Limites`);
+  lines.push('');
+  lines.push(`- Le bot ne simule ni la visée manuelle ni les esquives parfaites : il surestime un peu la difficulté des vagues tardives et sous-estime la puissance d’un joueur habile.`);
+  lines.push(`- La comparaison des profils porte sur ${hours} h ; les paliers lointains sont mesurés sur ${pacing ? (pacing.simulatedSeconds / 3600).toFixed(0) : hours} h. Un palier non atteint est rapporté comme non mesuré, jamais extrapolé.`);
+  lines.push(`- Le coût en temps machine dépend de la machine ; la simulation reste déterministe à graine et version de code égales.`);
+  lines.push('');
+  return lines.join('\n');
+}
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const hoursArg = args.find((a) => a.startsWith('--hours='));
+  const hours = hoursArg ? Math.max(0.1, Number(hoursArg.split('=')[1])) : 3;
+  const longArg = args.find((a) => a.startsWith('--long-hours='));
+  const longHours = longArg ? Math.max(1, Number(longArg.split('=')[1])) : 12;
+  const requested = args.find((a) => a.startsWith('--profiles='));
+  const profiles = requested
+    ? (requested.split('=')[1].split(',').filter((p) => PROFILES.includes(p as never)) as typeof PROFILES)
+    : PROFILES;
+
+  const results: ProfileResult[] = [];
+  for (const profile of profiles) {
+    process.stderr.write(`[balance] ${profile} · ${hours} h simulées…\n`);
+    const result = await runProfile(profile, hours);
+    results.push(result);
+    process.stderr.write(
+      `[balance] ${profile} · ${result.wavesCleared} vagues, Donjon ${result.dungeon}, ${result.coinsEarned} pièces, ${(result.runtimeMs / 1000).toFixed(1)} s machine\n`,
+    );
+  }
+
+  // Dungeon 10 is gated by wave 44: a 3-hour window cannot measure it. A
+  // dedicated long active run does, with the same seed and policy.
+  let pacing: ProfileResult | null = null;
+  if (profiles.length === 3 && !args.includes('--json')) {
+    process.stderr.write(`[balance] actif · fenêtre longue ${longHours} h (paliers)…\n`);
+    pacing = await runProfile('actif', longHours);
+    process.stderr.write(
+      `[balance] actif long · Donjon ${pacing.dungeon}, ${pacing.wavesCleared} vagues, ${(pacing.runtimeMs / 1000).toFixed(1)} s machine\n`,
+    );
+  }
+
+  if (args.includes('--json')) {
+    console.log(JSON.stringify({ results, pacing }, null, 2));
+    return;
+  }
+
+  // A partial run cannot evaluate targets that need all three profiles.
+  const complete = results.length === 3;
+  const targets = complete ? runTargets(results, pacing) : [];
+  for (const r of results) {
+    console.log(`\n=== ${r.profile.toUpperCase()} · ${(r.simulatedSeconds / 3600).toFixed(2)} h · graine ${r.seed} ===`);
+    console.log(`vagues ${r.wavesCleared}/50 · Donjon ${r.dungeon} · héros ${r.heroLevel} · pièces ${r.coinsEarned}`);
+    console.log(`fosse ${r.pit.rounds} manches (${r.pit.minutes} min, record ${r.pit.bestStreak}) · entraînement ${r.training.points}/${r.training.maxCap} pts (${r.training.minutes} min)`);
+    console.log(`défaites ${r.defeats} · série max ${r.maxDefeatStreak}`);
+    console.log(
+      `Donjon : ${[1, 2, 3, 5, 10].map((level) => `${level}=${formatMinutes(r.dungeonTimes[level])}`).join(' · ')}`,
+    );
+    console.log(`temps machine ${(r.runtimeMs / 1000).toFixed(1)} s · fuites de drapeau pit corrigées ${r.pooledPitLeak}`);
+  }
+
+  if (complete) {
+    console.log('\nCibles');
+    let failed = 0;
+    for (const target of targets) {
+      console.log(`  ${target.ok ? 'PASS' : 'FAIL'}  ${target.name.padEnd(48)} ${target.value} · ${target.detail}`);
+      if (!target.ok) failed += 1;
     }
+    writeFileSync('docs/BALANCE.md', buildReport(results, targets, hours, pacing));
+    console.log(`\ndocs/BALANCE.md écrit · ${failed === 0 ? 'toutes les cibles passent' : `${failed} cible(s) en échec`}`);
+    if (args.includes('--check')) process.exitCode = failed === 0 ? 0 : 1;
   }
-  return { hero, towers, soldiers };
+  void BALANCE;
+  void dungeonWaveReq;
 }
 
-function waveTotalHp(wave: number): { hp: number; count: number; reward: number; boss: boolean } {
-  const plan = generateWave(wave);
-  const scale = enemyScale(wave, plan.chapter);
-  let hp = 0;
-  let count = 0;
-  for (const group of plan.groups) {
-    const e = ENEMIES[group.enemyId];
-    if (!e) continue;
-    const elite = group.elite ? 2.2 : 1;
-    const horde = plan.special === 'horde' ? 0.35 : 1;
-    hp += e.hp * scale.hp * elite * horde * group.count;
-    count += group.count;
-  }
-  return { hp, count, reward: plan.reward, boss: plan.isBoss };
-}
-
-function spend(save: SaveData, reserve = 0): void {
-  const canAfford = (cost: number) => save.coins - cost >= reserve;
-  // 1. The Donjon unlock is the strongest long-term purchase; take it as soon
-  //    as the wave requirement and the price are met.
-  if (save.dungeon < BALANCE.dungeonCount) {
-    const req = dungeonWaveReq(save.dungeon);
-    const cost = dungeonCost(save.dungeon);
-    if (save.stats.bestWave >= req && save.coins >= cost) {
-      save.coins -= cost;
-      save.dungeon += 1;
-    }
-  }
-
-  const slots = slotsFor(save);
-  const freeCount = slots.filter((s) => !s.building).length;
-  const archerCount = slots.filter((s) => s.building?.type === 'archers').length;
-
-  const build = (slot: Slot, type: BuildingType): boolean => {
-    if (slot.building || !BUILDINGS[type] || BUILDINGS[type].unlock > save.dungeon) return false;
-    const cost = costForBuild(type, save.dungeon);
-    if (!canAfford(cost)) return false;
-    save.coins -= cost;
-    const b = makeBuilding(type, 1);
-    save.buildings[slot.id] = b;
-    slot.building = b;
-    save.stats.builds += 1;
-    return true;
-  };
-
-  // 2. Fill the assignment slots first (they are intentionally themed), then
-  //    free slots with a second archer/farm and finally walls.
-  for (const slot of slots) {
-    if (slot.building) continue;
-    if (slot.kind !== 'free') {
-      build(slot, slot.kind as BuildingType);
-    }
-  }
-  for (const slot of slots) {
-    if (slot.building || slot.kind !== 'free') continue;
-    const type: BuildingType = archerCount < 2 ? 'archers' : freeCount > 2 ? 'farm' : 'wall';
-    build(slot, type);
-  }
-
-  const upgrade = (slot: Slot): boolean => {
-    const b = slot.building;
-    if (!b) return false;
-    if (!tierCap(save.dungeon, BUILDINGS[b.type].maxTier) || b.tier >= tierCap(save.dungeon, BUILDINGS[b.type].maxTier)) return false;
-    const cost = costForUpgrade(save, b.type, b.tier);
-    if (!canAfford(cost)) return false;
-    save.coins -= cost;
-    b.tier += 1;
-    const st = buildingStats(b.type, b.tier, b.branch);
-    b.maxHp = st.hp;
-    b.hp = st.hp;
-    save.stats.builds += 1;
-    return true;
-  };
-
-  const upgradeOrder: BuildingType[] = ['archers', 'barracks', 'siege', 'mage', 'farm', 'mine', 'wall', 'market', 'forge', 'chapel', 'trap', 'tavern', 'stable'];
-  for (const type of upgradeOrder) {
-    for (const slot of slots) {
-      if (slot.building?.type === type) upgrade(slot);
-    }
-  }
-
-  // 3. Hero growth is a reliable sink once the base is standing.
-  const stats: StatKey[] = ['damage', 'rate', 'hp', 'coin', 'crit'];
-  for (const key of stats) {
-    for (let i = 0; i < 3; i++) {
-      const level = save.hero.stats[key];
-      if (level >= BALANCE.maxStatLevel) break;
-      const cost = heroStatUpgradeCost(key, level);
-      if (!canAfford(cost)) break;
-      save.coins -= cost;
-      save.hero.stats[key] += 1;
-    }
-  }
-  for (const slot of ['weapon', 'helm', 'armor', 'offhand', 'mount'] as const) {
-    const tier = save.hero.equipment[slot];
-    if (tier >= BALANCE.maxEquipTier) continue;
-    const cost = equipUpgradeCost(slot, tier);
-    if (!canAfford(cost)) continue;
-    save.coins -= cost;
-    save.hero.equipment[slot] = tier + 1;
-  }
-}
-
-function heroXp(save: SaveData, amount: number): void {
-  save.hero.xp += amount;
-  while (save.hero.level < BALANCE.maxHeroLevel && save.hero.xp >= heroXpForLevel(save.hero.level)) {
-    save.hero.xp -= heroXpForLevel(save.hero.level);
-    save.hero.level += 1;
-  }
-}
-
-export function runCampaign(): { waves: WaveStats[]; totalSeconds: number; dungeon2Seconds: number | null; boss1Seconds: number | null; finalWave: number } {
-  const save = emptySave();
-  const waves: WaveStats[] = [];
-  let seconds = 0;
-  let dungeon2Seconds: number | null = null;
-  let boss1Seconds: number | null = null;
-
-  for (let wave = 1; wave <= BALANCE.maxWave; wave++) {
-    save.currentWave = wave;
-    save.maxWave = Math.max(save.maxWave, wave);
-    const prep = PREP_SECONDS * 0.72 + BUILD_SECONDS * 2;
-    seconds += prep;
-    const nextReq = save.dungeon < BALANCE.dungeonCount ? dungeonWaveReq(save.dungeon) : Infinity;
-    // A player chasing the five-minute Donjon 2 milestone keeps 400 coins in
-    // hand once the wave requirement is within reach, instead of spending it
-    // all on one more tower.
-    // Only the early Donjon milestones get a full savings fund. Saving for the
-    // 68k Donjon 10 while the base is under-built starves every tower and
-    // makes late waves unwinnable.
-    const reserve = save.dungeon <= 3 && save.stats.bestWave >= nextReq - 2 ? dungeonCost(save.dungeon) : 0;
-    spend(save, reserve);
-    if (save.dungeon >= 2) dungeon2Seconds ??= seconds;
-
-    const hp = waveTotalHp(wave);
-    const dps = heroDps(save);
-    const totalDps = Math.max(1, dps.hero + dps.towers + dps.soldiers);
-    const plan = generateWave(wave);
-    const queue = buildSpawnQueue(plan);
-    const spawnWindow = queue.length ? Math.max(...queue.map((q) => q.delay)) : 0;
-    // Model the spawn stream as a pipeline: the first half of the wave is not
-    // exposed to full DPS yet, so use 65% of total DPS for the HP race.
-    const clear = Math.max(APPROACH_SECONDS, spawnWindow * 0.65 + hp.hp / (totalDps * 0.72));
-    const time = Math.min(600, Math.max(8, clear));
-    const failed = time >= 600;
-    seconds += time * (failed ? RETRY_FACTOR : 1);
-
-    if (plan.isBoss && boss1Seconds === null) boss1Seconds = seconds;
-
-    const killCoins = (() => {
-      let n = 0;
-      const scale = enemyScale(wave, plan.chapter);
-      void scale;
-      for (const group of plan.groups) {
-        const e = ENEMIES[group.enemyId];
-        if (e) n += e.coins * group.count * (1 + wave * 0.05) * (group.elite ? 2.5 : 1);
-      }
-      return n * COIN_COLLECTION;
-    })();
-    const production = (() => {
-      let perSecond = 0;
-      for (const b of Object.values(save.buildings)) {
-        if (!b) continue;
-        perSecond += buildingStats(b.type, b.tier, b.branch).production / 60;
-      }
-      return perSecond * time;
-    })();
-    const reward = hp.reward;
-    save.coins += killCoins + reward + production;
-    save.stats.coinsEarned += killCoins + reward + production;
-    save.stats.bestWave = wave;
-    heroXp(save, (() => {
-      let xp = 0;
-      for (const group of plan.groups) {
-        const e = ENEMIES[group.enemyId];
-        if (e) xp += e.xp * group.count * (1 + wave * 0.06) * (group.elite ? 2 : 1) * 0.35;
-      }
-      return xp;
-    })());
-    save.coins = Math.floor(save.coins);
-    const dpsAfter = heroDps(save);
-    waves.push({
-      wave,
-      time: Math.round(time),
-      prep: Math.round(prep),
-      totalHp: Math.round(hp.hp),
-      dps: Math.round(dpsAfter.hero + dpsAfter.towers + dpsAfter.soldiers),
-      enemies: hp.count,
-      reward: Math.round(reward + killCoins + production),
-      coinsAfter: Math.round(save.coins),
-      donjonLevel: save.dungeon,
-      towers: Object.keys(save.buildings).length,
-      failed,
-    });
-    if (failed) break;
-    if (seconds > MAX_SIM_SECONDS) break;
-  }
-
-  return { waves, totalSeconds: seconds, dungeon2Seconds, boss1Seconds, finalWave: waves[waves.length - 1]?.wave ?? 0 };
-}
-
-{
-  const result = runCampaign();
-  if (process.argv.includes('--json')) {
-    console.log(JSON.stringify(result, null, 2));
-  } else {
-    console.log('vague  temps  PV vague  DPS   ennemis  or après  donjon  échec');
-    for (const w of result.waves) {
-      console.log(
-        `${String(w.wave).padStart(4)}  ${String(w.time).padStart(5)}s  ${String(w.totalHp).padStart(8)}  ${String(w.dps).padStart(5)}  ${String(w.enemies).padStart(7)}  ${String(w.coinsAfter).padStart(8)}  ${String(w.donjonLevel).padStart(6)}  ${w.failed ? 'oui' : ''}`,
-      );
-    }
-    const h = (s: number | null) => (s === null ? 'n/a' : `${(s / 3600).toFixed(2)} h (${Math.round(s / 60)} min)`);
-    console.log(`\nDonjon 2 : ${h(result.dungeon2Seconds)}`);
-    console.log(`Premier boss : ${h(result.boss1Seconds)}`);
-    console.log(`Campagne vague ${result.finalWave}/50 : ${h(result.totalSeconds)}`);
-    console.log(`Menace vague 50 : ${Math.round(threatBudget(50))} points, ${waveTotalHp(50).count} ennemis, ${Math.round(waveTotalHp(50).hp)} PV`);
-    console.log(`Donjon 10 PV : ${Math.round(dungeonHp(10))}`);
-  }
-}
+await main();

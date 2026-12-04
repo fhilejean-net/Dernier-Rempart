@@ -27,6 +27,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-desktop',
+      testMatch: [/live\.spec\.ts/, /smoke\.spec\.ts/, /damage\.spec\.ts/, /robustness\.spec\.ts/],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } },
     },
     // Mobile keeps the release gate on the short suite: boot, layout and a wave

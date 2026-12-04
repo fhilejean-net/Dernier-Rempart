@@ -231,6 +231,20 @@ export const CROSSFADE_SECONDS = 2;
 export const DUCK_RATIO = 0.45;
 export const AMBIENCE_VOLUME = 0.12;
 
+/**
+ * G9 — three independent volume buses, persisted in the save. The defaults
+ * keep the recorded score under the effects and the ambience well below both.
+ */
+export type AudioBus = 'music' | 'sfx' | 'ambience';
+
+export const BUS_DEFAULT_VOLUMES: Record<AudioBus, number> = {
+  music: 0.8,
+  sfx: 0.9,
+  ambience: 0.7,
+};
+
+export const AUDIO_BUSES: AudioBus[] = ['music', 'sfx', 'ambience'];
+
 export const SFX_FILES: Record<string, { file: string; licence: string; author: string }> = {
   sword: { file: 'sword_swing.wav', licence: 'CC0', author: 'artisticdude' },
   swordHeavy: { file: 'sword_heavy.wav', licence: 'CC0', author: 'artisticdude' },
@@ -241,6 +255,35 @@ export const SFX_FILES: Record<string, { file: string; licence: string; author: 
   bossRoar: { file: 'boss_roar.wav', licence: 'CC0', author: 'artisticdude' },
   horn: { file: 'horn.mp3', licence: 'CC-BY 4.0', author: 'Visual Piano' },
 };
+
+/**
+ * G9 — a signature for every place the player can stand. Each one reuses an
+ * existing recorded sample (no new asset) slowed and filtered into a texture;
+ * the engine only plays it while its spatial gain is above zero, so six quiet
+ * loops cannot pile up.
+ */
+export interface SpatialSource {
+  id: string;
+  /** Key into SFX_FILES: the sample is looped, not re-recorded. */
+  sample: string;
+  label: string;
+  rate: number;
+  lowpass: number;
+  /** Ceiling before the distance falloff is applied. */
+  base: number;
+}
+
+export const SPATIAL_SOURCES: SpatialSource[] = [
+  { id: 'forge', sample: 'hammer', label: 'Forge', rate: 0.55, lowpass: 780, base: 0.16 },
+  { id: 'pit', sample: 'bossRoar', label: 'Fosse', rate: 0.32, lowpass: 420, base: 0.14 },
+  { id: 'training', sample: 'sword', label: 'Entraînement', rate: 0.5, lowpass: 1300, base: 0.1 },
+  { id: 'mill', sample: 'hammer', label: 'Moulin', rate: 0.22, lowpass: 480, base: 0.09 },
+  { id: 'barracks', sample: 'horn', label: 'Caserne', rate: 0.45, lowpass: 900, base: 0.07 },
+];
+
+export function spatialSourceById(id: string): SpatialSource | undefined {
+  return SPATIAL_SOURCES.find((source) => source.id === id);
+}
 
 export function trackById(id: string): Track | undefined {
   return TRACKS.find((track) => track.id === id);

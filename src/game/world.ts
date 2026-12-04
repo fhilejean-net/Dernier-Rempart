@@ -4,6 +4,16 @@ import { BUILDINGS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
 import { approachLanes } from '../data/lanes';
 import { laneTarget } from './lane-follow';
+import {
+  BOSS_ATTACK_INTERVAL,
+  BOSS_CONE_HALF_ANGLE,
+  BOSS_CONE_LENGTH,
+  BOSS_TELEGRAPH_SECONDS,
+  BOSS_VULNERABLE_MULT,
+  BOSS_VULNERABLE_SECONDS,
+  bossPhaseFor,
+  telegraphHits,
+} from './boss';
 import { audio } from '../core/audio';
 import { clamp, BALANCE } from '../data/balance';
 
@@ -330,7 +340,9 @@ function hitByHero(g: Game, e: Enemy, mult: number): void {
 
 export function damageEnemy(g: Game, e: Enemy, dmg: number, crit: boolean, source: 'hero' | 'tower' | 'soldier' | 'skill'): void {
   if (!e.alive) return;
-  const final = Math.max(1, Math.round(dmg));
+  let final = Math.max(1, Math.round(dmg));
+  // G3 — a boss that just committed to a heavy attack is exposed.
+  if ((e.vulnerable ?? 0) > 0) final = Math.round(final * BOSS_VULNERABLE_MULT);
   e.hp -= final;
   e.hitFlash = 0.16;
   g.doDamage(final, e.x, e.y - e.radius - 6, crit, source === 'hero' ? '#fff3c4' : source === 'tower' ? '#ffd8a8' : '#cdefff');
@@ -651,6 +663,7 @@ function updateEnemies(g: Game, dt: number): void {
       e.targetSlot = -1;
       continue;
     }
+    if (e.boss) updateBoss(g, e, dt);
     if (e.summonCd !== undefined && e.def.summon) {
       e.summonCd -= dt;
       if (e.summonCd <= 0) {
@@ -822,6 +835,86 @@ function updateEnemies(g: Game, dt: number): void {
     if (g.enemies[i].alive) g.enemies[w++] = g.enemies[i];
   }
   g.enemies.length = w;
+}
+
+function updateBoss(g: Game, e: Enemy, dt: number): void {
+  const phase = bossPhaseFor(e.hp, e.maxHp);
+  if (phase !== (e.bossPhase ?? 0)) {
+    const previous = e.bossPhase ?? 0;
+    e.bossPhase = phase;
+    if (phase > previous) {
+      e.speed *= 1.06;
+      audio.play('boss', { volume: 0.5, pitch: 0.9 + phase * 0.08 });
+      spawnShock(g, e.x, e.y, 120, '#ff8f6b', 7, 0.6);
+      // Each phase brings its own wave of adds, once, and only if there is
+      // room on the field: a phase change must not overflow the body budget.
+      if (!((e.summoned ?? 0) & (1 << phase)) && e.def.summon) {
+        e.summoned = (e.summoned ?? 0) | (1 << phase);
+        for (let i = 0; i < 3 && g.enemies.length < BALANCE.maxEnemies - 3; i++) {
+          g.spawnEnemy(e.def.summon, Math.floor(Math.random() * 4), false);
+          const add = g.enemies[g.enemies.length - 1];
+          if (add?.def.id === e.def.summon) {
+            add.x = e.x + Math.cos((i / 3) * Math.PI * 2) * 70;
+            add.y = e.y + Math.sin((i / 3) * Math.PI * 2) * 70;
+            add.lane = -1;
+            add.laneStep = 0;
+            add.hp *= 0.55;
+            add.maxHp *= 0.55;
+          }
+        }
+      }
+    }
+  }
+  e.vulnerable = Math.max(0, (e.vulnerable ?? 0) - dt);
+  if ((e.telegraph ?? 0) > 0) {
+    e.telegraph = (e.telegraph ?? 0) - dt;
+    if (e.telegraph <= 0) resolveBossTelegraph(g, e);
+    return;
+  }
+  e.bossAttackCd = (e.bossAttackCd ?? 4) - dt;
+  const dx = g.hero.x - e.x;
+  const dy = g.hero.y - e.y;
+  const distance = Math.hypot(dx, dy);
+  if (e.bossAttackCd <= 0 && distance < 470 && g.hero.hp > 0) {
+    e.bossAttackCd = BOSS_ATTACK_INTERVAL * (1 - 0.1 * phase);
+    e.telegraphKind = Math.random() < 0.55 ? 'circle' : 'cone';
+    e.telegraphAngle = Math.atan2(dy, dx);
+    if (e.telegraphKind === 'circle') {
+      // The circle is painted where the hero stands: walking out during the
+      // 0.8 s wind-up is the dodge. It does not track afterwards.
+      e.telegraphX = g.hero.x;
+      e.telegraphY = g.hero.y;
+    } else {
+      e.telegraphX = e.x;
+      e.telegraphY = e.y;
+    }
+    e.telegraph = BOSS_TELEGRAPH_SECONDS;
+    audio.play('boss', { volume: 0.28, pitch: 1.35 });
+  }
+}
+
+function resolveBossTelegraph(g: Game, e: Enemy): void {
+  e.telegraph = 0;
+  e.vulnerable = BOSS_VULNERABLE_SECONDS;
+  const originX = e.telegraphX ?? e.x;
+  const originY = e.telegraphY ?? e.y;
+  const dx = g.hero.x - originX;
+  const dy = g.hero.y - originY;
+  const distance = Math.hypot(dx, dy);
+  const delta = Math.atan2(dy, dx) - (e.telegraphAngle ?? 0);
+  const wrapped = Math.atan2(Math.sin(delta), Math.cos(delta));
+  const hit =
+    e.telegraphKind === 'cone'
+      ? telegraphHits('cone', distance, wrapped)
+      : telegraphHits('circle', distance, 0);
+  if (hit) {
+    // damageHero keeps the dodge i-frames: a well-timed roll through the
+    // telegraph takes nothing, which is the whole point of the wind-up.
+    damageHero(g, e.damage * 2.6);
+    g.shake = Math.max(g.shake, 7);
+  }
+  spawnShock(g, originX, originY, e.telegraphKind === 'circle' ? 140 : 90, '#ff8f6b', 6, 0.45);
+  audio.play('explosion', { volume: 0.55, pitch: 0.8 });
 }
 
 function attackTarget(g: Game, e: Enemy, tx: number, ty: number, slot: SlotRuntime | null, donjon: boolean): void {

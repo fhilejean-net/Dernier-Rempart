@@ -1,0 +1,78 @@
+{
+  "generatedAt": "2026-12-04T13:04:37.238Z",
+  "skipped": true,
+  "reason": "ffmpeg introuvable : la mesure LUFS/vraie crête n'a pas été faite. Installe ffmpeg (ou passe FFMPEG=/chemin/ffmpeg) ; en CI le job audio l'installe.",
+  "targetLufs": -16,
+  "lufsTolerance": 3,
+  "maxTruePeak": -1,
+  "files": [
+    {
+      "file": "public/audio/music/amb_day_birds.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/music/amb_night_crickets.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/music/boss_epic_battle.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/music/prep_bards_tale.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/music/prep_kings_feast.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/music/prep_old_tower_inn.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/music/stinger_battle_march.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/music/wave_battle_7.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/music/wave_determined_pursuit.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/sfx/boss_roar.wav",
+      "measured": false
+    },
+    {
+      "file": "public/audio/sfx/build_hammer.wav",
+      "measured": false
+    },
+    {
+      "file": "public/audio/sfx/click.wav",
+      "measured": false
+    },
+    {
+      "file": "public/audio/sfx/coin.wav",
+      "measured": false
+    },
+    {
+      "file": "public/audio/sfx/horn.mp3",
+      "measured": false
+    },
+    {
+      "file": "public/audio/sfx/impact.wav",
+      "measured": false
+    },
+    {
+      "file": "public/audio/sfx/sword_heavy.wav",
+      "measured": false
+    },
+    {
+      "file": "public/audio/sfx/sword_swing.wav",
+      "measured": false
+    }
+  ]
+}

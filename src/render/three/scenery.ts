@@ -8,6 +8,7 @@ import { SLOTS } from '../../data/buildings';
 import { makeGrassDetailTexture, makeMeadowTexture, makeSplatTexture } from './groundTexture';
 import { ASSETS } from './assets';
 import { bakeCrowd } from './actors';
+import { zoneAnchors } from '../../game/field-zones';
 
 type ModelName = 'tree_default' | 'tree_detailed' | 'tree_cone' | 'tree_oak' | 'rock_largeA' | 'rock_largeC' | 'rock_smallA' | 'plant_bushDetailed' | 'grass' | 'stump_round';
 type LoadedModel = { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] };
@@ -97,6 +98,9 @@ export class Scenery {
   private villagerScaleBase = 1;
   /** World positions of the crowd, for the speech bubbles. */
   villagerSpots: { x: number; z: number }[] = [];
+  /** F1c — bridge debris, toggled by the keep's damage state. */
+  private bridgeAnchor: { x: number; y: number; angle: number } | null = null;
+  private bridgeDebris: THREE.Group | null = null;
   private dungeon = 1;
   private chapter = 1;
   private keepX = 450;
@@ -168,6 +172,37 @@ export class Scenery {
   /** Hide the baked crowd until a clean villager rig is integrated. */
   hideVillagers(): void {
     if (this.villagers) this.villagers.visible = false;
+  }
+
+  /**
+   * F1c — broken deck and fallen stones on the bridge when the keep is
+   * failing. The bridge itself is merged into the ground mesh, so the damage
+   * is new geometry rather than a repaint: a torn rail, two missing planks and
+   * rubble on the bank.
+   */
+  setBridgeDamage(state: 'intact' | 'damaged' | 'ruin'): void {
+    const anchor = this.bridgeAnchor;
+    if (!anchor) return;
+    if (!this.bridgeDebris) {
+      const b = new GeoBuilder();
+      const { x, y, angle } = anchor;
+      const dx = Math.cos(angle);
+      const dz = Math.sin(angle);
+      const nx = -Math.sin(angle);
+      const ny = Math.cos(angle);
+      // Readable from the game camera: a torn rail hanging over the deck,
+      // missing-plank gap (two long beams), and masonry fallen on the bank.
+      b.box(30, 3.4, 5.2, MAT.woodDark, [x + dx * 26, 4.2, y + dz * 26], [0.28, -angle + 0.3, 0.42]);
+      b.box(26, 2.8, 4.4, MAT.woodDark, [x - dx * 34, 2.0, y - dz * 34], [0, -angle - 0.5, -0.22]);
+      b.box(24, 8, 16, MAT.stoneDark, [x + nx * 42, 4, y + ny * 42], [0.2, -angle, 0.1]);
+      b.box(16, 6, 12, MAT.stoneDark, [x - nx * 38, 3, y - ny * 38], [0, -angle + 0.4, -0.15]);
+      b.box(4.2, 14, 4.2, MAT.woodDark, [x + dx * 38, 7, y + dz * 38], [0.5, -angle, 0.5]);
+      b.box(12, 4, 30, MAT.woodDark, [x + nx * 18, 1.2, y + ny * 18], [0.2, -angle + 0.9, 0.1]);
+      this.bridgeDebris = b.build(false, true);
+      this.bridgeDebris.userData.scaleAudit = 'debris';
+      this.props.add(this.bridgeDebris);
+    }
+    this.bridgeDebris.visible = state !== 'intact';
   }
 
   /** Villagers looping the fort: pure costume, no gameplay weight. */
@@ -586,6 +621,7 @@ export class Scenery {
         bridge.box(4, 5, span + 14, MAT.stoneDark, [ax + dirX * end * 7, 2.2, az + dirZ * end * 7], [0, -angle, 0]);
       }
       g.add(bridge.build());
+      this.bridgeAnchor = { x: anchor.x, y: anchor.y, angle };
     }
 
     // No camp roads across the bailey: four spurs meeting at the keep drew a
@@ -750,8 +786,19 @@ export class Scenery {
       }
       return { x: center + rx, z: centerZ + ry };
     });
+    // F1b/G1 — the pit and the training ground need a clear apron: no tall
+    // vegetation within 1.5 × the arena, so every fighter reads against the
+    // ground instead of disappearing behind a tree line.
+    const zones = zoneAnchors(size, center, centerZ, this.dungeon);
+    const isNearZone = (x: number, z: number): boolean => {
+      if (Math.hypot(x - zones.training.x, z - zones.training.y) < zones.training.radius * 1.5 + 40) return true;
+      const dx = (x - zones.pit.x) / (zones.pit.rx * 1.5 + 40);
+      const dz = (z - zones.pit.y) / (zones.pit.ry * 1.5 + 40);
+      return dx * dx + dz * dz < 1;
+    };
     const isNearBase = (x: number, z: number): boolean => {
       if (Math.hypot(x - center, z - centerZ) < 104) return true;
+      if (isNearZone(x, z)) return true;
       for (const p of slotPoints) {
         if (Math.hypot(x - p.x, z - p.z) < 68) return true;
       }

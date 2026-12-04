@@ -20,7 +20,12 @@
     "check:weight": "node scripts/check-initial-weight.mjs",
     "balance": "vite-node scripts/balance-bot.ts",
     "assets": "node scripts/build-assets.mjs",
-    "sim:flow": "vite-node scripts/sim-flow.ts"
+    "sim:flow": "vite-node scripts/sim-flow.ts",
+    "balance:check": "vite-node scripts/balance-bot.ts --hours=3 --check",
+    "visuals": "node scripts/visual-regression.mjs",
+    "baselines:update": "node scripts/visual-regression.mjs --update",
+    "verify:live": "node scripts/verify-live.mjs",
+    "normalize:audio": "node scripts/normalize-audio.mjs"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",

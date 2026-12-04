@@ -158,6 +158,10 @@ export interface Settings {
   confirmBuy: boolean;
   /** Chosen soundtrack mood; see src/audio/manifest.ts. */
   musicStyle: 'menestrel' | 'tambours' | 'solennel';
+  /** G9 — three independent buses, 0..1, persisted. */
+  musicVolume: number;
+  sfxVolume: number;
+  ambienceVolume: number;
 }
 
 export interface HeroStatsSave {
@@ -310,6 +314,20 @@ export interface Enemy {
   pit?: boolean;
   /** E8.1: seconds spent blocked by a building across the lane. */
   blockT?: number;
+  /** G3: 0..2, recomputed from HP; changes speed, adds and attacks. */
+  bossPhase?: number;
+  /** G3: seconds left on the current red ground telegraph. */
+  telegraph?: number;
+  telegraphKind?: 'circle' | 'cone';
+  telegraphAngle?: number;
+  /** G3: circle centre (hero position at wind-up) or cone origin. */
+  telegraphX?: number;
+  telegraphY?: number;
+  /** G3: seconds of exposed state after a heavy attack (+50 % damage). */
+  vulnerable?: number;
+  bossAttackCd?: number;
+  /** G3: bitmask of phases whose adds have already arrived. */
+  summoned?: number;
 }
 
 export interface Coin {

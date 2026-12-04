@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import {
+  BUS_DEFAULT_VOLUMES,
   COIN_MIX,
   CROSSFADE_SECONDS,
   DUCK_RATIO,
   MUSIC_VOLUME,
   SFX_FILES,
+  SPATIAL_SOURCES,
   STYLES,
   TRACKS,
   trackById,
 } from '../src/audio/manifest';
+import { spatialGain } from '../src/audio/spatial';
+import { AudioEngine } from '../src/core/audio';
+import { createSave, normalizeSave } from '../src/core/save';
 
 const root = process.cwd();
 
@@ -99,6 +104,92 @@ describe('bande-son enregistrée (D5)', () => {
     expect(music).toContain('linearRampToValueAtTime');
     expect(music).toContain('duck(');
     expect(music).toContain('.loop = true');
+  });
+
+  it('G9 — trois bus persistés, bornés et appliqués', () => {
+    const engine = new AudioEngine();
+    expect(engine.busVolumes()).toEqual(BUS_DEFAULT_VOLUMES);
+    engine.setBusVolume('music', 2);
+    engine.setBusVolume('sfx', -3);
+    engine.setBusVolume('ambience', Number.NaN);
+    expect(engine.busVolumes()).toEqual({ music: 1, sfx: 0, ambience: 0 });
+    engine.setBusVolumes({ music: 0.25, ambience: 0.4 });
+    expect(engine.busVolumes()).toEqual({ music: 0.25, sfx: 0, ambience: 0.4 });
+    // A source gain is clamped before the per-source ceiling, unknown ids are
+    // inert, and nothing needs an AudioContext to be safe.
+    expect(() => engine.setSourceGain('forge', 4)).not.toThrow();
+    expect(engine.sourceGain('forge')).toBe(1);
+    expect(() => engine.setSourceGain('inconnu', 0.5)).not.toThrow();
+    expect(engine.sourceGain('inconnu')).toBe(0.5);
+
+    const fresh = createSave();
+    expect(fresh.settings.musicVolume).toBe(BUS_DEFAULT_VOLUMES.music);
+    expect(fresh.settings.sfxVolume).toBe(BUS_DEFAULT_VOLUMES.sfx);
+    expect(fresh.settings.ambienceVolume).toBe(BUS_DEFAULT_VOLUMES.ambience);
+    // Old save without the fields, then hand-edited out-of-range values.
+    const old = normalizeSave({ settings: { sound: true } });
+    expect(old.settings.musicVolume).toBe(BUS_DEFAULT_VOLUMES.music);
+    const edited = normalizeSave({ settings: { musicVolume: 9, sfxVolume: -2, ambienceVolume: 'nope' } });
+    expect(edited.settings.musicVolume).toBe(1);
+    expect(edited.settings.sfxVolume).toBe(0);
+    expect(edited.settings.ambienceVolume).toBe(BUS_DEFAULT_VOLUMES.ambience);
+    // The engine exposes the same three buses under one global mute.
+    const source = readFileSync(`${root}/src/core/audio.ts`, 'utf8');
+    for (const bus of ['musicBus', 'sfxBus', 'ambienceBus']) expect(source).toContain(bus);
+    expect(source).toContain('handleVisibility');
+    expect(readFileSync(`${root}/src/audio/music.ts`, 'utf8')).toContain('ambienceBus');
+  });
+
+  it('G9 — l’onglet caché coupe le son et ne le relance pas sur une partie en pause', () => {
+    const engine = new AudioEngine();
+    expect(engine.visibilityState()).toEqual({ hidden: false, paused: false, suspendedForVisibility: false });
+    engine.handleVisibility(true);
+    expect(engine.visibilityState().hidden).toBe(true);
+    engine.handleVisibility(false);
+    expect(engine.visibilityState().hidden).toBe(false);
+    // Paused first: returning to the tab must not resume audio.
+    engine.setPaused(true);
+    engine.handleVisibility(true);
+    engine.handleVisibility(false);
+    expect(engine.visibilityState()).toEqual({ hidden: false, paused: true, suspendedForVisibility: false });
+    expect(() => engine.resume()).not.toThrow();
+    engine.setPaused(false);
+    expect(engine.isPaused).toBe(false);
+  });
+
+  it('G9 — la spatialisation décroît, s’annule au loin et ne produit jamais NaN', () => {
+    expect(spatialGain(0, 0, 0, 0)).toBe(1);
+    expect(spatialGain(10, 10, 10, 10)).toBe(1);
+    let previous = 1;
+    for (let distance = 0; distance <= 900; distance += 30) {
+      const gain = spatialGain(0, 0, distance, 0);
+      expect(Number.isFinite(gain), `distance ${distance}`).toBe(true);
+      expect(gain).toBeGreaterThanOrEqual(0);
+      expect(gain).toBeLessThanOrEqual(1);
+      expect(gain).toBeLessThanOrEqual(previous + 1e-9);
+      previous = gain;
+    }
+    expect(spatialGain(0, 0, 900, 0)).toBe(0);
+    expect(spatialGain(0, 0, 2000, 0)).toBe(0);
+    for (const gain of [
+      spatialGain(Number.NaN, 0, 10, 0),
+      spatialGain(0, 0, Number.POSITIVE_INFINITY, 0),
+      spatialGain(0, 0, 10, 0, Number.NaN, 100),
+      spatialGain(0, 0, 10, 0, 200, 100),
+    ]) {
+      expect(Number.isFinite(gain)).toBe(true);
+    }
+    // Every place has a real sample behind it, never a missing asset.
+    expect(SPATIAL_SOURCES.length).toBeGreaterThanOrEqual(5);
+    for (const source of SPATIAL_SOURCES) {
+      expect(SFX_FILES[source.sample], source.id).toBeTruthy();
+      expect(source.base).toBeGreaterThan(0);
+      expect(source.base).toBeLessThan(0.25);
+    }
+    const engine = new AudioEngine();
+    // Camera at the source keeps full volume; far away is silent for one-shots.
+    expect(engine.playSpatial('build', 0, 0, 0, 0)).toBe(1);
+    expect(engine.playSpatial('build', 0, 0, 5000, 0)).toBe(0);
   });
 
   it('le poids audio reste hors du chargement initial', () => {

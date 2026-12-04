@@ -22,6 +22,8 @@ const BASE = import.meta.env.BASE_URL;
 export class MusicDirector {
   private ctx: AudioContext | null = null;
   private bus: GainNode | null = null;
+  /** G9 — ambience has its own bus, so it has its own slider. */
+  private ambienceBus: AudioNode | null = null;
   private state: MusicState = 'prep';
   private style: MusicStyle = 'menestrel';
   private current: { id: string; source: AudioBufferSourceNode; gain: GainNode } | null = null;
@@ -32,12 +34,14 @@ export class MusicDirector {
   private night = false;
   private duckUntil = 0;
 
-  attach(ctx: AudioContext, destination: AudioNode): void {
+  attach(ctx: AudioContext, destination: AudioNode, ambienceDestination?: AudioNode): void {
     this.ctx = ctx;
     this.bus = ctx.createGain();
     this.bus.gain.value = this.muted ? 0 : MUSIC_VOLUME;
     this.bus.connect(destination);
+    this.ambienceBus = ambienceDestination ?? destination;
     void this.enter(this.state, true);
+    void this.loadAmbience();
   }
 
   setMuted(muted: boolean): void {
@@ -160,7 +164,7 @@ export class MusicDirector {
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(AMBIENCE_VOLUME, now + 2);
-    source.connect(gain).connect(this.bus);
+    source.connect(gain).connect(this.ambienceBus ?? this.bus);
     source.start(now);
     this.ambience = { source, gain };
   }

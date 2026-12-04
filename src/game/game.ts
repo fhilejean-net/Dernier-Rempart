@@ -16,13 +16,13 @@ import type {
   Soldier,
   WavePlan,
 } from '../types';
-import { BALANCE, clamp, courtRadius, dungeonCost, dungeonForTier, dungeonHp, dungeonName, fmt, prepSecondsFor, tierCap } from '../data/balance';
+import { BALANCE, HERO_HEIGHT, clamp, courtRadius, dungeonCost, dungeonForTier, dungeonHp, dungeonName, fmt, prepSecondsFor, tierCap } from '../data/balance';
 import { BUILDINGS, buildingStats, canUpgrade, nextTierCost, SLOTS } from '../data/buildings';
 import { buildRadiusFor } from '../data/building-scale';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { HEROES } from '../data/heroes';
 import { ENEMIES, enemyScale } from '../data/enemies';
-import { approachLanes, distanceToLanes, GATE_GUARD_KIND, gateGuardPoints, gateRadius } from '../data/lanes';
+import { approachLanes, distanceToLanes, GATE_GUARD_KIND, gateAngles, gateGuardPoints, gateRadius } from '../data/lanes';
 import { castSkill, updateSkillEffects } from './skills';
 import { pick, t } from '../data/i18n';
 import { audio } from '../core/audio';
@@ -95,6 +95,8 @@ export class Game {
   spatial = new SpatialHash(90);
 
   hero: RuntimeHero;
+  /** G7: a discreet +25 % help after three defeats in a row, one wave only. */
+  helpBonus = 0;
   /** C2: shared cadence of the smoke emitters over damaged buildings. */
   smokeTimer = 0;
   donjonHp = 1;
@@ -332,8 +334,13 @@ export class Game {
         armed: true,
       });
     }
+    // F1e: a 2 H-wide corridor from the keep to every gate must stay free for
+    // the whole campaign, so no plot may sit on a gate approach.
+    this.clearGateApproaches(lanes, court);
     // E2.7: separate the circles before anything reads their positions.
     this.relaxSlots(maxRadius, court, lanes);
+    // Relaxation can push a ring back into a corridor: clear them again.
+    this.clearGateApproaches(lanes, court);
     this.firstBuildDone = !!this.save.flags.firstBuild || Object.keys(this.save.buildings ?? {}).length > 0;
     this.refreshVisibleSlots();
   }
@@ -403,6 +410,40 @@ export class Game {
         slot.y += (dy / len) * 22;
       }
     }
+  }
+
+  /**
+   * F1e — keep every gate approach clear. A plot whose centre lies within
+   * (2 H + its own radius) of the straight line from the courtyard to a gate
+   * is pushed sideways, tangentially, instead of growing the buildings or the
+   * walls. This is what keeps every circle reachable by a 2 H corridor.
+   */
+  private clearGateApproaches(lanes: ReturnType<typeof approachLanes>, court: number): void {
+    const gate = gateRadius(this.worldSize, this.save.dungeon);
+    const angles = gateAngles(lanes);
+    for (const slot of this.slots) {
+      if (!this.isSlotPlaced(slot)) continue;
+      for (const angle of angles) {
+        const ux = Math.cos(angle);
+        const uy = Math.sin(angle);
+        const px = slot.x - this.keepX;
+        const py = slot.y - this.keepY;
+        const along = px * ux + py * uy;
+        const lateral = px * -uy + py * ux;
+        if (along < court * 0.55 || along > gate + 20) continue;
+        const need = this.slotRadius(slot) + HERO_HEIGHT * 2;
+        if (Math.abs(lateral) >= need) continue;
+        const side = lateral >= 0 ? 1 : -1;
+        const push = need - Math.abs(lateral) + 2;
+        slot.x += -uy * side * push;
+        slot.y += ux * side * push;
+      }
+    }
+  }
+
+  /** Plots still on this Donjon level take part in placement. */
+  private isSlotPlaced(slot: SlotRuntime): boolean {
+    return slot.guard || slot.unlock <= this.save.dungeon;
   }
 
   isSlotUnlocked(slot: SlotRuntime): boolean {
@@ -505,8 +546,9 @@ export class Game {
     const h = this.hero;
     // E6: permanent, small training gains (never a replacement for levels).
     const trained = trainingBonus(this);
-    h.maxHp = this.derived.maxHp * trained.hp;
-    h.damage = this.derived.damage * trained.damage;
+    const help = 1 + this.helpBonus;
+    h.maxHp = this.derived.maxHp * trained.hp * help;
+    h.damage = this.derived.damage * trained.damage * help;
     h.rate = this.derived.rate;
     h.range = this.derived.range;
     h.speed = this.derived.speed * trained.speed;
@@ -649,13 +691,16 @@ export class Game {
     this.save.stats.coinsEarned += baseReward;
     this.save.stats.waves += 1;
     this.save.stats.bestWave = Math.max(this.save.stats.bestWave, wave);
+    this.save.flags.defeatStreak = 0;
+    this.helpBonus = 0;
     this.save.maxWave = Math.max(this.save.maxWave, wave + 1);
     if (wave >= this.save.currentWave) this.save.currentWave = wave + 1;
     addQuestProgress(this.save, 'waves', 1);
     if (this.plan.isBoss) addQuestProgress(this.save, 'bosses', 1);
 
     if (chest) {
-      relic = this.rollRelic(0.45 + this.derived.luck);
+      // G3 — a boss always pays a relic, never a coin-flip disappointment.
+      relic = this.rollRelic(this.plan.isBoss ? 1.25 : 0.45 + this.derived.luck);
       if (relic) this.host.showRelic(relic);
     }
     const nextChapter = chapterOf(wave + 1);
@@ -808,6 +853,9 @@ export class Game {
     this.dashTimer = 0;
     this.dashHit = false;
     this.shake = 22;
+    // G7: three defeats in a row earn a discreet one-wave boost, never a
+    // permanent crutch and never a nerf of the horde.
+    this.save.flags.defeatStreak = Number(this.save.flags.defeatStreak ?? 0) + 1;
     audio.play('defeat');
     this.vibrate([30, 40, 60]);
     this.saveNow();
@@ -839,13 +887,18 @@ export class Game {
     this.plan = generateWave(this.wave);
     this.rebuildGround();
     this.donjonHp = this.donjonMax;
-    // Between waves the realm repairs itself: there is nothing to fix by hand.
+    // C5: damage stays visible into the preparation. Villagers repair the
+    // walls over the first seconds (see updateBuildings); a ruin is not
+    // repaired for free and must be rebuilt at half price.
     for (const slot of this.slots) {
-      if (slot.building) slot.building.hp = slot.building.maxHp;
       slot.dwell = 0;
       slot.buildProgress = 0;
       slot.armed = true;
     }
+    // G7: the help bonus is offered after three consecutive defeats.
+    const streak = Number(this.save.flags.defeatStreak ?? 0);
+    this.helpBonus = streak >= 3 ? 0.25 : 0;
+    if (this.helpBonus > 0) this.host.toast(t('toast.helpBonus'), 'good');
     this.hero.hp = Math.max(this.hero.hp, this.hero.maxHp * 0.6);
     if (first) this.hero.hp = this.hero.maxHp;
     this.hero.x = this.keepX;
@@ -1020,8 +1073,10 @@ export class Game {
     if (!this.firstBuildDone) {
       this.firstBuildDone = true;
       this.save.flags.firstBuild = 1;
-      // Building releases the first wave after a short, readable pause.
-      if (this.phase === 'prep' && this.wave === 1) this.prepLeft = Math.min(this.prepLeft, 14);
+      // F2.3: the very first wave keeps a short, visible 30 s countdown with
+      // its "Lancer maintenant" button. Every later preparation keeps its
+      // full 90/100/120 s: the shortcut must never trigger again.
+      if (this.phase === 'prep' && this.wave === 1) this.prepLeft = Math.min(this.prepLeft, 30);
     }
     this.host.syncHud();
     this.host.refreshAll();
@@ -1514,6 +1569,15 @@ export class Game {
       anim: Math.random() * 10,
       targetSlot: -1,
       boss: !!def.boss,
+      // Pooled enemies kept the previous `pit` flag, so a wave could inherit
+      // arena fighters glued inside a closed pit. Reset every run flag here.
+      pit: false,
+      bossPhase: 0,
+      telegraph: 0,
+      telegraphKind: 'circle',
+      telegraphAngle: 0,
+      vulnerable: 0,
+      bossAttackCd: 4,
       summonCd: 3,
       scale: def.boss ? 2.1 : elite ? 1.25 : 1,
       lane: laneId,

@@ -6,6 +6,7 @@ import { ASSETS, tintedMaterial } from './assets';
 import { floatAttribute } from './merge';
 import { MAT, markShadows } from './materials';
 import { buildCuirass, buildPauldron } from './armor';
+import { exerciseAt } from './training-poses';
 
 /**
  * The playable cast.
@@ -846,6 +847,8 @@ export class HeroView {
   private visual = new THREE.Group();
   private model: THREE.Group | null = null;
   private mixer: THREE.AnimationMixer | null = null;
+  private bones = new Map<string, THREE.Bone>();
+  private drillIndex = -1;
   private actions: ClipSet = { actions: {} };
   private current: { key: ClipKey | null; action: THREE.AnimationAction | null } = { key: null, action: null };
   private ring: THREE.Mesh;
@@ -910,6 +913,11 @@ export class HeroView {
     });
     this.model = root;
     this.visual.add(root);
+    this.bones.clear();
+    root.traverse((child) => {
+      if (child instanceof THREE.Bone) this.bones.set(child.name, child);
+    });
+    this.drillIndex = -1;
     this.mixer = new THREE.AnimationMixer(root);
     this.actions = buildClips(this.mixer);
     this.current = { key: null, action: null };
@@ -1066,7 +1074,7 @@ export class HeroView {
     return canvas.toDataURL('image/png');
   }
 
-  update(hero: RuntimeHero, save: SaveData, dt: number, frenzy = 0): void {
+  update(hero: RuntimeHero, save: SaveData, dt: number, frenzy = 0, drill?: { index: number; time: number }): void {
     const key = `${save.hero.id}|${save.hero.equipment.armor}|${save.hero.equipment.helm}|${save.hero.equipment.weapon}|${save.hero.equipment.offhand}|${save.hero.equipment.mount}|${save.prestige.activeSkin ?? ''}`;
     if (!this.model || key !== this.gearKey) this.build(save);
     if (!this.model || !this.mixer) return;
@@ -1092,6 +1100,25 @@ export class HeroView {
       play(this.actions, this.current, 'idle', 0.22);
     }
     this.mixer.update(dt);
+    // F1a — the six authored drills ride on top of the skeletal mixer. The
+    // body transform is reset first so a fighter who leaves the ring stands
+    // upright again on the same frame.
+    this.visual.position.set(0, 0, 0);
+    this.visual.rotation.set(0, 0, 0);
+    if (drill) {
+      const def = exerciseAt(drill.index);
+      const pose = def.pose(drill.time);
+      this.visual.position.set(0, pose.body.y * HERO_HEIGHT, pose.body.z * HERO_HEIGHT);
+      this.visual.rotation.set(pose.body.rotX, 0, pose.body.rotZ);
+      for (const [name, euler] of Object.entries(pose.bones)) {
+        const bone = this.bones.get(name);
+        if (!bone) continue;
+        bone.rotation.x += euler[0];
+        bone.rotation.y += euler[1];
+        bone.rotation.z += euler[2];
+      }
+    }
+    if (this.drillIndex !== (drill?.index ?? -1)) this.drillIndex = drill?.index ?? -1;
     const attack = Math.max(0, Math.min(0.22, hero.anim)) / 0.22;
     this.slash.visible = attack > 0 && !ko;
     if (attack > 0) {

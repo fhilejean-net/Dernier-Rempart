@@ -25,25 +25,46 @@ export type SoundName =
   | 'coinBig';
 
 import { music, type MusicState } from '../audio/music';
-import { COIN_MIX, SFX_FILES, type MusicStyle } from '../audio/manifest';
+import {
+  BUS_DEFAULT_VOLUMES,
+  COIN_MIX,
+  SFX_FILES,
+  spatialSourceById,
+  type AudioBus,
+  type MusicStyle,
+} from '../audio/manifest';
+import { clamp01, spatialGain } from '../audio/spatial';
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private musicGain: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private ambienceBus: GainNode | null = null;
+  private volumes: Record<AudioBus, number> = { ...BUS_DEFAULT_VOLUMES };
   private muted = false;
   private started = false;
+  private paused = false;
+  private tabHidden = false;
+  private suspendedForVisibility = false;
   private coinChain = 0;
   private coinChainAt = 0;
   private samples = new Map<string, AudioBuffer>();
+  /** G9: normalised 0..1 gain per place, multiplied by the source's base. */
+  private sourceGains = new Map<string, number>();
+  private spatialNodes = new Map<string, GainNode>();
 
   get enabled(): boolean {
     return this.started && !this.muted;
   }
 
+  get isPaused(): boolean {
+    return this.paused;
+  }
+
   init(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx.state === 'suspended' && !this.paused && !this.tabHidden) void this.ctx.resume();
       return;
     }
     try {
@@ -51,24 +72,50 @@ export class AudioEngine {
       if (!Ctor) return;
       this.ctx = new Ctor();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.55;
+      this.master.gain.value = this.muted || this.paused ? 0 : 0.55;
       this.master.connect(this.ctx.destination);
-      this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 1;
-      this.musicGain.connect(this.master);
+      // Three independent buses, all under the global mute/pause master.
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.gain.value = this.volumes.music;
+      this.musicBus.connect(this.master);
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = this.volumes.sfx;
+      this.sfxBus.connect(this.master);
+      this.ambienceBus = this.ctx.createGain();
+      this.ambienceBus.gain.value = this.volumes.ambience;
+      this.ambienceBus.connect(this.master);
       this.started = true;
-      music.attach(this.ctx, this.musicGain);
+      music.attach(this.ctx, this.musicBus, this.ambienceBus);
       this.loadSamples();
     } catch {
       this.ctx = null;
     }
   }
 
+  /** G9 — one slider per bus; values are clamped to 0..1. */
+  setBusVolume(bus: AudioBus, value: number): void {
+    const level = clamp01(value);
+    this.volumes[bus] = level;
+    const node = bus === 'music' ? this.musicBus : bus === 'sfx' ? this.sfxBus : this.ambienceBus;
+    if (node && this.ctx) node.gain.setTargetAtTime(level, this.ctx.currentTime, 0.05);
+  }
+
+  /** Apply the persisted save values in one call. */
+  setBusVolumes(values: Partial<Record<AudioBus, number>>): void {
+    for (const bus of ['music', 'sfx', 'ambience'] as AudioBus[]) {
+      if (values[bus] !== undefined) this.setBusVolume(bus, values[bus] as number);
+    }
+  }
+
+  busVolumes(): Record<AudioBus, number> {
+    return { ...this.volumes };
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
     music.setMuted(muted);
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(muted ? 0 : 0.55, this.ctx.currentTime, 0.03);
+      this.master.gain.setTargetAtTime(muted || this.paused ? 0 : 0.55, this.ctx.currentTime, 0.03);
     }
   }
 
@@ -77,9 +124,10 @@ export class AudioEngine {
    * them; resuming ramps the same master back over a quarter second.
    */
   setPaused(paused: boolean): void {
+    this.paused = paused;
     if (!this.ctx || !this.master) return;
     const now = this.ctx.currentTime;
-    const target = paused ? 0.0001 : this.muted ? 0 : 0.55;
+    const target = paused || this.muted || this.tabHidden ? 0.0001 : 0.55;
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setTargetAtTime(target, now, 0.18);
   }
@@ -89,7 +137,98 @@ export class AudioEngine {
   }
 
   resume(): void {
+    // A paused game or a hidden tab must stay silent even if the UI asks for
+    // audio again: two independent reasons for silence.
+    if (this.paused || this.tabHidden) return;
     if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  /**
+   * G9 — the tab losing focus cuts the sound; coming back restores the state
+   * from before, but never resumes audio for a game that is still paused.
+   */
+  handleVisibility(hidden: boolean): void {
+    this.tabHidden = hidden;
+    if (hidden) {
+      this.suspendedForVisibility = !!this.ctx && this.ctx.state === 'running';
+      this.suspend();
+      return;
+    }
+    if (this.paused) return;
+    if (this.suspendedForVisibility) {
+      this.suspendedForVisibility = false;
+      this.resume();
+    }
+  }
+
+  /** Read by tests and diagnostics; no audio hardware needed. */
+  visibilityState(): { hidden: boolean; paused: boolean; suspendedForVisibility: boolean } {
+    return { hidden: this.tabHidden, paused: this.paused, suspendedForVisibility: this.suspendedForVisibility };
+  }
+
+  /**
+   * G9 — per-place gain. `0..1` before the source's own base level; drives a
+   * looping texture built from an existing sample. Safe to call every frame.
+   */
+  setSourceGain(id: string, gain: number): void {
+    const level = clamp01(gain);
+    this.sourceGains.set(id, level);
+    const def = spatialSourceById(id);
+    if (!def) return;
+    const node = this.ensureSpatialSource(id);
+    if (node && this.ctx) node.gain.setTargetAtTime(level * def.base, this.ctx.currentTime, 0.15);
+  }
+
+  sourceGain(id: string): number {
+    return this.sourceGains.get(id) ?? 0;
+  }
+
+  private ensureSpatialSource(id: string): GainNode | null {
+    const existing = this.spatialNodes.get(id);
+    if (existing) return existing;
+    const def = spatialSourceById(id);
+    if (!def || !this.ctx || !this.sfxBus) return null;
+    const entry = SFX_FILES[def.sample];
+    const buffer = entry ? this.samples.get(entry.file) : undefined;
+    // Samples load after the first gesture: the next setSourceGain retries.
+    if (!buffer) return null;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.playbackRate.value = def.rate;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = def.lowpass;
+    filter.Q.value = 0.6;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(filter).connect(gain).connect(this.sfxBus);
+    source.start();
+    this.spatialNodes.set(id, gain);
+    return gain;
+  }
+
+  private refreshSpatialGains(): void {
+    for (const [id, level] of this.sourceGains) {
+      const def = spatialSourceById(id);
+      if (!def) continue;
+      const node = this.ensureSpatialSource(id);
+      if (node && this.ctx) node.gain.setTargetAtTime(level * def.base, this.ctx.currentTime, 0.15);
+    }
+  }
+
+  /** A one-shot placed in the world: volume follows the camera distance. */
+  playSpatial(
+    name: SoundName,
+    cameraX: number,
+    cameraY: number,
+    sourceX: number,
+    sourceY: number,
+    opts: { pitch?: number; volume?: number; refDistance?: number; maxDistance?: number } = {},
+  ): number {
+    const gain = spatialGain(cameraX, cameraY, sourceX, sourceY, opts.refDistance, opts.maxDistance);
+    if (gain > 0.02) this.play(name, { pitch: opts.pitch, volume: (opts.volume ?? 1) * gain });
+    return gain;
   }
 
   private loadSamples(): void {
@@ -98,7 +237,10 @@ export class AudioEngine {
       void fetch(`${import.meta.env.BASE_URL}audio/sfx/${entry.file}`)
         .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error('missing'))))
         .then((data) => this.ctx!.decodeAudioData(data))
-        .then((buffer) => this.samples.set(entry.file, buffer))
+        .then((buffer) => {
+          this.samples.set(entry.file, buffer);
+          this.refreshSpatialGains();
+        })
         .catch(() => undefined);
     }
   }
@@ -127,7 +269,7 @@ export class AudioEngine {
     } else {
       source.connect(gain);
     }
-    gain.connect(this.master);
+    gain.connect(this.sfxBus ?? this.master);
     source.start();
     if (opts.duck) music.duck(opts.duck);
     return true;
@@ -169,7 +311,7 @@ export class AudioEngine {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.linearRampToValueAtTime(vol, t + Math.max(0.001, safeAttack));
     gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    osc.connect(gain).connect(opts.dest ?? this.master);
+    osc.connect(gain).connect(opts.dest ?? this.sfxBus ?? this.master);
     osc.start(t);
     osc.stop(t + duration + 0.02);
   }
@@ -190,12 +332,12 @@ export class AudioEngine {
     bp.frequency.value = Number.isFinite(filter) ? Math.max(40, Math.min(12000, filter)) : 1200;
     const g = this.ctx.createGain();
     g.gain.value = Number.isFinite(vol) ? Math.max(0, Math.min(0.5, vol)) : 0.1;
-    src.connect(bp).connect(g).connect(this.master);
+    src.connect(bp).connect(g).connect(this.sfxBus ?? this.master);
     src.start(t);
   }
 
   play(name: SoundName, opts: { pitch?: number; volume?: number } = {}): void {
-    if (!this.started || this.muted || !this.ctx) return;
+    if (!this.started || this.muted || !this.ctx || this.tabHidden) return;
     if (this.ctx.state === 'suspended') return;
     const pitch = opts.pitch !== undefined && Number.isFinite(opts.pitch) ? Math.max(0.25, Math.min(4, opts.pitch)) : 1;
     const v = opts.volume !== undefined && Number.isFinite(opts.volume) ? Math.max(0, Math.min(2, opts.volume)) : 1;
