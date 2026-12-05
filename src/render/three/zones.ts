@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PIT_GATE_HALF, PIT_PORTAL_HALF } from '../../data/pit';
+import { trainingHallHalf } from '../../data/training-hall';
 import { GeoBuilder, MAT } from './materials';
 
 /**
@@ -47,7 +48,12 @@ function groundRing(b: GeoBuilder, inner: number, outer: number, rx: number, rz:
   b.add(new THREE.RingGeometry(inner, outer, 54), material, [0, y, 0], [-Math.PI / 2, 0, 0], [rx, rz, 1]);
 }
 
-/** Rough palisade around an ellipse, with a gap on the +Z gate side. */
+/**
+ * Palisade around an ellipse, with rails connecting every post and a gate on
+ * +Z. `returns` joins the last post on each side of the gate to the gatehouse:
+ * before H the wall ended in mid-air beside the doorway, which read as a
+ * broken fence rather than a camp wall.
+ */
 function palisade(
   b: GeoBuilder,
   rx: number,
@@ -56,17 +62,72 @@ function palisade(
   height: number,
   gapHalf = 0.42,
   material: THREE.Material = MAT.woodDark,
+  returns?: { x: number; z: number }[],
+  skip?: (x: number, z: number) => boolean,
 ): void {
+  const step = (Math.PI * 2) / count;
+  const posts: ({ x: number; z: number; a: number } | null)[] = [];
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2;
     // +Z is the gate: leave a readable opening there.
     const toGate = Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2));
-    if (Math.abs(toGate) < gapHalf) continue;
+    if (Math.abs(toGate) < gapHalf) {
+      posts.push(null);
+      continue;
+    }
     const x = Math.cos(a) * rx;
     const z = Math.sin(a) * rz;
+    // A building on the wall line owns that stretch: cut the posts (and the
+    // rails that would span them) so the palisade joins the building instead
+    // of running through its walls.
+    if (skip?.(x, z)) {
+      posts.push(null);
+      continue;
+    }
     const lean = Math.sin(a * 3.1 + i) * 0.05;
     b.cylinder(1.5, 2.1, height * (0.86 + (i % 3) * 0.07), material, [x, height * 0.45, z], 5);
     b.add(new THREE.ConeGeometry(2.3, height * 0.2, 4), MAT.woodDark, [x, height * 0.92, z], [lean, a, 0]);
+    posts.push({ x, z, a });
+  }
+  // Two rails between each pair of neighbouring posts. A pair that straddles
+  // the gate spans more than one step and is skipped: the doorway stays open.
+  for (let i = 0; i < count; i++) {
+    const p = posts[i];
+    const q = posts[(i + 1) % count];
+    if (!p || !q) continue;
+    let span = q.a - p.a;
+    if (span < 0) span += Math.PI * 2;
+    if (span > step * 1.5) continue;
+    const dx = q.x - p.x;
+    const dz = q.z - p.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.01) continue;
+    const angle = Math.atan2(-dz, dx);
+    for (const ratio of [0.4, 0.7]) {
+      b.box(len + 1.6, 1.3, 2.2, material, [(p.x + q.x) / 2, height * ratio, (p.z + q.z) / 2], [0, angle, 0]);
+    }
+  }
+  if (returns) {
+    for (const target of returns) {
+      let best: { x: number; z: number; a: number } | null = null;
+      let bestD = Infinity;
+      for (const post of posts) {
+        if (!post) continue;
+        const d = Math.hypot(post.x - target.x, post.z - target.z);
+        if (d < bestD) {
+          bestD = d;
+          best = post;
+        }
+      }
+      if (!best || bestD > 140) continue;
+      const dx = target.x - best.x;
+      const dz = target.z - best.z;
+      const len = Math.hypot(dx, dz);
+      const angle = Math.atan2(-dz, dx);
+      for (const ratio of [0.4, 0.7]) {
+        b.box(len + 1.6, 1.3, 2.2, material, [(best.x + target.x) / 2, height * ratio, (best.z + target.z) / 2], [0, angle, 0]);
+      }
+    }
   }
 }
 
@@ -130,27 +191,55 @@ export function buildTrainingGround(level: number, rooms = 0): ZoneArt {
   // Packed-earth yard and an oval running track.
   groundDisc(b, 4 * H, 3.1 * H, MAT.dirt);
   groundRing(b, 0.62, 0.94, 3.55 * H, 2.55 * H, MAT.thatchDark);
-  // Low fence: posts and two rails, opening on the castle side (-Z).
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2;
-    if (a > Math.PI * 0.86 && a < Math.PI * 1.14) continue;
-    const x = Math.cos(a) * 3.78 * H;
-    const z = Math.sin(a) * 2.82 * H;
-    // The hall stands on the -Z edge: no fence post through its walls.
-    if (z < -2.05 * H && Math.abs(x) < 3.2 * H) continue;
-    b.box(2.4, 14, 2.4, MAT.woodDark, [x, 7, z], [0, -a, 0]);
-  }
+  // The hall and its earned rooms sit on the -Z wall. Derive the wall cut
+  // from the building footprint: the base hall is ±1.3 H, each earned room
+  // adds a 0.95 H wing at ±(1.9 + rank × 0.95) H. Hard-coding the cut wider
+  // than the hall left a visible gap at levels 1–2.
+  const hallZ = -2.4 * H;
+  const wallH = 0.95 * H;
+  const hallFront = hallZ + 0.725 * H;
+  const hallExtent = trainingHallHalf(earned);
+  const hallLeft = hallExtent.left * H;
+  const hallRight = hallExtent.right * H;
+  // H — a continuous palisade, not a ring of loose posts: two rails run from
+  // post to post and the gate on +Z (the keep side, after the group is turned
+  // to face the castle) gets a real gatehouse. The back stretch is cut around
+  // the hall and its last posts return to the hall's side walls.
+  const gateHalf = 0.14;
+  const gateX = 3.78 * H * Math.sin(gateHalf);
+  const gateZ = 2.82 * H * Math.cos(gateHalf);
+  palisade(
+    b,
+    3.78 * H,
+    2.82 * H,
+    44,
+    14,
+    gateHalf,
+    MAT.woodDark,
+    [
+      { x: gateX + 2.6, z: gateZ },
+      { x: -(gateX + 2.6), z: gateZ },
+      { x: hallRight, z: hallZ },
+      { x: -hallLeft, z: hallZ },
+    ],
+    (x, z) => z < hallFront && x > -hallLeft && x < hallRight,
+  );
+  // Training camp sortie: two framed posts, a lintel, a thatched cap and a
+  // packed-earth approach that lines up with the castle.
   for (const side of [-1, 1]) {
-    // The rail used to keep the torus' default XY plane: two giant black arcs
-    // stood vertically over the yard and hid the drills from the game camera.
-    // Lay it flat on the ground and bias it to the outer edge of the fence.
-    b.add(
-      new THREE.TorusGeometry(1, 0.014, 4, 48, Math.PI),
-      MAT.woodDark,
-      [0, 10, side * 1.42 * H],
-      [-Math.PI / 2, 0, side > 0 ? 0 : Math.PI],
-      [3.78 * H, 2.82 * H, 1],
-    );
+    const x = side * (gateX + 2.6);
+    // Clear a 1 H body including the crown: the lintel underside is 1.29 H.
+    // The old 0.85 H crossbar was a second barrier under this lintel.
+    b.box(2.8, 48, 2.8, MAT.woodDark, [x, 24, gateZ]);
+    b.add(new THREE.ConeGeometry(3.6, 6, 4), MAT.woodDark, [x, 51, gateZ], [0, Math.PI / 4, 0]);
+  }
+  b.box(gateX * 2 + 9.2, 2.6, 3.6, MAT.woodDark, [0, 45, gateZ]);
+  b.box(gateX * 2 + 11, 1.4, 5, MAT.thatchDark, [0, 47.5, gateZ], [0.06, 0, 0]);
+  b.box(gateX * 2 + 2, 0.7, 38, MAT.dirt, [0, 0.35, gateZ + 19]);
+  for (let k = 0; k < 5; k++) {
+    for (const side of [-1, 1]) {
+      b.box(1.8, 1.1, 2.4, MAT.stoneDark, [side * (gateX + 2.8), 0.55, gateZ + 5 + k * 7]);
+    }
   }
 
   // Banner at the north edge.
@@ -160,8 +249,6 @@ export function buildTrainingGround(level: number, rooms = 0): ZoneArt {
   // room below was won in the pit; the arena itself is a sand oval behind a
   // palisade, so the two places no longer read as the same circle. The base
   // hall exists from the start, the earned chambers attach two by two.
-  const hallZ = -2.4 * H;
-  const wallH = 0.95 * H;
   b.box(2.6 * H, wallH, 1.45 * H, MAT.stone, [0, wallH / 2, hallZ]);
   b.box(2.9 * H, 6, 1.75 * H, MAT.stoneDark, [0, wallH + 3, hallZ]);
   b.add(new THREE.ConeGeometry(1.95 * H, 0.72 * H, 4), MAT.thatchDark, [0, wallH + 0.38 * H, hallZ], [0, Math.PI / 4, 0], [1, 1, 1.25]);
@@ -284,8 +371,11 @@ export function buildPit(level: number): ZoneArt {
   groundRing(b, 0.82, 1, rx, rz, MAT.woodDark, 0.12);
   groundRing(b, 0.68, 0.72, rx, rz, MAT.ironDark, 0.14);
 
-  // Palisade with the gate gap on +Z.
-  palisade(b, rx + 8, rz + 8, 46, 1.15 * H, PIT_GATE_HALF);
+  // Palisade with the gate gap on +Z, its last posts tied into the gatehouse.
+  palisade(b, rx + 8, rz + 8, 46, 1.15 * H, PIT_GATE_HALF, MAT.woodDark, [
+    { x: PIT_PORTAL_HALF + 9, z: rz + 10 },
+    { x: -(PIT_PORTAL_HALF + 9), z: rz + 10 },
+  ]);
 
   // Gate frame: two masonry pillars, a lintel and a raised portcullis.
   for (const side of [-1, 1]) {
@@ -293,12 +383,25 @@ export function buildPit(level: number): ZoneArt {
     b.box(7, 8, 7, MAT.stoneDark, [side * (PIT_PORTAL_HALF + 4.5), 1.65 * H + 4, rz + 10]);
   }
   b.box(62, 10, 9, MAT.stoneDark, [0, 1.4 * H, rz + 10]);
-  b.box(56, 12, 4, MAT.woodDark, [0, 1.1 * H, rz + 12]);
+  // Gate beam above the lintel: at 1.1 H its underside (0.92 H) met the
+  // hero's crown, so the open portcullis still looked blocked.
+  b.box(56, 12, 4, MAT.woodDark, [0, 1.55 * H, rz + 12]);
+  // The portcullis is drawn RAISED: the bottom of its bars is 1.37 H above
+  // the sand, so a 1 H hero and his crown pass under the iron. The old bars
+  // reached down to 1.10 H, which still clipped the crown on the way in.
   for (let i = -5; i <= 5; i++) {
-    b.box(1.6, 26, 1.6, MAT.ironDark, [i * 4.8, 1.06 * H, rz + 12]);
-    b.add(new THREE.ConeGeometry(1.4, 3, 4), MAT.ironDark, [i * 4.8, 1.06 * H - 14, rz + 12], [Math.PI, 0, 0]);
+    b.box(1.6, 12, 1.6, MAT.ironDark, [i * 4.8, 1.55 * H, rz + 12]);
+    b.add(new THREE.ConeGeometry(1.4, 3, 4), MAT.ironDark, [i * 4.8, 1.33 * H, rz + 12], [Math.PI, 0, 0]);
   }
-  b.box(20, 2, 2, MAT.ironDark, [0, 0.96 * H, rz + 12]);
+  b.box(20, 2, 2, MAT.ironDark, [0, 1.42 * H, rz + 12]);
+  // Arena sortie: a packed-earth approach outside the portcullis, so the gate
+  // reads as a way in from the field instead of a door onto the void.
+  // A short approach, not a runway: the zone's audit footprint is a square
+  // around a 9.2 H palisade, and the old 46-unit slab reached 5.7 H outward.
+  b.box(PIT_PORTAL_HALF * 2 + 2, 0.7, 26, MAT.dirt, [0, 0.35, rz + 10 + 13]);
+  for (const side of [-1, 1]) {
+    b.box(3, 1.4, 3, MAT.stoneDark, [side * (PIT_PORTAL_HALF + 4), 0.7, rz + 16]);
+  }
 
   // Torches and the FOSSE banner.
   for (const side of [-1, 1]) {

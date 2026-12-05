@@ -25,3 +25,88 @@ export function pitEntryOffset(index: number, count: number): number {
   if (count <= 1) return 0;
   return ((index / (count - 1)) * 2 - 1) * PIT_ENTRY_HALF;
 }
+
+/**
+ * H — the arena gate faces the keep, not world +Y.
+ *
+ * The renderer turns the pit group by this bearing, so the portcullis and the
+ * palisade opening look at the castle. The squad must enter through that same
+ * opening: its muster points are derived from the bearing instead of the old
+ * hard-coded +Y offsets, which only matched a gate that never turned.
+ */
+export function pitGateAngle(zone: { x: number; y: number }, keepX: number, keepY: number): number {
+  return Math.atan2(keepX - zone.x, keepY - zone.y);
+}
+
+/**
+ * World → pit-local coordinates. Local +Z is the gate axis (toward the keep),
+ * local +X is its right-hand side. The visual ellipse and the gameplay clamp
+ * must use the same frame now that the arena turns to face the castle.
+ */
+export function pitLocalPoint(
+  zone: { x: number; y: number },
+  keepX: number,
+  keepY: number,
+  x: number,
+  y: number,
+): { x: number; y: number; angle: number } {
+  const angle = pitGateAngle(zone, keepX, keepY);
+  const gateX = Math.sin(angle);
+  const gateY = Math.cos(angle);
+  const dx = x - zone.x;
+  const dy = y - zone.y;
+  return { x: dx * gateY - dy * gateX, y: dx * gateX + dy * gateY, angle };
+}
+
+/** Local → world, the inverse of `pitLocalPoint`. */
+export function pitWorldPoint(
+  zone: { x: number; y: number },
+  angle: number,
+  localX: number,
+  localY: number,
+): { x: number; y: number } {
+  const gateX = Math.sin(angle);
+  const gateY = Math.cos(angle);
+  return { x: zone.x + localX * gateY + localY * gateX, y: zone.y - localX * gateX + localY * gateY };
+}
+
+/**
+ * Clamp a point inside the rotated sand ellipse. `inset` leaves the palisade
+ * itself outside the walkable sand (0.9 for enemies, 0.92 for the hero).
+ */
+export function pitClamp(
+  zone: { x: number; y: number; rx: number; ry: number },
+  keepX: number,
+  keepY: number,
+  x: number,
+  y: number,
+  inset = 0.9,
+): { x: number; y: number } {
+  const local = pitLocalPoint(zone, keepX, keepY, x, y);
+  const nx = local.x / (zone.rx * inset);
+  const ny = local.y / (zone.ry * inset);
+  const n = Math.hypot(nx, ny);
+  if (n <= 1) return { x, y };
+  const lx = (nx / n) * zone.rx * inset;
+  const ly = (ny / n) * zone.ry * inset;
+  return pitWorldPoint(zone, local.angle, lx, ly);
+}
+
+/**
+ * Muster point of fighter `index`, just outside the gate on the keep's side.
+ * Local +Z is the gate axis, local +X is its right-hand side; `pitEntryOffset`
+ * keeps every body inside the portal.
+ */
+export function pitEntryPoint(
+  zone: { x: number; y: number; ry: number },
+  keepX: number,
+  keepY: number,
+  index: number,
+  count: number,
+): { x: number; y: number; angle: number } {
+  const angle = pitGateAngle(zone, keepX, keepY);
+  // Local +Z is the gate. Mustering on the keep's side means +Z, not the
+  // back of the ellipse: the old `- gate * out` put the squad behind the
+  // palisade, so their walk-in crossed the back fence instead of the portal.
+  return { ...pitWorldPoint(zone, angle, pitEntryOffset(index, count), zone.ry + 24), angle };
+}

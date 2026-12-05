@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { approachLanes } from '../src/data/lanes';
-import { PIT_PORTAL_HALF } from '../src/data/pit';
+import { PIT_PORTAL_HALF, pitEntryPoint, pitLocalPoint } from '../src/data/pit';
 import { endPitRound, startPitRound, TRAINING_ROOMS_MAX, trainingRooms, upgradeTraining } from '../src/game/field-zones';
+import { trainingHallHalf } from '../src/data/training-hall';
 import { makeGame } from './helpers/game';
 
 describe('G — les pièces du terrain se gagnent dans la fosse', () => {
@@ -48,6 +49,20 @@ describe('G — les pièces du terrain se gagnent dans la fosse', () => {
     expect(trainingRooms(made.game)).toBe(before);
   });
 
+  it('la découpe de palissade suit l’emprise réelle du hall et de ses salles', () => {
+    // Base camp: the fence must close exactly on the ±1.3 H hall, not on a
+    // wider hard-coded gap. One room is on +X; four rooms reach ±3.325 H.
+    const expectHalf = (rooms: number, left: number, right: number) => {
+      const half = trainingHallHalf(rooms);
+      expect(half.left).toBeCloseTo(left, 6);
+      expect(half.right).toBeCloseTo(right, 6);
+    };
+    expectHalf(0, 1.3, 1.3);
+    expectHalf(1, 1.3, 2.375);
+    expectHalf(2, 2.375, 2.375);
+    expectHalf(4, 3.325, 3.325);
+  });
+
   it('la fosse envoie ses combattants par la porte, pas au centre de l’arène', () => {
     made.game.zones.pit.active = false;
     made.game.zones.pit.cooldown = 0;
@@ -59,13 +74,26 @@ describe('G — les pièces du terrain se gagnent dans la fosse', () => {
     // Level 5 gives exactly six fighters, and each body (not just its centre)
     // must fit between the pillars: a wider spread walked through the fence.
     expect(fighters.length).toBe(6);
+    // H — the gate faces the keep; use the same local frame as the renderer
+    // and the clamp. The squad musters outside the +Z doorway, then walks in
+    // through it, never through the back palisade.
     const used = new Set<number>();
-    for (const enemy of fighters) {
-      expect(enemy.y).toBeGreaterThan(zone.y + zone.ry - 2);
-      expect(Math.abs(enemy.x - zone.x) + enemy.radius).toBeLessThanOrEqual(PIT_PORTAL_HALF + 0.01);
+    fighters.forEach((enemy, index) => {
+      const local = pitLocalPoint(zone, made.game.keepX, made.game.keepY, enemy.x, enemy.y);
+      // Outside, on the keep's side of the doorway.
+      expect(local.y, `ennemi ${index} hors de la porte`).toBeGreaterThan(zone.ry + 20);
+      // The whole body fits between the pillars.
+      expect(Math.abs(local.x) + enemy.radius).toBeLessThanOrEqual(PIT_PORTAL_HALF + 0.01);
       expect(enemy.pitEnter ?? 0).toBeGreaterThan(0);
-      used.add(Math.round(enemy.x - zone.x));
-    }
+      const expected = pitEntryPoint(zone, made.game.keepX, made.game.keepY, index, fighters.length);
+      expect(Math.hypot(enemy.x - expected.x, enemy.y - expected.y)).toBeLessThan(1e-6);
+      // The straight walk to the arena centre crosses the local gate plane
+      // (y = ry) inside the masonry opening.
+      const t = (zone.ry - local.y) / (0 - local.y);
+      const crossX = local.x * (1 - t);
+      expect(Math.abs(crossX) + enemy.radius, `ennemi ${index} traverse la herse`).toBeLessThanOrEqual(PIT_PORTAL_HALF);
+      used.add(Math.round(local.x));
+    });
     expect(used.size).toBe(6);
   });
 });

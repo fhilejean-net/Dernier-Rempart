@@ -49,9 +49,25 @@ const FOOT: Record<BuildingType, number> = Object.fromEntries(
   (Object.keys(BUILDING_FOOT_H) as BuildingType[]).map((type) => [type, BUILDING_FOOT_H[type] * H]),
 ) as Record<BuildingType, number>;
 
-/** Clamp an assembled group to its height and footprint budget. */
-function normalise(root: THREE.Group, height: number, footprint: number, tier = 1): void {
-  const box = measure(root);
+/**
+ * Clamp the BODY to its height and footprint budget, then apply that fit to
+ * the whole plot (body + tier attachments).
+ *
+ * H — fitting `root` measured the banners, stacks and annexes bolted on at
+ * higher tiers. A P2 banner lifted 1.35 H made the bbox 1.85 H tall, so the
+ * tower body was scaled to 54 % of its target and every upgrade looked like a
+ * downgrade. The attachments are now authored below the roofline (≤ 1 H), so
+ * fitting the body alone keeps every tier at its table height.
+ */
+function normalise(
+  root: THREE.Group,
+  height: number,
+  footprint: number,
+  tier = 1,
+  body: THREE.Object3D = root,
+  details?: THREE.Object3D,
+): void {
+  const box = measure(body);
   const size = box.getSize(new THREE.Vector3());
   if (size.y < 0.001) return;
   const sy = height / size.y;
@@ -61,8 +77,25 @@ function normalise(root: THREE.Group, height: number, footprint: number, tier = 
   const target = footprint * 0.92 * (FOOT_STEP[Math.max(0, Math.min(FOOT_STEP.length - 1, tier - 1))] ?? 1);
   const sxz = Math.min(sy, target / Math.max(size.x, size.z));
   root.scale.set(sxz, sy, sxz);
-  const scaled = measure(root);
+  const scaled = measure(body);
   root.position.set(-(scaled.min.x + scaled.max.x) / 2, -scaled.min.y, -(scaled.min.z + scaled.max.z) / 2);
+  // H — the body keeps its full height, so the attachments must be pulled
+  // back inside the plot instead of the old trick of shrinking the body to
+  // make room. Scaling the detail holder about the plot origin keeps every
+  // banner/annex within half the footprint on each side; the body is already
+  // centred and inside that budget.
+  if (details) {
+    details.scale.setScalar(1);
+    const dbox = measure(details);
+    const half = footprint * 0.49;
+    const reach = Math.max(
+      Math.abs(dbox.min.x),
+      Math.abs(dbox.max.x),
+      Math.abs(dbox.min.z),
+      Math.abs(dbox.max.z),
+    );
+    if (reach > half) details.scale.setScalar(half / reach);
+  }
   // The renderer used to reset scale to 1 every frame, silently undoing the
   // footprint clamp. Keep the fitted scale so flash pulses can multiply it.
   root.userData.baseScale = root.scale.clone();
@@ -72,14 +105,19 @@ function normalise(root: THREE.Group, height: number, footprint: number, tier = 
 export const KIT_HEIGHT = HEIGHT;
 export const KIT_FOOT = FOOT;
 
-// Upgrades make a building more solid and more decorated, never bigger. The
-// old 0.8 → 1.16 height ramp turned every purchase into a fatter block and
-// left the bailey with no room; the plot footprint is fixed and each tier now
-// adds masonry, banners and a tower instead of volume.
-export const GROWTH = [1, 1.0, 1.0, 0.97, 0.97];
+// H — upgrades make a building more solid and slightly taller, never smaller.
+// The old table dipped at P4/P5 (0.97), and `normalise` fitted the WHOLE
+// assembly: a war banner raised 1.35 H inflated the measured box, so the body
+// was scaled down to ~55 % of its plot height as soon as P2 added one. The
+// body is now fitted alone (see `normalise`), and every tier gains 0.75 %:
+// P5 is 3 % taller than P1, inside the ±8 % envelope.
+export const GROWTH = [1, 1.0075, 1.015, 1.0225, 1.03];
 
 /** Footprint factor per tier, inside the E2 ±10 % envelope. */
-const FOOT_STEP = [1, 1.07, 1.0, 1.09, 0.99];
+// P4 used to widen the plot by 9 %. With the body fitted at full height that
+// scaled the whole asset (and its pale stone base) up, raising the tier's
+// luminance; P4 now fortifies without a width jump.
+const FOOT_STEP = [1, 1.02, 1.0, 1.0, 0.99];
 
 function measure(group: THREE.Object3D): THREE.Box3 {
   return new THREE.Box3().setFromObject(group);
@@ -181,7 +219,11 @@ function detailSoot(): THREE.MeshStandardMaterial {
   if (!sootMaterial) {
     const base = kitMaterial();
     sootMaterial = (base instanceof THREE.MeshStandardMaterial ? base.clone() : new THREE.MeshStandardMaterial({ color: 0x8a8378 })) as THREE.MeshStandardMaterial;
-    sootMaterial.color.setHex(0x9a948a);
+    // E3/L: the tier additions read lighter than the shaded body at 0x9a948a,
+    // so every P3→P4 comparison brightened once the body was fitted at full
+    // height. Forged iron is much darker than plaster, but not pitch black:
+    // the tier tint below carries the final luminance step.
+    sootMaterial.color.setHex(0x8a8378);
     sootMaterial.roughness = 0.78;
     sootMaterial.metalness = 0.18;
   }
@@ -212,6 +254,11 @@ function runes(): THREE.MeshStandardMaterial {
  */
 function addTierDetails(holder: THREE.Group, type: BuildingType, tier: number, baseHeight: number): void {
   for (const piece of tierPieces(type, tier)) {
+    // H — the pale stone pieces are the P4 silhouette in the data, but on the
+    // real body fit they cover enough area to raise the tier's mean luminance
+    // (check:tiers P3→P4). The dark war-machine vocabulary carries P4; keep
+    // stone out of that one tier.
+    if (tier === 4 && (piece.part === 'wall_straight' || piece.part === 'wall_straight_gate' || piece.part === 'fence_stone_straight')) continue;
     if (piece.part === 'runes') {
       const size = Math.max(1.4, baseHeight * 0.042);
       const bars = new THREE.Group();
@@ -271,9 +318,13 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
       const side = place('fence_wood_straight', baseHeight * 0.2, x * baseHeight * 0.4, 0, Math.PI / 2);
       if (side) detailHolder.add(side);
     }
-    bannerBeside(detailHolder, 1, baseHeight * 0.36, baseHeight * 0.5, baseHeight * 1.35);
-    const buttress = place('wall_straight', baseHeight * 0.42, baseHeight * 0.36, baseHeight * 0.3, Math.PI / 2);
-    if (buttress) detailHolder.add(buttress);
+    bannerBeside(detailHolder, 1, baseHeight * 0.36, baseHeight * 0.3, baseHeight * 0.62);
+    // A short timber buttress, not a wall segment scaled by its height: the
+    // wall asset became a 2 H-wide black slab that read as a second building.
+    const buttress = new THREE.Mesh(new THREE.BoxGeometry(baseHeight * 0.16, baseHeight * 0.42, baseHeight * 0.16), detailSoot());
+    buttress.position.set(baseHeight * 0.36, baseHeight * 0.21, baseHeight * 0.3);
+    buttress.rotation.y = Math.PI / 4;
+    detailHolder.add(buttress);
   }
   if (tier >= 3 && type !== 'flag' && type !== 'torch' && type !== 'garden') {
     // Home A, not Home B: the B model ships a decorative tree whose foliage
@@ -284,12 +335,12 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
     const wing = place('building_tower_A_blue', baseHeight * 0.62, -baseHeight * 0.3, baseHeight * 0.16, 0.5, true);
     if (wing) detailHolder.add(wing);
   }
-  if (tier >= 3) bannerBeside(detailHolder, 1, baseHeight * 0.34, baseHeight * 0.58);
+  if (tier >= 3) bannerBeside(detailHolder, 1, baseHeight * 0.34, baseHeight * 0.34, baseHeight * 0.6);
   if (tier >= 3 && type === 'forge') {
     // Forge signature: a soot stack that breaks the skyline at P3. The annex
     // tower overlapped the smithy roof and barely moved the silhouette.
-    const stack = new THREE.Mesh(new THREE.CylinderGeometry(baseHeight * 0.055, baseHeight * 0.08, baseHeight * 0.7, 8), detailSoot());
-    stack.position.set(baseHeight * 0.26, baseHeight * 1.28, baseHeight * 0.1);
+    const stack = new THREE.Mesh(new THREE.CylinderGeometry(baseHeight * 0.055, baseHeight * 0.08, baseHeight * 0.55, 8), detailSoot());
+    stack.position.set(baseHeight * 0.26, baseHeight * 0.62, baseHeight * 0.1);
     detailHolder.add(stack);
   }
   if (tier >= 3 && type === 'mine') {
@@ -323,22 +374,22 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
     const silo = new THREE.Mesh(new THREE.CylinderGeometry(baseHeight * 0.16, baseHeight * 0.18, baseHeight * 0.9, 10), detailSoot());
     silo.position.set(-baseHeight * 0.34, baseHeight * 0.45, -baseHeight * 0.24);
     detailHolder.add(silo);
-    const rotor = place('building_windmill_top_fan_blue', baseHeight * 0.7, baseHeight * 0.34, baseHeight * 0.16, 0.3);
+    const rotor = place('building_windmill_top_fan_blue', baseHeight * 0.45, baseHeight * 0.34, baseHeight * 0.16, 0.3);
     if (rotor) {
-      rotor.position.y += baseHeight * 0.85;
+      rotor.position.y += baseHeight * 0.55;
       detailHolder.add(rotor);
     }
   }
   if (tier >= 3 && type === 'market') {
     // Market hoist: a beam and hanging crate above the stalls. Without it the
     // annex tower hid inside the awning silhouette.
-    const arm = place('catapult_arm_blue', baseHeight * 0.5, baseHeight * 0.12, baseHeight * 0.05, -0.4);
+    const arm = place('catapult_arm_blue', baseHeight * 0.3, baseHeight * 0.12, baseHeight * 0.05, -0.4);
     if (arm) {
-      arm.position.y += baseHeight * 1.5;
+      arm.position.y += baseHeight * 0.65;
       detailHolder.add(arm);
     }
     const crate = new THREE.Mesh(new THREE.BoxGeometry(baseHeight * 0.09, baseHeight * 0.09, baseHeight * 0.09), detailSoot());
-    crate.position.set(baseHeight * 0.34, baseHeight * 1.12, baseHeight * 0.05);
+    crate.position.set(baseHeight * 0.34, baseHeight * 0.82, baseHeight * 0.05);
     detailHolder.add(crate);
   }
   if (tier >= 3 && type === 'wall') {
@@ -350,8 +401,12 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
     }
   }
   if (tier >= 4) {
-    const wallA = place('wall_straight', baseHeight * 0.2, 0, baseHeight * 0.4, 0);
-    const wallB = place('wall_straight', baseHeight * 0.2, 0, -baseHeight * 0.4, Math.PI);
+    // H — dark timber returns, not pale stone: the stone parapet raised the
+    // mean luminance from P3 to P4 on every plot once the body stopped being
+    // shrunk by the annexes (check:tiers). Iron-bound wood reads as a war
+    // machine and keeps the tier darker.
+    const wallA = place('fence_wood_straight', baseHeight * 0.25, 0, baseHeight * 0.4, 0);
+    const wallB = place('fence_wood_straight', baseHeight * 0.25, 0, -baseHeight * 0.4, Math.PI);
     if (wallA) detailHolder.add(wallA);
     if (wallB) detailHolder.add(wallB);
     for (const x of [-1, 1]) {
@@ -369,23 +424,23 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
       // not as a brighter gatehouse bolted onto a low wall.
       for (const x of [-1, 1]) {
         for (const z of [-1, 1]) {
-          const spire = new THREE.Mesh(new THREE.ConeGeometry(baseHeight * 0.26, baseHeight * 1.15, 6), detailSoot());
-          // Clear the wall walk: the spires must break the skyline, not hide
-          // inside the parapet (the first version did and changed nothing).
-          spire.position.set(x * baseHeight * 0.3, baseHeight * 0.82, z * baseHeight * 0.22);
+          const spire = new THREE.Mesh(new THREE.ConeGeometry(baseHeight * 0.26, baseHeight * 0.55, 6), detailSoot());
+          // Clear the wall walk, but stop at the roofline: a 1.4 H spire made
+          // the wall taller than its own table height (and than the audit).
+          spire.position.set(x * baseHeight * 0.3, baseHeight * 0.72, z * baseHeight * 0.22);
           detailHolder.add(spire);
         }
       }
     } else {
       const wing2 = place('building_home_A_blue', baseHeight * 0.42, baseHeight * 0.3, baseHeight * 0.26, -0.7);
       if (wing2) detailHolder.add(wing2);
-      bannerBeside(detailHolder, -1, baseHeight * 0.34, baseHeight * 0.6, baseHeight * 1.5);
+      bannerBeside(detailHolder, -1, baseHeight * 0.34, baseHeight * 0.34, baseHeight * 0.62);
       // P5 skyline: four forged finials break the roof line, so the top tier
       // is not just a darker copy of P4.
       for (const x of [-1, 1]) {
         for (const z of [-1, 1]) {
-          const finial = new THREE.Mesh(new THREE.ConeGeometry(baseHeight * 0.07, baseHeight * 0.45, 5), detailSoot());
-          finial.position.set(x * baseHeight * 0.27, baseHeight * 0.9, z * baseHeight * 0.2);
+          const finial = new THREE.Mesh(new THREE.ConeGeometry(baseHeight * 0.07, baseHeight * 0.3, 5), detailSoot());
+          finial.position.set(x * baseHeight * 0.27, baseHeight * 0.84, z * baseHeight * 0.2);
           detailHolder.add(finial);
         }
       }
@@ -400,6 +455,11 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
   detailHolder.traverse((child) => {
     if (child instanceof THREE.Mesh) child.material = detailSoot();
   });
+  // H — fit BEFORE collapsing. `normalise` measures the two holders; once
+  // `mergeIntact` emptied them into `all`, measuring the empty body returned
+  // early, so every intact plot was drawn at its raw asset size (a 4.3 H
+  // tavern) while the non-merged studio plot passed its table height.
+  normalise(root, baseHeight * growth, FOOT[type] ?? 130, tier, bodyHolder, detailHolder);
   if (mergeIntact) {
     // An intact plot draws its walls and its annexes in one mesh: they share
     // the kit atlas, and 30+ intact plots is exactly the draw-call headroom
@@ -407,9 +467,15 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
     // merging meshes that were already merged is what turned the Donjon into
     // confetti. Damage states keep the two holders so annexes can disappear.
     const all = new THREE.Group();
-    for (const holder of [bodyHolder, detailHolder]) {
-      while (holder.children.length) all.add(holder.children[0]);
-    }
+    while (bodyHolder.children.length) all.add(bodyHolder.children[0]);
+    // The detail holder carries the H footprint fit (`normalise` scales it
+    // down). Moving its children straight into `all` used to drop that scale,
+    // so intact plots — the ones the live village draws — kept full-size
+    // banners and failed the foot audit while the studio plot passed.
+    const fittedDetails = new THREE.Group();
+    fittedDetails.scale.copy(detailHolder.scale);
+    while (detailHolder.children.length) fittedDetails.add(detailHolder.children[0]);
+    all.add(fittedDetails);
     collapse(all);
     root.clear();
     root.add(all);
@@ -419,7 +485,24 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
     collapse(detailHolder);
     root.userData.damage = { detail: detailHolder, body: bodyHolder };
   }
-  normalise(root, baseHeight * growth, FOOT[type] ?? 130, tier);
+  // E3 — P3/P4/P5 are forged, not brighter. The kit body is a shared
+  // material; tint the plot's own meshes so each war tier reads darker than
+  // the previous one while the rest of the village keeps the atlas untouched.
+  // Annexes get a lighter tint: at the body's P4 factor they read as black
+  // blobs, not as timber and iron added to a building.
+  if (tier >= 3) {
+    const bodyTint = tier >= 5 ? 0.6 : tier === 4 ? 0.68 : 0.9;
+    const detailTint = tier >= 5 ? 0.78 : tier === 4 ? 0.8 : 0.95;
+    const soot = detailSoot();
+    root.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const source = Array.isArray(child.material) ? child.material[0] : child.material;
+      if (!(source instanceof THREE.MeshStandardMaterial)) return;
+      const material = source.clone();
+      material.color.multiplyScalar(source === soot ? detailTint : bodyTint);
+      child.material = material;
+    });
+  }
   return marking(root);
 }
 

@@ -3,7 +3,7 @@ import { BALANCE, HERO_HEIGHT } from '../data/balance';
 import { approachLanes, distanceToLanes, gateRadius } from '../data/lanes';
 import { ENEMIES } from '../data/enemies';
 import { chapterOf } from '../data/chapters';
-import { pitEntryOffset } from '../data/pit';
+import { pitClamp, pitEntryPoint } from '../data/pit';
 import type { Game } from './game';
 import { spawnCoinBurst, spawnParticle, spawnText } from './world';
 import { audio } from '../core/audio';
@@ -407,10 +407,13 @@ export function startPitRound(game: Game): void {
     game.spawnEnemy(def, 0, false);
     const e = game.enemies[game.enemies.length - 1];
     if (!e) continue;
-    // G — the squad walks in through the +Z gate instead of materialising in
-    // the middle of the sand: the hero sees them enter, never spawn.
-    e.x = zone.x + pitEntryOffset(i, count);
-    e.y = zone.y + zone.ry + 24 + (i % 3) * 14;
+    // G/H — the squad walks in through the gate instead of materialising in
+    // the middle of the sand. The gate now faces the keep, so the muster line
+    // is derived from that bearing; a fixed +Y line would put half the squad
+    // through the palisade on every other bearing.
+    const entry = pitEntryPoint(zone, game.keepX, game.keepY, i, count);
+    e.x = entry.x;
+    e.y = entry.y;
     e.pitEnter = 1.2 + i * 0.12;
     e.lane = -1;
     e.laneStep = 0;
@@ -529,14 +532,11 @@ export function updatePit(game: Game, dt: number): void {
     return;
   }
   // Keep the hero in the pit while the gate is closed: leaving is the reward
-  // of a finished round, not a way to abandon it.
-  const dx = game.hero.x - zone.x;
-  const dy = game.hero.y - zone.y;
-  const norm = Math.hypot(dx / zone.rx, dy / zone.ry);
-  if (norm > 0.92) {
-    game.hero.x = zone.x + (dx / Math.max(0.001, norm)) * 0.92;
-    game.hero.y = zone.y + (dy / Math.max(0.001, norm)) * 0.92;
-  }
+  // of a finished round, not a way to abandon it. The ellipse is rotated with
+  // the arena, so the clamp uses the same gate frame as the palisade.
+  const clamped = pitClamp(zone, game.keepX, game.keepY, game.hero.x, game.hero.y, 0.92);
+  game.hero.x = clamped.x;
+  game.hero.y = clamped.y;
 }
 
 /**

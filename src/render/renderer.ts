@@ -1357,10 +1357,14 @@ export class Renderer {
     const trainingVisible = trainingUnlocked(g);
     const pitVisible = pitUnlocked(g);
     const rooms = trainingRooms(g);
+    // H — both camps turn their gate (local +Z) toward the keep, so the exit
+    // reads from the castle and the squad's muster line matches the doorway.
+    const keepFacing = (x: number, y: number): number => Math.atan2(g.keepX - x, g.keepY - y);
     if (trainingVisible && (!this.trainingGroup || this.trainingLevel !== training.level || this.trainingRoomCount !== rooms)) {
       if (this.trainingGroup) this.scene.remove(this.trainingGroup);
       const art = buildTrainingGround(training.level, rooms);
       art.group.position.set(training.x, 0, training.y);
+      art.group.rotation.y = keepFacing(training.x, training.y);
       art.group.userData.scaleAudit = 'zone:training';
       this.scene.add(art.group);
       this.trainingGroup = art.group;
@@ -1371,6 +1375,7 @@ export class Renderer {
     if (this.trainingGroup) {
       this.trainingGroup.visible = trainingVisible;
       this.trainingGroup.position.set(training.x, 0, training.y);
+      this.trainingGroup.rotation.y = keepFacing(training.x, training.y);
       for (const piece of this.trainingAnimated) {
         const spin = Number(piece.userData.spin ?? 0);
         if (spin) piece.rotation.y += spin * dt;
@@ -1382,6 +1387,7 @@ export class Renderer {
       if (this.pitGroup) this.scene.remove(this.pitGroup);
       const art = buildPit(pit.level);
       art.group.position.set(pit.x, 0, pit.y);
+      art.group.rotation.y = keepFacing(pit.x, pit.y);
       art.group.userData.scaleAudit = 'zone:pit';
       this.scene.add(art.group);
       this.pitGroup = art.group;
@@ -1391,6 +1397,7 @@ export class Renderer {
     if (this.pitGroup) {
       this.pitGroup.visible = pitVisible;
       this.pitGroup.position.set(pit.x, 0, pit.y);
+      this.pitGroup.rotation.y = keepFacing(pit.x, pit.y);
       for (const piece of this.pitAnimated) {
         const spin = Number(piece.userData.spin ?? 0);
         if (spin) piece.rotation.y += spin * dt;
@@ -2060,11 +2067,14 @@ export class Renderer {
     const params = new URLSearchParams(location.search);
     this.tierType = (params.get('type') as BuildingType) || 'archers';
     this.tierNumber = Math.max(1, Math.min(10, Number(params.get('tier') ?? 1)));
+    // H — a five-tier line-up in one frame proves the upgrade curve: P1…P5 of
+    // a type side by side, with a 1 H pole for reference.
+    const lineup = params.get('lineup') === '1';
     const scene = new THREE.Scene();
     // Flat magenta key: the tier gate segments the building by this exact
     // colour, so the contact sheets measure a real silhouette and not the
-    // studio floor.
-    scene.background = new THREE.Color(0xff00ff);
+    // studio floor. The line-up is a human proof and gets a sky instead.
+    scene.background = new THREE.Color(lineup ? 0x93adc2 : 0xff00ff);
     scene.add(new THREE.HemisphereLight(0xdfe7ff, 0x2a241c, 1.1));
     const key = new THREE.DirectionalLight(0xfff1d6, 2.2);
     key.position.set(-160, 260, 180);
@@ -2073,6 +2083,43 @@ export class Renderer {
     const rim = new THREE.DirectionalLight(0x7fa4d8, 0.9);
     rim.position.set(180, 120, -200);
     scene.add(rim);
+    if (lineup) {
+      const tiers = [1, 2, 3, 4, 5];
+      const spacing = 118;
+      for (let i = 0; i < tiers.length; i++) {
+        const building = kitBuilding(this.tierType, tiers[i], 0, false);
+        building.position.set((i - 2) * spacing, 0, 0);
+        building.rotation.y = 0.3;
+        scene.add(building);
+        const label = labelSprite(`P${tiers[i]}`, 18);
+        label.position.set((i - 2) * spacing, 142, 24);
+        scene.add(label);
+      }
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(1500, 900),
+        new THREE.MeshStandardMaterial({ color: 0x6f8d4d, roughness: 1 }),
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.6;
+      ground.receiveShadow = true;
+      scene.add(ground);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(3, 3, 34, 8),
+        new THREE.MeshStandardMaterial({ color: 0xd94b3a, roughness: 0.8 }),
+      );
+      pole.position.set(-2 * spacing - 88, 17, 30);
+      scene.add(pole);
+      const poleLabel = labelSprite('1 H', 16);
+      poleLabel.position.set(-2 * spacing - 88, 76, 30);
+      scene.add(poleLabel);
+      this.tierScene = scene;
+      this.tierCamera = new THREE.PerspectiveCamera(30, 16 / 9, 1, 4000);
+      this.tierCamera.position.set(0, 122, 680);
+      this.tierCamera.lookAt(0, 60, 0);
+      this.tierCamera.updateMatrixWorld();
+      document.body.classList.add('tier-studio');
+      return;
+    }
     const building =
       (this.tierType as string) === 'donjon'
         ? kitDonjon(this.tierNumber)

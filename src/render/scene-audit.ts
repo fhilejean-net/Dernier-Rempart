@@ -76,6 +76,47 @@ function meshSize(mesh: THREE.Mesh | THREE.InstancedMesh, matrixWorld: THREE.Mat
   add(report, category, measured * factor, Math.max(width * Math.abs(scale.x), depth * Math.abs(scale.z)));
 }
 
+/**
+ * Footprint of a tagged group in its own frame, not the world-axis AABB.
+ *
+ * H — a camp turned to face the keep (or a building yawed on its plot) had
+ * its rotated AABB measured as its footprint: the pit's 9.6 × 8.0 H model
+ * reported 11.9 H of "width" at 70°, and intact plots reported 5.9 H for a
+ * 3.2 H market. Orientation is not size; measure the model, then apply the
+ * group's world scale (height and footprint alike).
+ */
+export function groupSize(object: THREE.Object3D): { height: number; footprint: number } | null {
+  object.updateWorldMatrix(true, true);
+  const inverse = new THREE.Matrix4().copy(object.matrixWorld).invert();
+  const relative = new THREE.Matrix4();
+  const box = new THREE.Box3();
+  const part = new THREE.Box3();
+  const walk = (node: THREE.Object3D): void => {
+    // Gear (crown, cape, sword, spear) hangs off bones and is taller than the
+    // body; categories that care about the silhouette mark it ignored.
+    if (node.userData?.scaleAuditIgnore) return;
+    if (node instanceof THREE.Mesh && !(node instanceof THREE.InstancedMesh) && node.geometry) {
+      node.geometry.computeBoundingBox();
+      const geometryBox = node.geometry.boundingBox;
+      if (geometryBox) {
+        relative.multiplyMatrices(inverse, node.matrixWorld);
+        part.copy(geometryBox).applyMatrix4(relative);
+        box.union(part);
+      }
+    }
+    for (const child of node.children) walk(child);
+  };
+  walk(object);
+  if (box.isEmpty()) return null;
+  const scale = new THREE.Vector3();
+  object.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
+  const size = box.getSize(new THREE.Vector3());
+  return {
+    height: size.y * Math.abs(scale.y),
+    footprint: Math.max(size.x * Math.abs(scale.x), size.z * Math.abs(scale.z)),
+  };
+}
+
 export function auditScene(root: THREE.Object3D, heroHeight: number): AuditReport {
   const report: AuditReport = { heroHeight, categories: {} };
   root.updateMatrixWorld(true);
@@ -87,9 +128,8 @@ export function auditScene(root: THREE.Object3D, heroHeight: number): AuditRepor
       if (object instanceof THREE.InstancedMesh || object instanceof THREE.Mesh) {
         meshSize(object, object.matrixWorld, report, category);
       } else {
-        const box = new THREE.Box3().setFromObject(object);
-        const size = box.getSize(new THREE.Vector3());
-        add(report, category, size.y, Math.max(size.x, size.z));
+        const size = groupSize(object);
+        if (size) add(report, category, size.height, size.footprint);
       }
       // A tagged group is measured as a whole; do not double count children.
       if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.InstancedMesh)) return;

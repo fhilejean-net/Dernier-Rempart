@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Enemy, RuntimeHero, SaveData } from '../../types';
 import { BALANCE } from '../../data/balance';
+import { groupSize } from '../scene-audit';
 import { ASSETS, tintedMaterial } from './assets';
 import { floatAttribute } from './merge';
 import { MAT, markShadows } from './materials';
@@ -328,36 +329,40 @@ function dressHero(root: THREE.Group, save: SaveData): void {
   const capeColor = skin
     ? { azure: 0x2e6f9e, crimson: 0xa8383a, gold: 0x9c6a22, jade: 0x3d7b5a, obsidian: 0x33343b, ivory: 0xd6c9ac }[skin] ?? 0x9c2f33
     : 0x9c2f33;
-  const scale = HERO_HEIGHT / roleHeight(root);
-  root.scale.setScalar(scale);
+  // `build` already fitted the measured body box; recomputing the scale from
+  // the nominal 1.81 m height here undid that fit (1.08 H hero).
 
-  const crown = attachToBone(root, 'Head', helmet(helmTier), [0, 0.1, 0.008]);
+  // Everything attached to a bone is gear: it may sit above the head (crown)
+  // or below the feet (cape). The real-scene audit measures the fitted body.
+  const gear = <T extends THREE.Object3D | null>(part: T): T => {
+    if (part) part.userData.scaleAuditIgnore = true;
+    return part;
+  };
+  const crown = gear(attachToBone(root, 'Head', helmet(helmTier), [0, 0.1, 0.008]));
   crown?.scale.multiplyScalar(0.85);
   // Lofted plate: elliptical sections, central keel, gorgerin, tassettes.
   const palette = { steel: metalFor(armorTier), dark: STEEL_DARK, gold: GOLD, leather: LEATHER, cloth: CLOTH_BLUE };
-  attachToBone(root, 'spine_03', buildCuirass(palette), [0, 0.02, 0.005]);
-  attachToBone(root, 'upperarm_l', buildPauldron(palette), [0.05, 0.04, 0]);
-  attachToBone(root, 'upperarm_r', buildPauldron(palette), [0.05, 0.04, 0]);
+  gear(attachToBone(root, 'spine_03', buildCuirass(palette), [0, 0.02, 0.005]));
+  gear(attachToBone(root, 'upperarm_l', buildPauldron(palette), [0.05, 0.04, 0]));
+  gear(attachToBone(root, 'upperarm_r', buildPauldron(palette), [0.05, 0.04, 0]));
   // Steel sleeves under the pauldrons: no bare biceps between plate and bracer.
-  attachToBone(root, 'upperarm_l', armPlate(), [0.02, 0, 0]);
-  attachToBone(root, 'upperarm_r', armPlate(), [0.02, 0, 0]);
-  attachToBone(root, 'lowerarm_l', bracer(), [0.1, 0, 0], [0, 0, Math.PI / 2]);
-  attachToBone(root, 'lowerarm_r', bracer(), [0.1, 0, 0], [0, 0, Math.PI / 2]);
-  attachToBone(root, 'thigh_l', legPlate(), [0, -0.12, 0]);
-  attachToBone(root, 'thigh_r', legPlate(), [0, -0.12, 0]);
-  attachToBone(root, 'calf_l', greave(), [0, -0.17, 0.01]);
-  attachToBone(root, 'calf_r', greave(), [0, -0.17, 0.01]);
-  attachToBone(root, 'foot_l', sabaton(), [0, 0.045, 0]);
-  attachToBone(root, 'foot_r', sabaton(), [0, 0.045, 0]);
+  gear(attachToBone(root, 'upperarm_l', armPlate(), [0.02, 0, 0]));
+  gear(attachToBone(root, 'upperarm_r', armPlate(), [0.02, 0, 0]));
+  gear(attachToBone(root, 'lowerarm_l', bracer(), [0.1, 0, 0], [0, 0, Math.PI / 2]));
+  gear(attachToBone(root, 'lowerarm_r', bracer(), [0.1, 0, 0], [0, 0, Math.PI / 2]));
+  gear(attachToBone(root, 'thigh_l', legPlate(), [0, -0.12, 0]));
+  gear(attachToBone(root, 'thigh_r', legPlate(), [0, -0.12, 0]));
+  gear(attachToBone(root, 'calf_l', greave(), [0, -0.17, 0.01]));
+  gear(attachToBone(root, 'calf_r', greave(), [0, -0.17, 0.01]));
+  gear(attachToBone(root, 'foot_l', sabaton(), [0, 0.045, 0]));
+  gear(attachToBone(root, 'foot_r', sabaton(), [0, 0.045, 0]));
   const cloth = cape(0.8, 1.22, capeMaterial(capeColor));
-  const back = attachToBone(root, 'spine_03', cloth, [0, 0.2, -0.12], [0.1, Math.PI, 0]);
-  void back;
+  gear(attachToBone(root, 'spine_03', cloth, [0, 0.2, -0.12], [0.1, Math.PI, 0]));
   const blade = sword(weaponTier);
-  const handR = attachToBone(root, 'lowerarm_r', blade, [0.16, -0.02, 0.02], [0, 0, Math.PI / 2]);
-  void handR;
+  gear(attachToBone(root, 'lowerarm_r', blade, [0.16, -0.02, 0.02], [0, 0, Math.PI / 2]));
   if ((eq.offhand ?? 0) >= 2) {
     const board = shield();
-    const handL = attachToBone(root, 'hand_l', board, [0.05, 0.04, 0.03]);
+    const handL = gear(attachToBone(root, 'hand_l', board, [0.05, 0.04, 0.03]));
     if (handL) aimInBone(handL, board, new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0.15));
   }
 }
@@ -469,15 +474,17 @@ function dressEnemy(root: THREE.Group, art: string, boss: boolean): void {
     }
   });
   const gear = enemyGear(art, boss);
+  for (const part of [gear.hood, gear.body, gear.weapon]) part.userData.scaleAuditIgnore = true;
   attachToBone(root, 'Head', gear.hood, [0, 0.105, 0.005]);
   attachToBone(root, 'spine_03', gear.body, [0, 0.06, 0.005]);
   const hand = attachToBone(root, 'hand_r', gear.weapon, [0, -0.01, 0.01]);
   if (hand) aimInBone(hand, gear.weapon, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.15, -0.7, 0.7));
   const target = ENEMY_HEIGHT * (ART_HEIGHT[art] ?? 1) * (boss ? 1 : 1);
   root.scale.setScalar(target / roleHeight(root));
-  // Real-scene scale audit: the group measures its own world height.
-  if (boss) root.userData.scaleAudit = 'enemy:boss';
-  else root.userData.scaleAudit = `enemy:${art}`;
+  // Scale audit: measure the body, not the gear. The hood horns and the
+  // spear are attached to bones and reach above the head; the root carries
+  // the fitted body height and `groupSize` skips the ignored gear branches.
+  root.userData.scaleAudit = boss ? 'enemy:boss' : `enemy:${art}`;
 }
 
 // ——— animation ———
@@ -867,12 +874,11 @@ export class HeroView {
   private time = 0;
   private gearKey = '';
   private attackHold = 0;
-  private baseScale = 1;
 
   constructor() {
-    // The scale audit measures the body, never the ground ring or the slash
-    // arc: those flat decals project as a much taller box than the hero.
-    this.visual.userData.scaleAudit = 'hero';
+    // The scale audit measures the body, never the ground ring, the slash arc
+    // or the gear: a crown and a cape reach half a hero above the head and
+    // reported the king as 1.55 H. `build` tags the human model itself.
     this.group.add(this.visual);
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(13, 17, 40),
@@ -912,15 +918,27 @@ export class HeroView {
       this.current = { key: null, action: null };
     }
     const root = SkeletonUtils.clone(ASSETS.human.scene) as THREE.Group;
-    this.baseScale = HERO_HEIGHT / roleHeight(root);
-    root.scale.setScalar(this.baseScale);
+    // `ASSETS.human.height` is the nominal eye height (1.81 m), but the mesh
+    // box is the full silhouette and measures ~10 % taller; scaling by the
+    // metadata drew the king at 1.10 H. Fit the measured body instead.
+    const rawHeight = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).y;
+    const baseScale = HERO_HEIGHT / (rawHeight > 0.01 ? rawHeight : roleHeight(root));
+    root.scale.setScalar(baseScale);
     dressHero(root, save);
+    // `Box3.setFromObject` before the skeleton is bound under-reports the
+    // body by ~7 %; fit once more against the same geometric box the scene
+    // audit uses, ignoring the gear branches. The king is then 1.00 H.
+    const fitted = groupSize(root);
+    if (fitted && fitted.height > 0.01) root.scale.multiplyScalar(HERO_HEIGHT / fitted.height);
     root.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         child.castShadow = true;
         child.receiveShadow = true;
       }
     });
+    // The model root carries the fitted body height; the crown, cape, sword
+    // and shield are ignored by the audit because they reach above the head.
+    root.userData.scaleAudit = 'hero';
     this.model = root;
     this.visual.add(root);
     this.bones.clear();

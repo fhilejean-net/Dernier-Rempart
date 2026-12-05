@@ -10,14 +10,19 @@ import { HERO_HEIGHT } from './balance';
  * 1 H king, a 1.9 H farm). Heights are now 2.6–3.0 H for the built village —
  * the king is clearly one storey shorter than his watchposts — while the
  * Donjon keeps its 3.4–4.6 H and stays the tallest silhouette on the field.
+ *
+ * H — the table is the P1 height; `GROWTH` lifts every tier by 0.75 %. The
+ * towers were lowered by 0.07–0.02 H so their P5 body still clears the
+ * 0.88 × Donjon 1 cap (2.99 H): they now grow instead of shrinking, and stay
+ * under the keep at every tier.
  */
 export const BUILDING_HEIGHT_H: Record<BuildingType, number> = {
-  archers: 2.95, // tour de guet
-  siege: 2.8,
+  archers: 2.88, // tour de guet
+  siege: 2.78,
   wall: 2.05,
   barracks: 3.05,
   trap: 0.85,
-  mage: 2.95, // tourelle
+  mage: 2.88, // tourelle
   forge: 2.9,
   chapel: 2.9,
   farm: 2.6,

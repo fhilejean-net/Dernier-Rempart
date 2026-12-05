@@ -3,6 +3,7 @@ import { BUILDING_FOOT_H, BUILDING_HEIGHT_H, buildRadiusFor } from '../src/data/
 import { HERO_HEIGHT, donjonFootprint, donjonHeight } from '../src/data/balance';
 import { gateRadius } from '../src/data/lanes';
 import { GROWTH, KIT_FOOT, KIT_HEIGHT } from '../src/render/three/kit';
+import { SCALE_LIMITS } from '../src/render/scene-audit';
 import type { BuildingType } from '../src/types';
 import { makeGame } from './helpers/game';
 
@@ -61,6 +62,28 @@ describe('E2 — hiérarchie des tailles', () => {
       const h = BUILDING_HEIGHT_H[type];
       expect(h, type).toBeGreaterThanOrEqual(lo * 0.88);
       expect(h, type).toBeLessThanOrEqual(hi * 1.12);
+    }
+  });
+
+  it('H — chaque palier reste dans la fenêtre de la scène et ne rétrécit jamais', () => {
+    // The old GROWTH dipped at P4/P5, so a maxed tower was shorter than its P1.
+    // The body-only normalisation in `kit` fits every tier to its table height;
+    // this guards the table part of the contract, tier by tier.
+    for (const type of TYPES) {
+      const limit = SCALE_LIMITS[`building:${type}`];
+      expect(limit, type).toBeTruthy();
+      let previous = 0;
+      for (let tier = 1; tier <= GROWTH.length; tier++) {
+        const height = (KIT_HEIGHT[type] * GROWTH[tier - 1]) / HERO_HEIGHT;
+        expect(height, `${type} P${tier}`).toBeGreaterThanOrEqual(limit.min - 1e-9);
+        expect(height, `${type} P${tier}`).toBeLessThanOrEqual(limit.max + 1e-9);
+        expect(height, `${type} P${tier} ne rétrécit pas`).toBeGreaterThanOrEqual(previous - 1e-9);
+        previous = height;
+      }
+      if (TOWERS.includes(type)) {
+        const top = (KIT_HEIGHT[type] * GROWTH[GROWTH.length - 1]) / HERO_HEIGHT;
+        expect(top, `${type} P5 ≤ 0,88 × Donjon 1`).toBeLessThanOrEqual(0.88 * 3.4 + 1e-9);
+      }
     }
   });
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
+import { PIT_PORTAL_HALF, pitEntryPoint, pitLocalPoint } from '../src/data/pit';
 import { endPitRound, pitLootMultiplier, startPitRound, updatePit } from '../src/game/field-zones';
 import { damageEnemy } from '../src/game/world';
 import { makeGame } from './helpers/game';
@@ -49,11 +50,55 @@ describe('E7 — fosse à ennemis', () => {
     const zone = game.zones.pit;
     for (const e of game.enemies) {
       expect(e.pit).toBe(true);
-      const norm = Math.hypot((e.x - zone.x) / zone.rx, (e.y - zone.y) / zone.ry);
-      // G — no fighter materialises in the sand: the squad musters at the
-      // +Z gate and walks in, which is why the spawn is outside the ellipse.
+      // H — the ellipse is rotated with the gate: measure in its local frame.
+      const local = pitLocalPoint(zone, game.keepX, game.keepY, e.x, e.y);
+      const norm = Math.hypot(local.x / zone.rx, local.y / zone.ry);
+      // G — no fighter materialises in the sand: the squad musters just
+      // outside the gate on the keep's side (+Z), not behind the palisade.
       expect(norm, `ennemi ${e.id} à la porte`).toBeGreaterThan(0.95);
+      expect(local.y, `ennemi ${e.id} du bon côté de la herse`).toBeGreaterThan(zone.ry + 20);
+      expect(Math.abs(local.x) + e.radius, `ennemi ${e.id} entre les piliers`).toBeLessThanOrEqual(PIT_PORTAL_HALF + 0.01);
       expect(e.pitEnter ?? 0, `ennemi ${e.id} en cours d’entrée`).toBeGreaterThan(0);
+      const expected = pitEntryPoint(zone, game.keepX, game.keepY, game.enemies.indexOf(e), game.enemies.length);
+      expect(Math.hypot(e.x - expected.x, e.y - expected.y), `ennemi ${e.id} à sa place`).toBeLessThan(1e-6);
+    }
+  });
+
+  it('traverse réellement la porte : la traversée reste dans l’ouverture', () => {
+    startPitRound(game);
+    game.phase = 'wave';
+    game.plan.total = 999;
+    game.spawnedTotal = 999;
+    game.spawnIndex = 999;
+    game.spawnQueue = [];
+    game.hero.maxHp = 1e9;
+    game.hero.hp = 1e9;
+    // Measure the walk-in itself: a lethal auto-attack would remove fighters
+    // mid-test (and shift their indices) after they had already crossed.
+    game.hero.damage = 0;
+    const zone = game.zones.pit;
+    const initial = game.enemies.filter((e) => e.pit);
+    const crossed = new Set<number>();
+    for (let step = 0; step < 80; step++) {
+      const before = new Map(game.enemies.map((e) => [e.id, pitLocalPoint(zone, game.keepX, game.keepY, e.x, e.y)]));
+      game.update(0.05);
+      for (const e of game.enemies) {
+        if (!e.alive || !e.pit) continue;
+        const prev = before.get(e.id);
+        const now = pitLocalPoint(zone, game.keepX, game.keepY, e.x, e.y);
+        if (!prev || prev.y <= zone.ry || now.y > zone.ry) continue;
+        // The fighter is crossing the gate plane this frame: its body must be
+        // inside the masonry opening, never through a palisade rail.
+        expect(Math.abs(now.x) + e.radius, `ennemi ${e.id} traverse la porte`).toBeLessThanOrEqual(PIT_PORTAL_HALF + 0.01);
+        crossed.add(e.id);
+      }
+    }
+    const fighters = game.enemies.filter((e) => e.pit);
+    expect(fighters.length, 'un combattant a disparu du test').toBe(initial.length);
+    expect(crossed.size, 'aucun combattant n’a traversé la porte').toBe(initial.length);
+    for (const e of fighters) {
+      const local = pitLocalPoint(zone, game.keepX, game.keepY, e.x, e.y);
+      expect(Math.hypot(local.x / zone.rx, local.y / zone.ry)).toBeLessThanOrEqual(1.001);
     }
   });
 
@@ -143,14 +188,16 @@ describe('E7 — fosse à ennemis', () => {
         if (!e.alive || !e.pit) continue;
         // During the 1.2 s gate walk-in the fighter is outside by design.
         if ((e.pitEnter ?? 0) > 0) continue;
-        const norm = Math.hypot((e.x - zone.x) / zone.rx, (e.y - zone.y) / zone.ry);
+        const local = pitLocalPoint(zone, game.keepX, game.keepY, e.x, e.y);
+        const norm = Math.hypot(local.x / zone.rx, local.y / zone.ry);
         expect(norm, `ennemi ${e.id} à ${norm.toFixed(2)}`).toBeLessThanOrEqual(1.001);
       }
     }
     // Once the round is running, every fighter is inside the palisade.
     for (const e of game.enemies) {
       if (!e.alive || !e.pit) continue;
-      const norm = Math.hypot((e.x - zone.x) / zone.rx, (e.y - zone.y) / zone.ry);
+      const local = pitLocalPoint(zone, game.keepX, game.keepY, e.x, e.y);
+      const norm = Math.hypot(local.x / zone.rx, local.y / zone.ry);
       expect(norm, `ennemi ${e.id} après 5 s`).toBeLessThanOrEqual(1.001);
     }
   });

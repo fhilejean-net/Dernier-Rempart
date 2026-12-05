@@ -18,6 +18,7 @@ import {
 import { audio } from '../core/audio';
 import { clamp, BALANCE } from '../data/balance';
 import { resolveBailey, type BaileyWorld } from '../data/bailey';
+import { pitClamp } from '../data/pit';
 
 // ————————————————————————————————————————————————
 // Effect helpers
@@ -704,14 +705,13 @@ function updateEnemies(g: Game, dt: number): void {
         e.facing = Math.atan2(hx, hy);
         e.dir = hx >= 0 ? 1 : -1;
       }
-      // Ellipse clamp with a small inset: the palisade is a wall.
-      const ox = (e.x - zone.x) / (zone.rx * 0.9);
-      const oy = (e.y - zone.y) / (zone.ry * 0.9);
-      const on = Math.hypot(ox, oy);
-      if (on > 1) {
-        e.x = zone.x + (ox / on) * zone.rx * 0.9;
-        e.y = zone.y + (oy / on) * zone.ry * 0.9;
-      }
+      // Ellipse clamp with a small inset: the palisade is a wall. H — the
+      // arena ellipse turns with its gate, so the clamp must use the same
+      // local frame; the old world-axis ellipse let fighters cross the
+      // visible fence at every bearing but south.
+      const clamped = pitClamp(zone, g.keepX, g.keepY, e.x, e.y, 0.9);
+      e.x = clamped.x;
+      e.y = clamped.y;
       e.targetSlot = -1;
       continue;
     }
