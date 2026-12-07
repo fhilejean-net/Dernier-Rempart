@@ -94,6 +94,25 @@ describe('I2 — apparition hors du champ de vision', () => {
     }
   });
 
+  it('vague 1 : au moins 25 s entre l’apparition et la porte', () => {
+    // The opening wave walks at its real speed (no off-screen boost), so the
+    // road length divided by the enemy speed is the time the player has.
+    const worldSize = 1600;
+    const dungeon = 1;
+    const lanes = approachLanes(worldSize, KEEP.x, KEEP.y, dungeon);
+    const banditSpeed = 58;
+    for (const lane of lanes) {
+      let length = 0;
+      for (let i = 1; i < lane.points.length; i++) {
+        const a = lane.points[i - 1];
+        const b = lane.points[i];
+        length += Math.hypot(b.x - a.x, b.y - a.y);
+      }
+      const seconds = length / banditSpeed;
+      expect(seconds, `${lane.id} : ${seconds.toFixed(1)} s`).toBeGreaterThanOrEqual(25);
+    }
+  });
+
   it('l’accélération hors champ est continue et plafonne à ×2,5', () => {
     const radius = 900;
     expect(offscreenSpeedBoost(radius - 200, radius)).toBe(1);

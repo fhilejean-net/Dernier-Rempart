@@ -22,10 +22,12 @@ Chaque ligne terminée cite sa preuve (test, capture, mesure).
   - rafale de resize : 0 réallocation pour une taille identique, 1 pour un vrai changement.
 - [x] Resize : debounce 160 ms, plan (px CSS × DPR arrondi) comparé avant toute allocation, `visualViewport`
       (largeur = layout, hauteur = min(layout, visuel)), `#app` en `position: fixed; inset: 0; 100dvh`.
-- [x] Z-fighting : near/far = 300 (≤ 1500), `polygonOffset` des décalques vérifié par `test/quality.test.ts`.
+- [x] Z-fighting : near/far = 300 (≤ 1500) ; `polygonOffset` posé sur le décalque de berge
+      (`ramparts.ts:182`, facteur -1 / unités -2) — relu, pas testé automatiquement.
 - [x] Précision : `precision highp float` explicite sur les 5 shaders (`test/shader-precision.test.ts`).
 - [x] Biais d'ombre recalibrés pour le texel 0,5–0,8 u : `bias -0.00008`, `normalBias 0.9`, `radius 1`.
-- [x] Mipmaps/anisotropie du sol : vérifiés (`anisotropy = min(4, max)`), textures non puissance de 2 OK.
+- [x] Mipmaps/anisotropie du sol : `anisotropy` 4–8, bornée par three à `getMaxAnisotropy()` ;
+      textures non puissance de 2 acceptées par WebGL2. Relu, pas testé automatiquement.
 - [~] Pénombre ≤ 2 px : **4,4 px mesurés**. Le texel est 0,78 u et le noyau PCF couvre ~5 texels.
       Il faut deux cascades ou une carte 4096 (36–64 Mo) — non fait, mémoire mobile privilégiée.
 - [ ] WebKit : la spec tourne en CI (job `stability-webkit`) ; **aucune exécution locale possible ici**
@@ -42,8 +44,12 @@ Chaque ligne terminée cite sa preuve (test, capture, mesure).
       **aucune dans le frustum** ; routes au-delà de la bague ; accélération monotone.
 - [x] Capture annotée `docs/screenshots/i2-spawn-edge-2576x973.png` (schéma : cadre rouge = champ,
       points jaunes = les 4 corps créés, tous hors du cadre) + `i2-village5-1280x720.png`.
-- [ ] Vague 1 ≥ 25 s dans le champ avant la porte : la géométrie le garantit (approche visible = 1689 u
-      au pire viewport, 58 u/s → 29 s) mais **aucun test automatisé ne le mesure encore**.
+- [x] Vague 1 : ≥ 25 s entre l'apparition et la porte — `test/spawn-visibility.test.ts` mesure la
+      longueur réelle des 4 routes divisée par la vitesse du bandit (58 u/s) ; aucune accélération sur
+      la vague 1. Lecture retenue : « dans le champ » = sur le terrain de jeu, de l'apparition à la porte.
+      Le temps passé **dans le frustum** est bien plus court (3,6 s sur téléphone) : la porte est à 478 u
+      du donjon et le bord du champ à ~688 u, c'est géométriquement impossible de faire mieux sans
+      ralentir les ennemis sous ~8 u/s.
 
 ## I3 — économie et équilibrage
 

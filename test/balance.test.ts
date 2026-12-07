@@ -1,11 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { formatMinutes, PROFILES, runProfile, seededRandom } from '../scripts/balance-profiles';
+import { BALANCE, dungeonCost, upgradeCost } from '../src/data/balance';
 
 /**
  * G7 — the long-term harness must itself be trustworthy: deterministic,
  * bounded, and honest about the training cap. The full three-hour run lives in
  * `npx vite-node scripts/balance-bot.ts`; these tests keep the invariants fast.
  */
+describe('I3 — la courbe de difficulté ne dérive pas en silence', () => {
+  it('la croissance par vague reste dans la bande mesurée', () => {
+    // These three constants decide the long campaign: at ×1.065 damage per wave
+    // the wave-40 enemies hit 11.7× harder and the bot lost 133 waves in a row.
+    // The band is the one the 3 h bot validated (D2 4.9 min, D5 43.9 min,
+    // D10 7.7 h); moving a constant out of it must be a deliberate act.
+    expect(BALANCE.waveHpScale).toBeCloseTo(1.024, 3);
+    expect(BALANCE.waveDmgScale).toBeCloseTo(1.04, 3);
+    expect(Math.pow(BALANCE.waveHpScale, 40)).toBeGreaterThan(2.2);
+    expect(Math.pow(BALANCE.waveHpScale, 40)).toBeLessThan(2.9);
+    expect(Math.pow(BALANCE.waveDmgScale, 40)).toBeGreaterThan(4.1);
+    expect(Math.pow(BALANCE.waveDmgScale, 40)).toBeLessThan(5.4);
+  });
+
+  it('les deux premiers paliers d’économie restent ceux du bot', () => {
+    // "Achat abordable ≤ 25 s" (blocking in sim:flow) depends on these two.
+    expect(upgradeCost(100, 1)).toBe(130);
+    expect(dungeonCost(1)).toBe(380);
+  });
+});
+
 describe('G7 — équilibrage long terme', () => {
   it('la graine rend la simulation reproductible', () => {
     const a = seededRandom(20261204);

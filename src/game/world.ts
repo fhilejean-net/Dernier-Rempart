@@ -849,12 +849,11 @@ function updateEnemies(g: Game, dt: number): void {
       // I2 — the approach is much longer now (the spawn ring sits beyond the
       // widest frustum), so the march is sped up while it is off screen. Wave
       // 1 keeps its slow, readable walk: no boost at all before wave 2.
-      // I2 — the acceleration is for every wave: the spawn ring sits beyond
-      // the widest camera, so a wave-1 enemy would otherwise spend 26 s walking
-      // in from the meadow before the player could even see it. The boost ends
-      // 120 units before the visible radius, so the on-screen approach is
-      // unchanged.
-      speed *= offscreenSpeedBoost(Math.hypot(e.x - hero.x, e.y - hero.y), g.visibleRadius);
+      // I2 — wave 1 keeps its real speed for the whole walk-in: the brief asks
+      // for at least 25 s between the spawn and the gate on the opening wave,
+      // and a ×2.5 boost would cut that to ~21 s. Later waves accelerate
+      // outside the field so their rhythm does not change.
+      if (g.wave > 1) speed *= offscreenSpeedBoost(Math.hypot(e.x - hero.x, e.y - hero.y), g.visibleRadius);
       if (e.def.behavior === 'kamikaze' && dist < 190) speed *= 1.6;
       e.x += (dx / dist) * speed * dt;
       e.y += (dy / dist) * speed * dt;
