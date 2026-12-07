@@ -90,8 +90,12 @@ for (const viewport of viewports) {
     const wave = await page.evaluate(() => {
       const g = window.dernierRempart.game;
       const started = g.wave;
+      // I2 moved the spawn ring to ~2 420 u: wave 1 now walks ~27 s before it
+      // is in tower range, so 45 s of simulation (900 ticks) ended with two
+      // raiders still on the road. 120 s leaves the same margin the old
+      // window had against the old 20 s walk.
       let ticks = 0;
-      while (ticks < 900 && (g.enemies.length > 0 || g.save.stats.kills === 0)) {
+      while (ticks < 2400 && (g.enemies.length > 0 || g.save.stats.kills === 0)) {
         g.update(0.05);
         ticks += 1;
       }
