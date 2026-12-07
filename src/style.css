@@ -80,12 +80,15 @@ body {
   inset: 0;
 }
 
+/* I1a — iOS shows/hides its toolbar; a fixed container with dvh cannot scroll,
+ * so the game never gets the 1-frame black band the old absolute layout had. */
 #app {
-  position: absolute;
+  position: fixed;
   inset: 0;
   height: 100vh;
   height: 100dvh;
   width: 100vw;
+  width: 100dvw;
   overflow: hidden;
   background: radial-gradient(circle at 50% 20%, #2a3d4f, #131b25 70%);
 }

@@ -344,12 +344,15 @@ export async function runProfile(profile: ProfileId, hours = 3, stepSeconds = 0.
   installHeadlessDom();
   const random = seededRandom(SEEDS[profile]);
   const savedRandom = Math.random;
-  Math.random = random;
+  // Load every module BEFORE seeding Math.random: three assigns object UUIDs
+  // from Math.random at module scope, so a first-run import inside the seeded
+  // region would consume the stream and make run 1 differ from run 2.
   const { Game } = await import('../src/game/game');
   const { buyEquip, buyStat, canUpgradeDungeon, upgradeDungeon } = await import('../src/game/progress');
   const { equipUpgradeCost, statUpgradeCost } = await import('../src/data/balance');
   const zones = await import('../src/game/field-zones');
   const { BALANCE } = await import('../src/data/balance');
+  Math.random = random;
 
   let gameRef: import('../src/game/game').Game | null = null;
   const host = makeHost(() => gameRef);

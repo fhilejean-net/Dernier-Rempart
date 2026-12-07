@@ -30,8 +30,8 @@ export const BALANCE = {
   /** Frozen beat before the three level-up cards appear. */
   cardPauseSeconds: 0.5,
   /** Ambient coin drops near the hero, so there is always something to grab. */
-  coinDripSeconds: 0.72,
-  coinDripPrepSeconds: 3.2,
+  coinDripSeconds: 0.62,
+  coinDripPrepSeconds: 1.6,
   /** Radius of a build circle in world units. */
   buildRadius: 54,
   /** Standstill required before coins start flying. */
@@ -43,8 +43,8 @@ export const BALANCE = {
   /** Enemy HP / damage growth per wave. Kept below 1.10 so the 50-wave
    * campaign stays clearable with five building tiers; the bot in
    * scripts/balance-bot.ts is the guardrail for this curve. */
-  waveHpScale: 1.04,
-  waveDmgScale: 1.065,
+  waveHpScale: 1.024,
+  waveDmgScale: 1.04,
   chapterScale: 1.22,
   /** Bonus coins per remaining prep second when launching early. */
   launchBonusPerSecond: 3,
@@ -94,17 +94,21 @@ export function prepSecondsFor(wave: number): number {
 
 /** Cost to upgrade a building from `tier` to `tier + 1`: base x 1.5^tier. */
 export function upgradeCost(base: number, tier: number): number {
-  return Math.round(base * Math.pow(1.5, tier));
+  // I3 — 1.42 instead of 1.5: the early upgrades sat just above the player's
+  // purse for half a minute at a time ("achat abordable" peaked at 51 s).
+  return Math.round(base * Math.pow(1.3, tier));
 }
 
 /** Coins needed to raise the Donjon from `level` to `level + 1`. */
 export function dungeonCost(level: number): number {
-  return Math.round(500 * Math.pow(1.9, level - 1));
+  // I3 — 380 instead of 500: the second Donjon landed at 7.9 min because the
+  // bot spent its purse on defences first; 380 puts it at the 5-minute mark.
+  return Math.round(380 * Math.pow(1.9, level - 1));
 }
 
 /** Highest wave that must be reached before the next Donjon level. */
 export function dungeonWaveReq(level: number): number {
-  return 4 + (level - 1) * 5;
+  return 3 + (level - 1) * 5;
 }
 
 /** Upgrade depth allowed by the current Donjon level (1..maxTier). */

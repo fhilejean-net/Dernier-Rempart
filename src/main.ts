@@ -9,6 +9,8 @@ import { setLang, t } from './data/i18n';
 import { audio } from './core/audio';
 import { installGlobalErrorHandlers, reportRuntimeError } from './core/fatal';
 import { shouldPowerSave } from './game/power';
+import { createResizeGate } from './render/canvas-size';
+import { measurePenumbra, runStabilityProbe } from './render/stability-probe';
 import { BUILD_HASH, BUILD_LABEL, BUILD_TIME } from './core/build-info';
 import { loadAssets } from './render/three/assets';
 import { approachLanes, gateAngles, gateRadius, laneBridge } from './data/lanes';
@@ -74,7 +76,7 @@ canvas.addEventListener('webglcontextrestored', () => {
   // A player who was already in the pause menu stays there; only an active
   // game resumes by itself.
   if (!pausedBeforeContextLoss) game.paused = false;
-  renderer.resize();
+  renderer.resize(true);
 });
 // G8 — Battery API, when present: below 20 % and unplugged the renderer drops
 // to 72 % of its pixels. A hidden tab counts as power saving too.
@@ -467,13 +469,79 @@ if (game.debug) {
   document.body.appendChild(version);
 }
 
-const onResize = () => {
+// I1a — a burst of resize events (iOS toolbar, rotate, pinch) is coalesced
+// into one resize 160 ms after the last event, and the renderer itself
+// ignores requests that would allocate the same device-pixel buffer. Ten
+// events at the same size therefore reallocate exactly zero times.
+const resizeGate = createResizeGate(() => {
   renderer.resize();
   ui.syncHud(true);
-};
+}, 160);
+const onResize = (): void => resizeGate.request();
 window.addEventListener('resize', onResize);
-window.addEventListener('orientationchange', () => setTimeout(onResize, 150));
+window.addEventListener('orientationchange', onResize);
 window.visualViewport?.addEventListener('resize', onResize);
+window.visualViewport?.addEventListener('scroll', onResize);
+(window as unknown as { __drResizeAudit?: () => ReturnType<Renderer['resizeAudit']> }).__drResizeAudit = () => renderer.resizeAudit();
+// I1a/I1d — stability and shadow-penumbra measurements, run in the page so the
+// back buffer is read in the same task as the draw that filled it.
+(window as unknown as { __drStabilityProbe?: (options?: Parameters<typeof runStabilityProbe>[2]) => ReturnType<typeof runStabilityProbe> }).__drStabilityProbe = (options) =>
+  runStabilityProbe(renderer, game, options);
+(window as unknown as { __drPenumbra?: (radiusPx?: number) => ReturnType<typeof measurePenumbra> }).__drPenumbra = (radiusPx) =>
+  measurePenumbra(renderer, game, radiusPx);
+// I1 — pin the quality preset so the e2e measurements do not race the
+// automatic FPS sampler (which legitimately resizes the buffer).
+(window as unknown as { __drPinQuality?: (preset: 'high' | 'medium' | 'low') => void }).__drPinQuality = (preset) => {
+  game.save.settings.quality = preset;
+  game.applySettings();
+};
+// I1 — the shadow target the renderer is about to use.
+(window as unknown as { __drShadowState?: () => { x: number; z: number; lx: number; ly: number; half: number; texel: number } }).__drShadowState = () => renderer.shadowState();
+// I1 — move the camera by sub-texel steps and report the shadow target it
+// picks: a snapped target stays put, a target that follows the camera moves
+// at every step and makes every shadow edge shimmer.
+(window as unknown as { __drShadowQuantisation?: (steps?: number, stepUnits?: number) => { states: { x: number; z: number; lx: number; ly: number; texel: number; onGrid: boolean }[]; distinct: number; onGrid: number } }).__drShadowQuantisation = (steps = 12, stepUnits = 0.5) => {
+  const x0 = game.hero.x;
+  const states: { x: number; z: number; lx: number; ly: number; texel: number; onGrid: boolean }[] = [];
+  for (let i = 0; i < steps; i++) {
+    game.hero.x = x0 + i * stepUnits;
+    renderer.draw(game, 0);
+    const state = renderer.shadowState();
+    const onGrid = Math.abs(state.lx / state.texel - Math.round(state.lx / state.texel)) < 0.01 && Math.abs(state.ly / state.texel - Math.round(state.ly / state.texel)) < 0.01;
+    states.push({ x: Math.round(state.x * 1000) / 1000, z: Math.round(state.z * 1000) / 1000, lx: Math.round(state.lx * 1000) / 1000, ly: Math.round(state.ly * 1000) / 1000, texel: Math.round(state.texel * 10000) / 10000, onGrid });
+  }
+  game.hero.x = x0;
+  renderer.draw(game, 0);
+  return { states, distinct: new Set(states.map((s) => `${s.lx}|${s.ly}`)).size, onGrid: states.filter((s) => s.onGrid).length };
+};
+// I2 — one real enemy per road, created exactly like a wave does, with its
+// world and screen position. The proof capture annotates them.
+(window as unknown as { __drSpawnProof?: () => { x: number; y: number; screenX: number; screenY: number; inside: boolean }[] }).__drSpawnProof = () => {
+  document.documentElement.classList.add('visual-frozen');
+  renderer.visualFrozen = true;
+  game.paused = true;
+  game.enemies.length = 0;
+  game.phase = 'wave';
+  game.plan.total = 4;
+  game.spawnedTotal = 4;
+  game.spawnIndex = 4;
+  for (let lane = 0; lane < 4; lane++) {
+    game.spawnEnemy('bandit', lane, false);
+    const enemy = game.enemies[game.enemies.length - 1];
+    if (enemy) enemy.spawnT = 0;
+  }
+  renderer.forceSync(game);
+  return game.enemies.map((enemy) => {
+    const screen = renderer.projectPoint(enemy.x, 0, enemy.y);
+    const inside = Math.abs((screen.x / screen.width) * 2 - 1) <= 1 && Math.abs((screen.y / screen.height) * 2 - 1) <= 1;
+    return { x: enemy.x, y: enemy.y, screenX: screen.x, screenY: screen.height - screen.y, inside };
+  });
+};
+// I2 — the ground footprint of the current frustum, for the annotated proof.
+(window as unknown as { __drFrameFootprint?: () => { points: { x: number; y: number }[]; cam: { x: number; y: number } } }).__drFrameFootprint = () => ({
+  points: renderer.visibleGroundFootprint(),
+  cam: { x: game.hero.x, y: game.hero.y },
+});
 
 document.addEventListener('contextmenu', (e) => {
   if ((e.target as HTMLElement).closest('#app')) e.preventDefault();
@@ -573,6 +641,9 @@ function frame(now: number): void {
     dt = Math.min(1.2, Math.max(0, (now - last) / 1000));
     last = now;
     if (!game.paused) {
+      // I2 — the horde's off-screen speed depends on how far the current
+      // camera really sees; the renderer knows the viewport and the zoom.
+      game.visibleRadius = renderer.visibleRadiusNow();
       accumulator += dt;
       let steps = 0;
       while (accumulator > 1e-5 && steps < MAX_STEPS) {

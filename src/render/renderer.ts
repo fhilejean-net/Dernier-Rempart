@@ -24,6 +24,8 @@ import { iconFor } from '../ui/icons';
 import { Scenery } from './three/scenery';
 import { rampartModel } from './three/ramparts';
 import { approachLanes, gateAngles, gateRadius } from '../data/lanes';
+import { SUN_OFFSET, fitShadowBox, lightSpacePoint, shadowTexelSize, visibleGroundBox } from './shadow-fit';
+import { planCanvas, samePlan, type CanvasPlan } from './canvas-size';
 
 /** Billboard text used by the scale gallery. */
 function labelSprite(text: string, height = 34): THREE.Sprite {
@@ -160,6 +162,14 @@ export class Renderer {
   private pitAnimated: THREE.Object3D[] = [];
   private upgradeRings: THREE.Mesh[] = [];
   private trainingZoom = 1;
+  /** Current shadow box half size, fitted to the visible ground on every frame. */
+  private shadowHalf = 640;
+  /** Camera distance of the last frame, for the spawn-visibility ring. */
+  private cameraDistance = 1391;
+  /** Last canvas plan that was actually applied, and the reallocation count. */
+  private canvasPlan: CanvasPlan | null = null;
+  private resizeAllocations = 0;
+  private resizeSkips = 0;
   private galleryKey = '';
   readonly gallery = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === 'gallery';
   private rampartKey = '';
@@ -237,7 +247,10 @@ export class Renderer {
     this.renderer.toneMappingExposure = 1.42;
     this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // I1.3 — PCF with a one-texel kernel instead of PCFSoft: at the fitted box
+    // size (0.5–0.8 world units per texel) the soft variant spread the edge
+    // over four texels, a 4–5 px penumbra the player reads as "blurry".
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // near = 20 instead of 1: the diorama is never closer than ~400 units, and
     // the extra depth precision is what stops the flat ground decals z-fighting.
     // 27°: long-lens diorama framing. The old 35° lens plus a 424-unit frame
@@ -267,14 +280,25 @@ export class Renderer {
     // instead of black. A 2048 map over the bailey is enough at this angle.
     this.sun.shadow.intensity = 0.72;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.camera.left = -520;
-    this.sun.shadow.camera.right = 520;
-    this.sun.shadow.camera.top = 520;
-    this.sun.shadow.camera.bottom = -520;
+    // The bounds are refitted to the visible ground on the first frame
+    // (fitShadowBox); this is a sane box for the frames before that.
+    this.sun.shadow.camera.left = -this.shadowHalf;
+    this.sun.shadow.camera.right = this.shadowHalf;
+    this.sun.shadow.camera.top = this.shadowHalf;
+    this.sun.shadow.camera.bottom = -this.shadowHalf;
     this.sun.shadow.camera.near = 1;
     this.sun.shadow.camera.far = 1900;
-    this.sun.shadow.bias = -0.00014;
-    this.sun.shadow.normalBias = 1.4;
+    this.sun.shadow.camera.updateProjectionMatrix();
+    // I1.3 — recalibrated for the fitted box (texel 0.5–0.8 world units): a
+    // 1.5-texel soft kernel keeps the hero's penumbra under two screen pixels
+    // instead of the 4–5 px a radius of 3 produced, and the small bias pair
+    // removes acne without lifting the contact shadow off the ground.
+    this.sun.shadow.radius = 1;
+    this.sun.shadow.bias = -0.00008;
+    this.sun.shadow.normalBias = 0.9;
+    // Sane light until the first updateCamera(): captures may freeze the view.
+    this.sun.target.position.set(450, 0, 450);
+    this.sun.position.copy(this.sun.target.position).add(SUN_OFFSET);
     this.scene.add(this.sun, this.sun.target);
     this.fill = new THREE.DirectionalLight(0x6f93c4, 0.5);
     this.fill.position.set(-420, 210, -280);
@@ -300,8 +324,11 @@ export class Renderer {
         uHorizon: { value: new THREE.Color(0xe2b183) },
         uWarm: { value: new THREE.Color(0xffd39b) },
       },
-      vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uWarm; varying vec3 vDir;
+      // `precision highp float` is explicit in every hand-written shader: the
+      // default in WebGL is mediump in the fragment stage, which on some
+      // mobile GPUs bands the sky gradient and makes the ground shader step.
+      vertexShader: `precision highp float;\nvarying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `precision highp float;\nuniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uWarm; varying vec3 vDir;
         void main() {
           float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
           vec3 col = mix(uHorizon, uTop, smoothstep(0.42, 0.86, h));
@@ -336,7 +363,7 @@ export class Renderer {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      vertexShader: `uniform float uTime; uniform float uPixelRatio; attribute float aPhase; varying float vAlpha;
+      vertexShader: `precision highp float;\nuniform float uTime; uniform float uPixelRatio; attribute float aPhase; varying float vAlpha;
         void main() {
           vec3 p = position;
           p.x += sin(uTime * 0.18 + aPhase) * 90.0;
@@ -347,7 +374,7 @@ export class Renderer {
           gl_Position = projectionMatrix * mv;
           vAlpha = 0.32 + 0.32 * sin(uTime * 1.1 + aPhase * 3.0);
         }`,
-      fragmentShader: `varying float vAlpha;
+      fragmentShader: `precision highp float;\nvarying float vAlpha;
         void main() {
           vec2 d = gl_PointCoord - vec2(0.5);
           float a = smoothstep(0.5, 0.0, length(d));
@@ -564,7 +591,7 @@ export class Renderer {
       transparent: true,
       depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: `
+      vertexShader: `precision highp float;
         attribute float size;
         varying vec3 vColor;
         uniform float uPixelRatio;
@@ -574,7 +601,7 @@ export class Renderer {
           gl_PointSize = size * uPixelRatio * (260.0 / max(30.0, -mv.z));
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `
+      fragmentShader: `precision highp float;
         varying vec3 vColor;
         void main() {
           vec2 d = gl_PointCoord - vec2(0.5);
@@ -585,7 +612,12 @@ export class Renderer {
     });
   }
 
-  resize(): void {
+  /**
+   * Resize the drawing buffer, but only when the device-pixel size changed.
+   * `force` is for the WebGL-context-restored path, where the canvas may have
+   * been cleared behind our back.
+   */
+  resize(force = false): void {
     const rect = this.canvas.getBoundingClientRect();
     this.cssW = Math.max(320, rect.width || window.innerWidth);
     this.cssH = Math.max(320, rect.height || window.innerHeight);
@@ -602,8 +634,19 @@ export class Renderer {
           : 1;
     this.dpr = Math.min(dprCap, window.devicePixelRatio || 1);
     const renderScale = (this.quality >= 0 && this.quality < 0.6 ? 0.75 : 1) * (this.powerSave ? 0.72 : 1);
-    this.renderer.setPixelRatio(this.dpr * renderScale);
-    this.renderer.setSize(this.cssW, this.cssH, false);
+    // Rounding happens once, on the device-pixel size: a 1 CSS px toolbar
+    // move at DPR 2 does not reallocate anything.
+    const plan = planCanvas(this.cssW, this.cssH, this.dpr, renderScale);
+    this.cssW = plan.cssWidth;
+    this.cssH = plan.cssHeight;
+    if (!force && samePlan(this.canvasPlan, plan)) {
+      this.resizeSkips += 1;
+      return;
+    }
+    this.canvasPlan = plan;
+    this.resizeAllocations += 1;
+    this.renderer.setPixelRatio(plan.pixelRatio);
+    this.renderer.setSize(plan.cssWidth, plan.cssHeight, false);
     this.camera.aspect = this.cssW / this.cssH;
     this.camera.updateProjectionMatrix();
     if (this.tierCamera) {
@@ -628,6 +671,11 @@ export class Renderer {
     this.sun.castShadow = medium;
     const shadowSize = this.coarse ? (medium ? 1024 : 512) : high ? 2048 : medium ? 1536 : 512;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
+    // three only allocates the shadow map once: without dropping it here a
+    // quality change would keep the old resolution while the texel-size maths
+    // (and therefore the snapping) used the new one.
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
     this.scenery.setQuality(high);
     if (this.vignette) this.vignette.style.display = q > 0.6 ? 'block' : 'none';
     this.setMaterialDetail(medium);
@@ -710,6 +758,7 @@ export class Renderer {
       }
     }
     this.zoom = 720 / distance;
+    this.cameraDistance = distance;
     const follow = this.visualFrozen ? 1 : Math.min(1, dt * 4.2);
     this.camX += (g.hero.x - this.camX) * follow;
     this.camY += (g.hero.y - this.camY) * follow;
@@ -729,10 +778,110 @@ export class Renderer {
       fog.near = distance * 1.7;
       fog.far = distance * 4.4;
     }
-    this.sun.target.position.set(this.camX, 0, this.camY);
     // Low key from the left: long shadows across the grass, warm rim on the
-    // west faces and blue shadow sides.
-    this.sun.position.set(this.camX - 430, 300, this.camY + 250);
+    // west faces and blue shadow sides. The direction is fixed and only the
+    // map centre follows the camera, snapped to whole texels: a light that
+    // drifts by fractions of a texel makes every shadow edge shimmer (worst
+    // on Safari). The box is fitted to the ground actually on screen, so it
+    // stays as small (sharp) as the viewport allows and still contains every
+    // caster at the frame edge.
+    const box = fitShadowBox(this.camX, this.camY, this.camera.fov, aspect, distance, this.sun.shadow.mapSize.x, this.sun.target.position);
+    if (Math.abs(box.half - this.shadowHalf) > 1e-6) {
+      this.shadowHalf = box.half;
+      this.sun.shadow.camera.left = -box.half;
+      this.sun.shadow.camera.right = box.half;
+      this.sun.shadow.camera.top = box.half;
+      this.sun.shadow.camera.bottom = -box.half;
+      this.sun.shadow.camera.updateProjectionMatrix();
+    }
+    this.sun.position.copy(this.sun.target.position).add(SUN_OFFSET);
+  }
+
+  /**
+   * I2 — the furthest ground the current camera sees, in world units from the
+   * camera. The horde accelerates while it is beyond this radius and eases
+   * back to its real speed as it crosses it.
+   */
+  visibleRadiusNow(): number {
+    const aspect = this.cssW / this.cssH;
+    const box = visibleGroundBox(this.camera.fov, aspect, this.cameraDistance);
+    let radius = 0;
+    for (const point of box.points) radius = Math.max(radius, Math.hypot(point.x, point.z));
+    return radius;
+  }
+
+  /** I2 — the four ground points the current camera sees through the corners. */
+  visibleGroundFootprint(): { x: number; y: number }[] {
+    const aspect = this.cssW / this.cssH;
+    const box = visibleGroundBox(this.camera.fov, aspect, this.cameraDistance);
+    return box.points.map((point) => ({ x: this.camX + point.x, y: this.camY + point.z }));
+  }
+
+  /** Project a world point to drawing-buffer pixels (test hooks read this). */
+  projectPoint(x: number, y: number, z: number): { x: number; y: number; width: number; height: number } {
+    const point = new THREE.Vector3(x, y, z).project(this.camera);
+    const { width, height } = this.pixelSize();
+    return { x: (point.x * 0.5 + 0.5) * width, y: (point.y * 0.5 + 0.5) * height, width, height };
+  }
+
+  /** Drawing-buffer size in device pixels (test hooks read this). */
+  pixelSize(): { width: number; height: number } {
+    const gl = this.renderer.getContext();
+    return { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+  }
+
+  /**
+   * Read the current drawing buffer (test-only). Must be called in the same
+   * task as the draw that filled it: the browser may clear it on composite.
+   */
+  readPixels(out: Uint8Array): void {
+    const gl = this.renderer.getContext();
+    gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  }
+
+  /**
+   * I1d — turn the sun's shadow pass on or off without changing anything else
+   * in the image. The e2e penumbra test diffs two frames to isolate the shadow
+   * mask exactly, instead of guessing at a luminance threshold on grass.
+   */
+  debugShadows(enabled: boolean): void {
+    // Only the light changes: switching `shadowMap.enabled` makes three drop the
+    // light's shadow map, and re-enabling it does not always rebuild the depth
+    // material, which silently freezes the mask used by the I1 measurements.
+    this.sun.castShadow = enabled;
+    this.scene.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const list = Array.isArray(child.material) ? child.material : [child.material];
+      for (const material of list) material.needsUpdate = true;
+    });
+  }
+
+  /** I1 — the shadow target the next frame will use, for the quantisation test. */
+  shadowState(): { x: number; z: number; lx: number; ly: number; half: number; texel: number } {
+    const light = lightSpacePoint(this.sun.target.position.x, this.sun.target.position.z, new THREE.Vector3());
+    return {
+      x: this.sun.target.position.x,
+      z: this.sun.target.position.z,
+      lx: light.x,
+      ly: light.y,
+      half: this.shadowHalf,
+      texel: shadowTexelSize(this.sun.shadow.mapSize.x, this.shadowHalf),
+    };
+  }
+
+  /**
+   * I1a proof: how many times the drawing buffer was actually reallocated,
+   * and how many resize requests were recognised as no-ops. The e2e test
+   * fires a burst of resize events and reads this.
+   */
+  resizeAudit(): { allocations: number; skips: number; width: number; height: number; ratio: number } {
+    return {
+      allocations: this.resizeAllocations,
+      skips: this.resizeSkips,
+      width: this.canvasPlan?.pixelWidth ?? 0,
+      height: this.canvasPlan?.pixelHeight ?? 0,
+      ratio: this.canvasPlan?.pixelRatio ?? 0,
+    };
   }
 
   /** F2.1 test hook: retained machines and the first one's current angle. */

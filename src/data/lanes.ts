@@ -1,4 +1,5 @@
 import type { BuildingType } from '../types';
+import { spawnDepthFor } from './spawn-visibility';
 
 /**
  * The four invasion roads, generated from a fixed seed per chapter.
@@ -37,9 +38,17 @@ export function gateRadius(worldSize: number, dungeon = 1): number {
   return (worldSize / 2) * (0.585 + lvl * 0.0125);
 }
 
-/** How far outside the island a wave spawns. Keeps early waves slow. */
-export function spawnDepth(worldSize: number): number {
-  return Math.round(worldSize * 0.26);
+/**
+ * How far outside its gate a road starts.
+ *
+ * I2 — this used to be `world 0.26` (416 units at Donjon 1), which an
+ * ultra-wide screen zoomed out can see: silhouettes popped into existence in
+ * the frame. The distance now comes from the real frustum of every supported
+ * viewport (see `data/spawn-visibility`), so a spawn is always off-screen by
+ * construction — 15 % beyond the furthest visible ground.
+ */
+export function spawnDepth(worldSize: number, dungeon = 1): number {
+  return spawnDepthFor(worldSize, gateRadius(worldSize, dungeon));
 }
 
 /**
@@ -121,8 +130,12 @@ export function approachLanes(worldSize: number, keepX: number, keepY: number, d
   const chapter = ((seed - 1) % ANGLE_SETS.length + ANGLE_SETS.length) % ANGLE_SETS.length;
   const baseSet = ANGLE_SETS[chapter];
   const angles = baseSet.map((angle) => angle + (rand() - 0.5) * 6);
-  const spawn = spawnDepth(worldSize);
-  const lengths = [1, 0.84, 1.12, 0.93];
+  // I2 — every road starts at the same ring, beyond the widest camera
+  // frustum: a shorter road would put its spawn point back inside the frame
+  // on an ultra-wide screen. Variety comes from the wander, not the length.
+  const spawn = spawnDepth(worldSize, dungeon);
+  const lengths = [1, 1, 1, 1];
+  const amplitudeScale = [1, 0.9, 1.12, 0.95];
   const widths = [44, 52, 58, 40];
   const lanes: ApproachLane[] = [];
 
@@ -137,7 +150,10 @@ export function approachLanes(worldSize: number, keepX: number, keepY: number, d
     // Amplitude relative to the OUTSIDE stretch. The old 0.26 × run was most of
     // the road length, so the sine doubled back and drew teardrops instead of
     // a road. 0.24 × span keeps sinuosity ≥ 1.3 without self-intersection.
-    const amplitude = span * 0.32;
+    // I2 made the approach about three times longer; the amplitude follows the
+    // span so the road keeps the same sinuosity (≥ 1.3, checked by
+    // test/lanes.test.ts) instead of becoming a straight runway.
+    const amplitude = span * 0.32 * amplitudeScale[i];
     const waves = 1.42 + i * 0.1;
     const phase = 0.7 + i * 1.9 + seed * 0.37;
     const control: LanePoint[] = [];
@@ -178,7 +194,7 @@ export function approachLanes(worldSize: number, keepX: number, keepY: number, d
   const own = (angles[3] * Math.PI) / 180;
   const ownX = Math.cos(own);
   const ownY = Math.sin(own);
-  const start = { x: keepX + ownX * (gate + spawn * 0.66), y: keepY + ownY * (gate + spawn * 0.66) };
+  const start = { x: keepX + ownX * (gate + spawn), y: keepY + ownY * (gate + spawn) };
   const mid = {
     x: (start.x + join.x) / 2 + Math.cos(own + 1.1) * 60,
     y: (start.y + join.y) / 2 + Math.sin(own + 1.1) * 60,

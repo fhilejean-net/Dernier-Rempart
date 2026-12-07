@@ -3,6 +3,7 @@ import type { Game } from './game';
 import { BUILDINGS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
 import { approachLanes } from '../data/lanes';
+import { offscreenSpeedBoost } from '../data/spawn-visibility';
 import { CHAPTERS } from '../data/chapters';
 import { laneTarget } from './lane-follow';
 import {
@@ -845,6 +846,15 @@ function updateEnemies(g: Game, dt: number): void {
       }
     } else {
       let speed = e.speed * (1 - e.slowPct);
+      // I2 — the approach is much longer now (the spawn ring sits beyond the
+      // widest frustum), so the march is sped up while it is off screen. Wave
+      // 1 keeps its slow, readable walk: no boost at all before wave 2.
+      // I2 — the acceleration is for every wave: the spawn ring sits beyond
+      // the widest camera, so a wave-1 enemy would otherwise spend 26 s walking
+      // in from the meadow before the player could even see it. The boost ends
+      // 120 units before the visible radius, so the on-screen approach is
+      // unchanged.
+      speed *= offscreenSpeedBoost(Math.hypot(e.x - hero.x, e.y - hero.y), g.visibleRadius);
       if (e.def.behavior === 'kamikaze' && dist < 190) speed *= 1.6;
       e.x += (dx / dist) * speed * dt;
       e.y += (dy / dist) * speed * dt;

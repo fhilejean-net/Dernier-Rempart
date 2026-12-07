@@ -110,6 +110,12 @@ export class Game {
   spawnTimer = 0;
   time = 0;
   timeScale = 1;
+  /**
+   * I2 — furthest ground the current camera sees, written by the frame loop
+   * from the renderer. The horde marches at 2.5× beyond it and eases back to
+   * its real speed as it crosses the edge of the screen.
+   */
+  visibleRadius = 1200;
   slowTimer = 0;
   shake = 0;
   shakeX = 0;
@@ -178,6 +184,9 @@ export class Game {
   keepY = 442;
   fps = 60;
   quality = 1;
+  /** Auto quality only changes after 3 s of consistent FPS samples. */
+  private autoQualityWant = 0;
+  private autoQualityHold = 0;
   reducedFx = false;
   pausedAt = 0;
   offlineSeconds = 0;
@@ -589,18 +598,47 @@ export class Game {
     audio.setMuted(!this.save.settings.sound);
     audio.setMusicStyle(this.save.settings.musicStyle);
     this.reducedFx = this.save.settings.reducedFx;
-    this.quality =
-      this.save.settings.quality === 'high'
-        ? 1
-        : this.save.settings.quality === 'medium'
-          ? 0.75
-          : this.save.settings.quality === 'low'
-            ? 0.55
-            : this.fps < 42
-              ? 0.55
-              : this.fps < 56
-                ? 0.75
-                : 1;
+    const preset = this.save.settings.quality;
+    if (preset === 'auto') {
+      this.applyAutoQuality();
+      return;
+    }
+    // A manual choice is applied at once and clears the automatic hold.
+    this.autoQualityWant = 0;
+    this.autoQualityHold = 0;
+    this.quality = preset === 'high' ? 1 : preset === 'medium' ? 0.75 : 0.55;
+  }
+
+  /**
+   * Quality the current FPS asks for, with a gap around every threshold.
+   * The old 42/56 cut-offs had no hysteresis: a machine sitting on one of them
+   * changed quality every 0.5 s, and each change rebuilds the shadow map, the
+   * bloom pass and the drawing buffer — a permanent flash on slower browsers.
+   */
+  private autoQualityTarget(): number {
+    const fps = this.fps;
+    if (this.quality >= 0.9) return fps < 48 ? 0.75 : 1;
+    if (this.quality >= 0.7) return fps < 36 ? 0.55 : fps > 62 ? 1 : 0.75;
+    return fps > 54 ? 0.75 : 0.55;
+  }
+
+  /** Only step after six consecutive 0.5 s samples agree (3 s). */
+  private applyAutoQuality(): void {
+    const want = this.autoQualityTarget();
+    if (want === this.quality) {
+      this.autoQualityWant = want;
+      this.autoQualityHold = 0;
+      return;
+    }
+    if (want !== this.autoQualityWant) {
+      this.autoQualityWant = want;
+      this.autoQualityHold = 1;
+      return;
+    }
+    this.autoQualityHold++;
+    if (this.autoQualityHold < 6) return;
+    this.quality = want;
+    this.autoQualityHold = 0;
   }
 
   vibrate(ms: number | number[]): void {
@@ -1527,7 +1565,7 @@ export class Game {
     this.dripTimer = this.phase === 'wave' ? BALANCE.coinDripSeconds : BALANCE.coinDripPrepSeconds;
     const a = Math.random() * Math.PI * 2;
     const r = 8 + Math.random() * 16;
-    const value = 2.5 + Math.random() * 4 + this.wave * 0.6;
+    const value = 2.8 + Math.random() * 4.4 + this.wave * 0.6;
     spawnAmbientCoin(this, this.hero.x + Math.cos(a) * r, this.hero.y + Math.sin(a) * r, value);
   }
 

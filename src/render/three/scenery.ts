@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { prepareForMerge } from './merge';
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
-import { approachLanes, distanceToLanes, laneBridge, type ApproachLane } from '../../data/lanes';
+import { approachLanes, distanceToLanes, gateRadius, laneBridge, type ApproachLane } from '../../data/lanes';
+import { terrainHalfExtent } from '../../data/spawn-visibility';
 import { riverPlan } from '../../data/river';
 import { SLOTS } from '../../data/buildings';
 import { makeGrassDetailTexture, makeMeadowTexture, makeSplatTexture } from './groundTexture';
@@ -384,9 +385,15 @@ export class Scenery {
         );
     };
     grassMat.customProgramCacheKey = () => 'pbr-meadow';
-    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(size + 760, size + 760, 1, 1), grassMat);
+    // I2 — the grass reaches the spawn ring in every direction, so an enemy
+    // being created is standing on the field, not floating past its edge. The
+    // ring is beyond the widest camera frustum, so this extra meadow is never
+    // in view; it only stops the far spawns from reading as silhouettes over
+    // the void. Two triangles either way.
+    const half = terrainHalfExtent(gateRadius(size, dungeon));
+    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2, 1, 1), grassMat);
     terrain.rotation.x = -Math.PI / 2;
-    terrain.position.set(size / 2, -0.25, size / 2);
+    terrain.position.set(this.keepX, -0.25, this.keepY);
     terrain.receiveShadow = true;
     g.add(terrain);
 

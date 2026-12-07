@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: [/live\.spec\.ts/, /smoke\.spec\.ts/, /damage\.spec\.ts/],
+  testMatch: [/live\.spec\.ts/, /smoke\.spec\.ts/, /damage\.spec\.ts/, /stability\.spec\.ts/],
   timeout: 180_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
@@ -27,7 +27,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-desktop',
-      testMatch: [/live\.spec\.ts/, /smoke\.spec\.ts/, /damage\.spec\.ts/, /robustness\.spec\.ts/],
+      testMatch: [/live\.spec\.ts/, /smoke\.spec\.ts/, /damage\.spec\.ts/, /robustness\.spec\.ts/, /stability\.spec\.ts/],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } },
     },
     // Mobile keeps the release gate on the short suite: boot, layout and a wave
@@ -48,7 +48,7 @@ export default defineConfig({
     // the non-blocking `webkit` job instead.
     {
       name: 'webkit-desktop',
-      testMatch: [/smoke\.spec\.ts/, /damage\.spec\.ts/],
+      testMatch: [/smoke\.spec\.ts/, /damage\.spec\.ts/, /stability\.spec\.ts/],
       use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 720 } },
     },
     {

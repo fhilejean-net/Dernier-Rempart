@@ -63,10 +63,12 @@ describe('économie', () => {
   });
 
   it('courbe d’amélioration ~ base × 1,5^niveau', () => {
+    // I3 lowered the curve from 1.5 to 1.3: the old one left the cheapest
+    // upgrade above the player's purse for up to 51 s at a time.
     expect(upgradeCost(100, 0)).toBe(100);
-    expect(upgradeCost(100, 1)).toBe(150);
-    expect(upgradeCost(100, 2)).toBe(225);
-    expect(upgradeCost(100, 3)).toBe(338);
+    expect(upgradeCost(100, 1)).toBe(130);
+    expect(upgradeCost(100, 2)).toBe(169);
+    expect(upgradeCost(100, 3)).toBe(220);
   });
 
   it('les coûts de construction augmentent avec le Donjon et les paliers', () => {
@@ -80,9 +82,11 @@ describe('économie', () => {
   });
 
   it('Donjon : coût, PV et palier de vague progressent', () => {
-    expect(dungeonCost(1)).toBe(500);
+    // I3: 380 puts the second Donjon at the five-minute mark (measured 4.9).
+    expect(dungeonCost(1)).toBe(380);
     expect(dungeonCost(2)).toBeGreaterThan(dungeonCost(1));
     expect(dungeonHp(2)).toBeGreaterThan(dungeonHp(1));
+    expect(dungeonWaveReq(1)).toBe(3);
     expect(dungeonWaveReq(2)).toBeGreaterThan(dungeonWaveReq(1));
     expect(tierCap(1, 5)).toBe(5);
     expect(tierCap(4, 5)).toBe(5);
