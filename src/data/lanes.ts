@@ -134,7 +134,6 @@ export function approachLanes(worldSize: number, keepX: number, keepY: number, d
   // frustum: a shorter road would put its spawn point back inside the frame
   // on an ultra-wide screen. Variety comes from the wander, not the length.
   const spawn = spawnDepth(worldSize, dungeon);
-  const lengths = [1, 1, 1, 1];
   const amplitudeScale = [1, 0.9, 1.12, 0.95];
   const widths = [44, 52, 58, 40];
   const lanes: ApproachLane[] = [];
@@ -145,7 +144,7 @@ export function approachLanes(worldSize: number, keepX: number, keepY: number, d
     const dirY = Math.sin(angle);
     const perpX = -dirY;
     const perpY = dirX;
-    const run = gate + spawn * lengths[i];
+    const run = gate + spawn;
     const span = run - gate;
     // Amplitude relative to the OUTSIDE stretch. The old 0.26 × run was most of
     // the road length, so the sine doubled back and drew teardrops instead of

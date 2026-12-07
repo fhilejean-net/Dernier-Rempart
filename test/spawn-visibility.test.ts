@@ -12,6 +12,8 @@ import {
   visibleGroundRadius,
 } from '../src/data/spawn-visibility';
 import { ELEVATION_DEG, LOOK_DROP } from '../src/render/camera-frame';
+import { SPAWN_BOOST_LEAD } from '../src/data/spawn-visibility';
+import { ENEMIES } from '../src/data/enemies';
 
 const KEEP = { x: 912, y: 912 };
 
@@ -94,13 +96,33 @@ describe('I2 — apparition hors du champ de vision', () => {
     }
   });
 
+  it('vague 1 : au moins 25 s entre l’apparition et la porte, boost compris', () => {
+    // The real walk, not the 1× upper bound: an enemy outside the field marches
+    // at 2.5× and eases back 120 u before the edge. Integrating the boost along
+    // the road is what the player actually waits.
+    const worldSize = 1600;
+    const dungeon = 1;
+    const radius = visibleGroundRadius(1280, 720, 1);
+    for (const lane of approachLanes(worldSize, KEEP.x, KEEP.y, dungeon)) {
+      let seconds = 0;
+      for (let i = 1; i < lane.points.length; i++) {
+        const a = lane.points[i - 1];
+        const b = lane.points[i];
+        const mid = Math.hypot((a.x + b.x) / 2 - KEEP.x, (a.y + b.y) / 2 - KEEP.y);
+        const speed = ENEMIES.bandit.speed * offscreenSpeedBoost(mid, radius, SPAWN_BOOST_LEAD);
+        seconds += Math.hypot(b.x - a.x, b.y - a.y) / speed;
+      }
+      expect(seconds, `${lane.id} : ${seconds.toFixed(1)} s avec boost`).toBeGreaterThanOrEqual(25);
+    }
+  });
+
   it('vague 1 : au moins 25 s entre l’apparition et la porte', () => {
     // The opening wave walks at its real speed (no off-screen boost), so the
     // road length divided by the enemy speed is the time the player has.
     const worldSize = 1600;
     const dungeon = 1;
     const lanes = approachLanes(worldSize, KEEP.x, KEEP.y, dungeon);
-    const banditSpeed = 58;
+    const banditSpeed = ENEMIES.bandit.speed;
     for (const lane of lanes) {
       let length = 0;
       for (let i = 1; i < lane.points.length; i++) {

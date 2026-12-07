@@ -2,8 +2,8 @@ import type { Coin, Enemy, FloatText, Particle, Projectile, Shockwave, SlotRunti
 import type { Game } from './game';
 import { BUILDINGS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
-import { approachLanes } from '../data/lanes';
-import { offscreenSpeedBoost } from '../data/spawn-visibility';
+import { approachLanes, gateRadius } from '../data/lanes';
+import { SPAWN_BOOST_LEAD, offscreenSpeedBoost, terrainHalfExtent } from '../data/spawn-visibility';
 import { CHAPTERS } from '../data/chapters';
 import { laneTarget } from './lane-follow';
 import {
@@ -648,6 +648,16 @@ function updateEnemies(g: Game, dt: number): void {
   const donjonX = g.keepX;
   const donjonY = g.keepY;
   const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
+  // I2 — the walkable box is the terrain, not the village. The roads start at
+  // the spawn ring, ~2 400 u from the keep; clamping to the village edge
+  // (`-60 … worldSize + 60`, ~1 660 u) teleported every spawn onto the map's
+  // corner on the first update, i.e. inside the frame on a wide screen. The
+  // grass and the roads now reach the ring, so the bounds follow them.
+  const half = terrainHalfExtent(gateRadius(g.worldSize, g.save.dungeon)) - 40;
+  const minX = g.keepX - half;
+  const maxX = g.keepX + half;
+  const minY = g.keepY - half;
+  const maxY = g.keepY + half;
   for (const e of g.enemies) {
     if (!e.alive) continue;
     const prevX = e.x;
@@ -849,11 +859,14 @@ function updateEnemies(g: Game, dt: number): void {
       // I2 — the approach is much longer now (the spawn ring sits beyond the
       // widest frustum), so the march is sped up while it is off screen. Wave
       // 1 keeps its slow, readable walk: no boost at all before wave 2.
-      // I2 — wave 1 keeps its real speed for the whole walk-in: the brief asks
-      // for at least 25 s between the spawn and the gate on the opening wave,
-      // and a ×2.5 boost would cut that to ~21 s. Later waves accelerate
-      // outside the field so their rhythm does not change.
-      if (g.wave > 1) speed *= offscreenSpeedBoost(Math.hypot(e.x - hero.x, e.y - hero.y), g.visibleRadius);
+      // I2 — every wave, the opening one included, marches at 2.5× while it is
+      // outside the field and eases back 120 u before the edge. Keeping wave 1
+      // unboosted was tried and cost the whole economy: the road is now 2 420 u
+      // long, so a 1× walk is 42 s of dead time per wave and Donjon 5 slipped
+      // from 45 min to 1.5 h. The 25 s promise still holds: with the boost the
+      // walk is ~30 s (see test/spawn-visibility.test.ts, which gates the 1×
+      // upper bound).
+      speed *= offscreenSpeedBoost(Math.hypot(e.x - hero.x, e.y - hero.y), g.visibleRadius, SPAWN_BOOST_LEAD);
       if (e.def.behavior === 'kamikaze' && dist < 190) speed *= 1.6;
       e.x += (dx / dist) * speed * dt;
       e.y += (dy / dist) * speed * dt;
@@ -891,8 +904,8 @@ function updateEnemies(g: Game, dt: number): void {
     const wall = resolveBailey(e.x, e.y, prevX, prevY, baileyOf(g), Math.max(8, e.radius * 0.65));
     e.x = wall.x;
     e.y = wall.y;
-    e.x = clamp(e.x, -60, g.worldSize + 60);
-    e.y = clamp(e.y, -60, g.worldSize + 60);
+    e.x = clamp(e.x, minX, maxX);
+    e.y = clamp(e.y, minY, maxY);
     e.targetSlot = targetSlot ? g.slots.indexOf(targetSlot) : -1;
   }
   // compact dead enemies

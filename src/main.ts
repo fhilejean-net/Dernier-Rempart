@@ -1,5 +1,6 @@
 import './style.css';
 import { Game } from './game/game';
+import { updateWorld } from './game/world';
 import { Renderer } from './render/renderer';
 import { UI } from './ui/ui';
 import { loadSave, persistSave } from './core/save';
@@ -530,6 +531,12 @@ window.visualViewport?.addEventListener('scroll', onResize);
     const enemy = game.enemies[game.enemies.length - 1];
     if (enemy) enemy.spawnT = 0;
   }
+  // The spawn point alone is not the truth: one simulation step runs the
+  // clamp, crowd separation and lane steering, i.e. exactly what the player
+  // sees one frame after a wave spawns. I2's first capture reported the raw
+  // spawn and missed that the village clamp was dragging every body back to
+  // the map's corner; this hook no longer can.
+  updateWorld(game, 1 / 60);
   renderer.forceSync(game);
   return game.enemies.map((enemy) => {
     const screen = renderer.projectPoint(enemy.x, 0, enemy.y);

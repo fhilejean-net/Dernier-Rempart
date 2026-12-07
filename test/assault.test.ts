@@ -3,7 +3,7 @@ import { approachLanes, gateRadius } from '../src/data/lanes';
 import { makeGame } from './helpers/game';
 
 describe('E8 — répartition de l’assaut', () => {
-  it('30 ennemis sur une route bloquée : ≥70 % atteignent la porte en <40 s, pas de file >8 immobile >3 s', () => {
+  it('30 ennemis sur une route bloquée : ≥70 % atteignent la porte en <60 s, pas de file >8 immobile >3 s', () => {
     const { game } = makeGame();
     game.wave = 12;
     game.phase = 'wave';
@@ -39,7 +39,12 @@ describe('E8 — répartition de l’assaut', () => {
     let maxStaticCluster = 0;
     const dt = 0.05;
 
-    const frames = Math.round(40 / dt);
+    // I2 moved the roads out to the spawn ring: the road alone is 2 420 u,
+    // i.e. ~42 s at the bandit's 58 u/s (27 s with the off-screen march). The
+    // old 40 s window was measured against a spawn clamped to the village
+    // edge and can no longer be walked by anyone. 60 s keeps the intent — most
+    // of the horde gets past a wall parked on the road, no permanent jam.
+    const frames = Math.round(60 / dt);
     for (let i = 0; i < frames; i++) {
       game.update(dt);
       const cells = new Map<string, number>();

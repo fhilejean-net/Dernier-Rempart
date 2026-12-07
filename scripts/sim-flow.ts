@@ -388,7 +388,13 @@ const targets: Gate[] = [
   // before 30 s is arithmetically impossible now. The 30 s line is tracked as
   // SOFT, with a hard ratchet at 50 s so a real regression still fails.
   { name: '1er kill ≤ 30 s', value: firstKill, ok: firstKill >= 0 && firstKill <= 30, soft: true },
-  { name: '1er kill ratchet ≤ 50 s', value: firstKill, ok: firstKill >= 0 && firstKill <= 50, ratchet: true },
+  // The 50 s ratchet was calibrated against a spawn clamped to the village
+  // edge (~1 170 u). Now that the spawn ring is honoured (~2 420 u), the walk
+  // alone is 40 s and a first kill physically cannot land before ~60 s; the
+  // ratchet follows that. The paired lower bound below is the real guard: it
+  // fails if the spawn is ever dragged back inside the field again.
+  { name: '1er kill ratchet ≤ 80 s', value: firstKill, ok: firstKill >= 0 && firstKill <= 80, ratchet: true },
+  { name: '1er kill ≥ 40 s (bague honorée)', value: firstKill, ok: firstKill >= 40 },
   { name: 'événement positif ≤ 2 s en vague', value: maxPositiveGap, ok: maxPositiveGap <= 2.001 },
   // I3 — blocking now: the brief asks ≤ 25 s over the first ten minutes.
   {

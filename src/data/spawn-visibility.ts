@@ -99,16 +99,27 @@ export function terrainHalfExtent(baileyRadius: number): number {
 }
 
 /**
+ * How far past the visible edge the 2.5× march begins.
+ *
+ * Boosting right up to the edge made the walk from the ring 22.7 s on the
+ * shortest road — under the 25 s the brief asks for — and a 1× walk instead
+ * cost the economy a whole hour of Donjon 5. The lead buys the time back at
+ * the end of the road, where the player is looking, without touching the
+ * rhythm inside the field.
+ */
+export const SPAWN_BOOST_LEAD = 600;
+
+/**
  * Speed multiplier while an enemy is outside the field of view.
  *
  * The approach must feel the same as before even though the enemy starts much
- * further away, so it marches at 2.5× until the edge of the screen and eases
- * back to 1× over 160 units — a deceleration, never an acceleration, so the
- * player cannot read it as a speed-up.
+ * further away, so it marches at 2.5× until `lead` units past the edge of the
+ * screen and eases back to 1× over 160 units — a deceleration, never an
+ * acceleration, so the player cannot read it as a speed-up.
  */
-export function offscreenSpeedBoost(distanceToCamera: number, visibleRadius: number): number {
-  const start = visibleRadius - 40;
-  const end = visibleRadius + 120;
+export function offscreenSpeedBoost(distanceToCamera: number, visibleRadius: number, lead = 0): number {
+  const start = visibleRadius - 40 + lead;
+  const end = visibleRadius + 120 + lead;
   if (distanceToCamera <= start) return 1;
   if (distanceToCamera >= end) return 2.5;
   const t = (distanceToCamera - start) / (end - start);

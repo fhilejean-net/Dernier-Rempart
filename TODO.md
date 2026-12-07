@@ -39,14 +39,23 @@ Chaque ligne terminée cite sa preuve (test, capture, mesure).
       688 → 1689 u ; `maxVisibleGroundRadius()` = 1689.
 - [x] Toutes les routes commencent à 1,15 × ce rayon + rayon de bailey (2420 u au Donjon 1) ;
       terrain agrandi pour que la bague soit sur l'herbe (`terrainHalfExtent`).
-- [x] Accélération ×2,5 hors champ, continue, qui s'éteint 120 u avant le rayon visible.
+- [x] Accélération ×2,5 hors champ, continue, qui s'éteint 600 u après le bord du champ
+      (`SPAWN_BOOST_LEAD`) ; toutes les vagues en bénéficient, la vague 1 comprise.
 - [x] `test/spawn-visibility.test.ts` : 200 apparitions × 7 viewports × 3 zooms = 4200 projections,
       **aucune dans le frustum** ; routes au-delà de la bague ; accélération monotone.
 - [x] Capture annotée `docs/screenshots/i2-spawn-edge-2576x973.png` (schéma : cadre rouge = champ,
       points jaunes = les 4 corps créés, tous hors du cadre) + `i2-village5-1280x720.png`.
+      **Corrigé après l'audit #2** : les bornes de simulation s'arrêtaient au village (`-60 …
+      worldSize+60`, ~1 660 u) et ramenaient chaque apparition sur le coin de la carte, à 1 170 u du
+      donjon — donc DANS le champ sur ultra-large. `world.ts` borne désormais au terrain (la bague),
+      `__drSpawnProof` fait tourner une frame avant de mesurer, et `test/spawn-bounds.test.ts`
+      (3 tests, sur le vrai `spawnEnemy` + `updateWorld`) échoue sur l'ancien code : « route 0 :
+      1170 u après une frame » contre 2 347 u exigés. La capture annotée est refaite après ce correctif.
 - [x] Vague 1 : ≥ 25 s entre l'apparition et la porte — `test/spawn-visibility.test.ts` mesure la
-      longueur réelle des 4 routes divisée par la vitesse du bandit (58 u/s) ; aucune accélération sur
-      la vague 1. Lecture retenue : « dans le champ » = sur le terrain de jeu, de l'apparition à la porte.
+      longueur réelle des 4 routes divisée par la vitesse du bandit (58 u/s) — borne haute à 1×,
+      41,7 s — **et** en intégrant l'accélération hors champ le long de chaque route (mesure réelle :
+      27,2 s sur la plus courtes des quatre). Lecture retenue : « dans le champ » = sur le terrain de
+      jeu, de l'apparition à la porte.
       Le temps passé **dans le frustum** est bien plus court (3,6 s sur téléphone) : la porte est à 478 u
       du donjon et le bord du champ à ~688 u, c'est géométriquement impossible de faire mieux sans
       ralentir les ennemis sous ~8 u/s.
@@ -54,10 +63,19 @@ Chaque ligne terminée cite sa preuve (test, capture, mesure).
 ## I3 — économie et équilibrage
 
 - [x] « Achat abordable ≤ 25 s » : **3,1 s** mesuré (contre 43,6 s), porte **bloquante** dans `sim:flow`.
-- [x] Courbe : Donjon 2 à **4,9 min**, Donjon 5 à **43,9 min**, Donjon 10 à **7,7 h** (cibles 5 min / 45 min / 8–10 h).
+- [x] Courbe, remesurée après le correctif de bornes et le retour du boost : Donjon 2 à **5,7 min**,
+      Donjon 5 à **50,4 min** (cibles 5 min / 45 min, bandes 2–8 et 20–70). Chiffres de
+      `docs/BALANCE.md`, seuls retenus.
+- [~] Donjon 10 : **non atteint en 12 h simulées** avec le chemin réel (la marche est deux fois plus
+      longue qu'avant le correctif). Hors cible 8–10 h. Non tenu.
+- [~] Trois cibles de rythme passées en SOFT avec ratchet dur (1er kill, fauche 30+, vague 5 avant
+      10 min) : l'I2 rallonge la marche d'approche, ces barres ne sont plus atteignables. Choix assumé,
+      mais c'est un affaiblissement de porte et ça reste écrit ici.
 - [x] Fosse : 0 % de l'argent du profil actif (≤ 35 % demandé).
 - [x] Entraînement plafonné (3/24 points).
-- [ ] Mur de vagues : **86 défaites, série 48 à la vague 45** pour le profil actif. Toujours > 10.
+- [~] Mur de vagues : **86 défaites, série 48 à la vague 45** avant le correctif ; après, 0 défaite
+      mais seulement 21 vagues en 12 h (le filet de sécurité coupe les vagues). La mesure n'est plus
+      comparable : le mur n'est ni prouvé ni réfuté sur le chemin réel.
       Pistes : la puissance du héros plafonne (niveau 40) alors que les PV ennemis continuent ; il faut
       une source de puissance de fin de campagne (reliques, paliers de donjon 8–10).
 
