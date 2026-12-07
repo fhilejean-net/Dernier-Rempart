@@ -279,7 +279,7 @@ export class Renderer {
     // Long, soft shadows: the key sits low, and the fill keeps them blue
     // instead of black. A 2048 map over the bailey is enough at this angle.
     this.sun.shadow.intensity = 0.72;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(4096, 4096);
     // The bounds are refitted to the visible ground on the first frame
     // (fitShadowBox); this is a sane box for the frames before that.
     this.sun.shadow.camera.left = -this.shadowHalf;
@@ -669,7 +669,11 @@ export class Renderer {
     const medium = q >= 0.7;
     this.renderer.shadowMap.enabled = medium;
     this.sun.castShadow = medium;
-    const shadowSize = this.coarse ? (medium ? 1024 : 512) : high ? 2048 : medium ? 1536 : 512;
+    // High tier doubles the map: the penumbra is ~5 texels wide, and at 2048
+    // over a ~1 280 u box it measured 5.4 px on the WebKit runner — over the
+    // 5 px ceiling. 4096 halves the texel, lands ~2.4 px and costs 64 MB of
+    // depth only on the high tier (mobile/coarse stays at 1024).
+    const shadowSize = this.coarse ? (medium ? 1024 : 512) : high ? 4096 : medium ? 1536 : 512;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     // three only allocates the shadow map once: without dropping it here a
     // quality change would keep the old resolution while the texel-size maths
