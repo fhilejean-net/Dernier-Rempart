@@ -46,9 +46,9 @@ async function ensureServer() {
  * contains the real frame plus the marks, with no post-processing of the
  * render.
  */
-async function annotate(page, points, footprint, width, height) {
+async function annotate(page, points, footprint, width, height, keep) {
   await page.evaluate(
-    ({ points, footprint, width, height }) => {
+    ({ points, footprint, width, height, keep }) => {
       const root = document.createElement('div');
       root.id = 'spawn-proof';
       root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:99999';
@@ -60,11 +60,19 @@ async function annotate(page, points, footprint, width, height) {
       label.style.cssText =
         'position:absolute;left:16px;top:70px;background:rgba(12,10,8,.86);color:#ffe9b8;font:600 18px/1.2 system-ui;padding:8px 12px;border-radius:8px;border:1px solid #8a6a3a';
       root.appendChild(label);
-      // Off-screen marks: an arrow on the frame edge pointing at each body.
+      // Off-screen marks: each label sits where the line from the frame centre
+      // to its body crosses the frame edge. Clamping the raw coordinates (the
+      // old code) piled four labels onto the same corner.
       for (let i = 0; i < points.length; i++) {
         const p = points[i];
-        const cx = Math.max(24, Math.min(width - 24, p.screenX));
-        const cy = Math.max(24, Math.min(height - 24, p.screenY));
+        const dx = p.screenX - width / 2;
+        const dy = p.screenY - height / 2;
+        const scale = Math.min(
+          Math.abs(dx) > 1e-3 ? (width / 2 - 26) / Math.abs(dx) : Infinity,
+          Math.abs(dy) > 1e-3 ? (height / 2 - 26) / Math.abs(dy) : Infinity,
+        );
+        const cx = width / 2 + dx * Math.min(1, scale) + (i - 1.5) * 0;
+        const cy = height / 2 + dy * Math.min(1, scale);
         const mark = document.createElement('div');
         mark.textContent = `▲ route ${i + 1}`;
         mark.style.cssText = `position:absolute;left:${cx}px;top:${cy}px;transform:translate(-50%,-50%);color:#ffd166;font:700 14px/1 system-ui;text-shadow:0 1px 2px #000;white-space:nowrap`;
@@ -81,7 +89,6 @@ async function annotate(page, points, footprint, width, height) {
       panel.appendChild(canvas);
       root.appendChild(panel);
       const ctx = canvas.getContext('2d');
-      const keep = { x: 912, y: 912 };
       const all = [...footprint.points, ...points, keep];
       const minX = Math.min(...all.map((p) => p.x)) - 120;
       const maxX = Math.max(...all.map((p) => p.x)) + 120;
@@ -115,7 +122,7 @@ async function annotate(page, points, footprint, width, height) {
       ctx.fillText('vue du dessus — cadre rouge = champ', 12, 28);
       document.body.appendChild(root);
     },
-    { points, footprint, width, height },
+    { points, footprint, width, height, keep },
   );
 }
 
@@ -141,9 +148,14 @@ try {
       const footprint = await page.evaluate(() => window.__drFrameFootprint());
       await page.waitForTimeout(600);
       await page.screenshot({ path: `${OUT}/${viewport.name}-raw.png` });
-      await annotate(page, points, footprint, viewport.width, viewport.height);
+      // The keep is read from the game, never assumed: the old script hard-coded
+      // (912, 912) while this build keeps its donjon at (912, 760).
+      const keep = await page.evaluate(() => ({ x: window.__drGame.keepX, y: window.__drGame.keepY }));
+      const visible = await page.evaluate(() => Math.round(window.__drGame.visibleRadius));
+      await annotate(page, points, footprint, viewport.width, viewport.height, keep);
       await page.screenshot({ path: `${OUT}/${viewport.name}.png` });
-      const distances = points.map((p) => Math.round(Math.hypot(p.x - 912, p.y - 912)));
+      const distances = points.map((p) => Math.round(Math.hypot(p.x - keep.x, p.y - keep.y)));
+      console.log(`donjon: ${keep.x}, ${keep.y} · rayon visible ${visible} u`);
       console.log(`spawn: ${points.length} corps, distances au donjon ${distances.join(', ')} u`);
     } else {
       await page.evaluate(() => window.__drVisual('village5'));

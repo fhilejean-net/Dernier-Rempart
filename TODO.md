@@ -43,8 +43,10 @@ Chaque ligne terminée cite sa preuve (test, capture, mesure).
       (`SPAWN_BOOST_LEAD`) ; toutes les vagues en bénéficient, la vague 1 comprise.
 - [x] `test/spawn-visibility.test.ts` : 200 apparitions × 7 viewports × 3 zooms = 4200 projections,
       **aucune dans le frustum** ; routes au-delà de la bague ; accélération monotone.
-- [x] Capture annotée `docs/screenshots/i2-spawn-edge-2576x973.png` (schéma : cadre rouge = champ,
-      points jaunes = les 4 corps créés, tous hors du cadre) + `i2-village5-1280x720.png`.
+- [x] Capture annotée `docs/screenshots/i2-spawn-edge-2576x973.png` : cadre rouge = lisière du champ ;
+      schéma en bas à droite = vue du dessus (trapèze rouge = champ, point bleu = donjon lu depuis le jeu
+      `(912, 760)`, points jaunes = les 4 corps, tous dehors). Le script imprime les distances réelles :
+      **2 454–2 573 u** pour un rayon visible de **1 193 u**. + `i2-village5-1280x720.png`.
       **Corrigé après l'audit #2** : les bornes de simulation s'arrêtaient au village (`-60 …
       worldSize+60`, ~1 660 u) et ramenaient chaque apparition sur le coin de la carte, à 1 170 u du
       donjon — donc DANS le champ sur ultra-large. `world.ts` borne désormais au terrain (la bague),

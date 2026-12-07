@@ -3,7 +3,7 @@ import type { Game } from './game';
 import { BUILDINGS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
 import { approachLanes, gateRadius } from '../data/lanes';
-import { SPAWN_BOOST_LEAD, offscreenSpeedBoost, terrainHalfExtent } from '../data/spawn-visibility';
+import { ENEMY_INSET, SPAWN_BOOST_LEAD, offscreenSpeedBoost, terrainHalfExtent } from '../data/spawn-visibility';
 import { CHAPTERS } from '../data/chapters';
 import { laneTarget } from './lane-follow';
 import {
@@ -653,7 +653,7 @@ function updateEnemies(g: Game, dt: number): void {
   // (`-60 … worldSize + 60`, ~1 660 u) teleported every spawn onto the map's
   // corner on the first update, i.e. inside the frame on a wide screen. The
   // grass and the roads now reach the ring, so the bounds follow them.
-  const half = terrainHalfExtent(gateRadius(g.worldSize, g.save.dungeon)) - 40;
+  const half = terrainHalfExtent(gateRadius(g.worldSize, g.save.dungeon)) - ENEMY_INSET;
   const minX = g.keepX - half;
   const maxX = g.keepX + half;
   const minY = g.keepY - half;

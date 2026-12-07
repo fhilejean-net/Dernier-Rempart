@@ -93,6 +93,13 @@ export function spawnDepthFor(worldSize: number, baileyRadius: number): number {
   return Math.max(Math.round(worldSize * 0.26), spawnRingDistance(baileyRadius) - baileyRadius);
 }
 
+/**
+ * Inset from the terrain edge inside which an enemy may walk. Exported so the
+ * clutter renderer and the simulation share one derivation of the walkable
+ * box instead of each keeping its own copy of the number.
+ */
+export const ENEMY_INSET = 40;
+
 /** Terrain half extent around the keep, so the ring is always on grass. */
 export function terrainHalfExtent(baileyRadius: number): number {
   return spawnRingDistance(baileyRadius) + 140;
