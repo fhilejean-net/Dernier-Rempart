@@ -11,7 +11,7 @@ import { fmt } from '../data/balance';
 import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
 import { GeoBuilder, MAT, windUniform } from './three/materials';
-import { GROWTH, KIT_FOOT, KIT_HEIGHT, kitBuilding, kitDonjon, kitGhost, campProp, collapse, kitMaterial } from './three/kit';
+import { GROWTH, KIT_FOOT, KIT_HEIGHT, gearAngle, kitBuilding, kitDonjon, kitGhost, campProp, collapse, kitMaterial } from './three/kit';
 import { buildPit, buildTrainingGround } from './three/zones';
 import { trainingUnlocked, pitUnlocked, trainingUpgradePoint, pitUpgradePoint, trainingUpgradeCost, pitUpgradeCost, upgradeTraining, upgradePit, trainingRooms } from '../game/field-zones';
 import { defenseRangeAt } from '../game/defense-range';
@@ -1965,6 +1965,10 @@ export class Renderer {
           view.group.position.x = slot.x;
           view.group.position.z = slot.y;
         }
+        // C4 — the capstans of P4+ keep turning. They live outside the merged
+        // detail mesh for exactly this reason: one small mesh, one draw call.
+        const spinners = view.group.userData.animated?.userData.spinners as THREE.Object3D[] | undefined;
+        if (spinners) for (const gear of spinners) gear.rotation.y = gearAngle(gear, this.time);
       }
       // Off-screen `!` marker, pinned to the border in the building's direction.
       let alert = this.damageAlerts.get(slot.id);

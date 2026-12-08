@@ -61,3 +61,11 @@ Départ 07:17:38Z, échéance 08:47:38Z. `[x]` fait et poussé, `[~]` partiel, `
 - Note police : dans la VM cloud, les trois @font-face passent en `error` alors que les .ttf
   se chargent en 200 et se décodent via FontFace. Les captures de cette VM n'affichent donc aucun
   texte. À reproduire sur une machine réelle avant de conclure à un bug de production.
+- [x] Villageois au travail : 14 villageois instanciés (1 draw call), quatre métiers (bûcheron ouest,
+      fermier est, mineur sud, forgeron nord), boucles de waypoints fermées et pause au poste avec
+      l'outil qui monte et descend. `test/villagers.test.ts` (5 tests) : rôles, boucles sur le terrain,
+      déplacement réel sur 2 s, posture de travail.
+- [x] Pièces mécaniques P4+ animées : cabestan séparé du mesh fusionné (1 draw call), rotation réelle
+      dans le renderer. `test/gears.test.ts` (4 tests) retrouve l'instance via `userData.animated`,
+      vérifie qu'elle n'est pas fusionnée et tourne de ~1,8 rad en 2 s. Budget de rendu inchangé au
+      palier testé (P4+ seulement).

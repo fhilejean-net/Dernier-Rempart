@@ -10,6 +10,7 @@ import { SLOTS } from '../../data/buildings';
 import { makeGrassDetailTexture, makeMeadowTexture, makeSplatTexture } from './groundTexture';
 import { ASSETS } from './assets';
 import { bakeCrowd } from './actors';
+import { villagerPlans, villagerPose, type VillagerPlan } from './villagers';
 import { zoneAnchors } from '../../game/field-zones';
 
 type ModelName = 'tree_default' | 'tree_detailed' | 'tree_cone' | 'tree_oak' | 'rock_largeA' | 'rock_largeC' | 'rock_smallA' | 'plant_bushDetailed' | 'grass' | 'stump_round';
@@ -92,7 +93,7 @@ export class Scenery {
   // A tiny crowd of villagers circles the fort: one instanced mesh, one draw
   // call, and the camp stops looking like an empty diorama.
   private villagers: THREE.InstancedMesh | null = null;
-  private villagerData: { a: number; r: number; phase: number; drift: number }[] = [];
+  private villagerPlanList: VillagerPlan[] | null = null;
   private villagerMatrix = new THREE.Matrix4();
   private villagerQuat = new THREE.Quaternion();
   private villagerPos = new THREE.Vector3();
@@ -227,37 +228,23 @@ export class Scenery {
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       this.group.add(mesh);
-      // Four little groups at the gates instead of an even ring of bollards:
-      // the camp reads as people coming and going, like the reference crowd.
-      for (let i = 0; i < 14; i++) {
-        const gate = (i % 4) * (Math.PI / 2);
-        this.villagerData.push({
-          // Flanking the gate road instead of standing on it: at ±0.13 the
-          // crowd piled onto the king's path the moment they were adult-sized.
-          a: gate + ((i % 7) - 3) * 0.24,
-          // Outside the keep's own palisade: at 92 they stood inside the
-          // courtyard and clipped the fence posts once they were adult-sized.
-          r: 124 + (i % 5) * 8 + (i % 3) * 5,
-          phase: i * 1.7,
-          drift: 0.16 + (i % 4) * 0.05,
-        });
-      }
+      // C3 — four trades at work, one instanced crowd: woodcutters west,
+      // farmers east, miners south, smiths north, each on its own closed
+      // waypoint loop with a pause at the job.
+      this.villagerPlanList = villagerPlans(cx, cz, this.worldSize);
+      mesh.count = this.villagerPlanList.length;
       this.villagers = mesh;
     }
     const mesh = this.villagers;
-    for (let i = 0; i < this.villagerData.length; i++) {
-      const v = this.villagerData[i];
-      // Milling about their gate, not marching one strict circle.
-      const wander = Math.sin(time * 0.34 + v.phase);
-      const a = v.a + wander * v.drift;
-      const r = v.r + Math.sin(time * 0.5 + v.phase * 1.3) * 7;
-      const x = cx + Math.cos(a) * r;
-      const z = cz + Math.sin(a) * r;
-      const spot = this.villagerSpots[i] ?? (this.villagerSpots[i] = { x, z });
-      spot.x = x;
-      spot.z = z;
-      this.villagerPos.set(x, Math.abs(Math.sin(time * 5.5 + v.phase)) * 1.2, z);
-      this.villagerQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a + (Math.cos(time * 0.34 + v.phase) >= 0 ? -Math.PI / 2 : Math.PI / 2));
+    const plans = this.villagerPlanList ?? (this.villagerPlanList = villagerPlans(cx, cz, this.worldSize));
+    for (let i = 0; i < plans.length; i++) {
+      const plan = plans[i];
+      const pose = villagerPose(plan, time);
+      const spot = this.villagerSpots[i] ?? (this.villagerSpots[i] = { x: pose.x, z: pose.z });
+      spot.x = pose.x;
+      spot.z = pose.z;
+      this.villagerPos.set(pose.x, pose.bob, pose.z);
+      this.villagerQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -pose.heading);
       // Adults, not dolls: at 0.64 a villager stood knee-high to the fence and
       // read as a toy next to the king. 1.25 keeps them clearly smaller than a
       // raider while still reading as people at the gate.

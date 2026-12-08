@@ -246,13 +246,34 @@ function runes(): THREE.MeshStandardMaterial {
 }
 
 /**
+ * C4 — one animated mechanical piece: a dark iron capstan (vertical axis), a
+ * single mesh, one draw call. It is built from primitives rather than the kit
+ * atlas so it stays available even when a model fails to load, and so a unit
+ * test can build it and watch it turn without a renderer.
+ */
+export function gearMesh(radius: number): THREE.Mesh {
+  const geometry = new THREE.CylinderGeometry(radius, radius * 0.92, radius * 0.55, 8, 1);
+  const material = new THREE.MeshStandardMaterial({ color: 0x3b3a36, roughness: 0.55, metalness: 0.7 });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true;
+  mesh.userData.spin = 0.9;
+  mesh.userData.scaleAudit = 'gear';
+  return mesh;
+}
+
+/** Angle of a mechanical piece at `time`, radians. Used by the renderer. */
+export function gearAngle(mesh: THREE.Object3D, time: number): number {
+  return time * Number(mesh.userData.spin ?? 0);
+}
+
+/**
  * Bolts the tier vocabulary onto the plot. Pieces come from the kit atlas so
  * the whole building still collapses to one material; the P5 channels use a
  * single shared emissive steel (one extra draw call, only at tier 5).
  * Everything stays inside the body footprint and below its roof: upgrading
  * changes the silhouette, never the volume.
  */
-function addTierDetails(holder: THREE.Group, type: BuildingType, tier: number, baseHeight: number): void {
+function addTierDetails(holder: THREE.Group, type: BuildingType, tier: number, baseHeight: number, animated?: THREE.Group): void {
   for (const piece of tierPieces(type, tier)) {
     // H — the pale stone pieces are the P4 silhouette in the data, but on the
     // real body fit they cover enough area to raise the tier's mean luminance
@@ -269,6 +290,18 @@ function addTierDetails(holder: THREE.Group, type: BuildingType, tier: number, b
         bars.add(bar);
       }
       holder.add(bars);
+      continue;
+    }
+    // P4+ « engrenages, treuils, soufflets » must move. The mechanical pieces
+    // are a separate mesh on their own holder: the rest of the detail is
+    // merged into one draw call, which freezes anything inside it.
+    if (animated && tier >= 4 && piece.kind === 'techno' && /treuil|cabestan|engrenage|mécanisme|manivelle|poulie/i.test(piece.name)) {
+      const gear = gearMesh(Math.max(2.2, baseHeight * 0.075));
+      gear.position.set(piece.x * baseHeight, baseHeight * 0.2, piece.z * baseHeight);
+      animated.add(gear);
+      const list = (animated.userData.spinners as THREE.Mesh[] | undefined) ?? [];
+      list.push(gear);
+      animated.userData.spinners = list;
       continue;
     }
     // Readable at gameplay distance without turning the plot into a junk
@@ -290,7 +323,9 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
   const root = new THREE.Group();
   const bodyHolder = new THREE.Group();
   const detailHolder = new THREE.Group();
-  root.add(bodyHolder, detailHolder);
+  const animatedHolder = new THREE.Group();
+  root.add(bodyHolder, detailHolder, animatedHolder);
+  root.userData.animated = animatedHolder;
   const baseHeight = HEIGHT[type] ?? 44;
   const growth = GROWTH[Math.max(0, Math.min(GROWTH.length - 1, tier - 1))];
   const model = MODEL[type] ?? 'building_home_A_blue';
@@ -448,7 +483,7 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
   }
   // E3: the aggressive/technological vocabulary is cumulative and specific to
   // the building type (see docs/TIERS.md and tierDetails.ts).
-  addTierDetails(detailHolder, type, tier, baseHeight);
+  addTierDetails(detailHolder, type, tier, baseHeight, animatedHolder);
   // Every attachment shares one soot-darkened copy of the kit atlas: tiers
   // get more metal and less bright plaster, and it costs one extra draw call
   // per intact building instead of one material per prop.
