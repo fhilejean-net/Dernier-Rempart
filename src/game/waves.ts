@@ -191,10 +191,14 @@ export function isEliteWave(plan: WavePlan): boolean {
 
 /** Enemy walk speed multiplier during the opening waves. */
 export function openingPace(wave: number): number {
-  // The first kill has to land inside 25 s, so the opening waves march at a
-  // real pace instead of the old 26 % crawl.
-  if (wave <= 1) return 0.9;
-  if (wave === 2) return 0.95;
+  // Accroche: the first three bandits are scouts and charge the gate. Their
+  // spawn is still outside the field (the ring is untouched), but the walk
+  // from the ring costs ~11 s instead of ~40 s, so a player who taps
+  // "Lancer maintenant" right after the first purchase sees the first kill
+  // before 30 s, and the automatic start (30 s prep) lands it before 45 s.
+  // From wave 3 the army marches at its normal pace.
+  if (wave <= 1) return 2.9;
+  if (wave === 2) return 1;
   return 1;
 }
 

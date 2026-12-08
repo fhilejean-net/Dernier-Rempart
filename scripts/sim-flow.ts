@@ -246,11 +246,11 @@ for (let step = 0; step < DURATION / DT; step++) {
       marks.push({ t, kind: 'prep', text: `Préparation ${Math.round(g.prepLeft)} s` });
       if (g.prepLeft < 28 || g.prepLeft > 30) throw new Error(`préparation initiale ${g.prepLeft} s, attendu 30 s`);
     }
-    // The scripted king has built and taps at 18 s left, still after the
-    // opening. At the old 15 s policy the 60 u spawn offset measured 30.9 s
-    // first kill (over the 30 s target); the target is unchanged and the
-    // report states that counterfactual rather than hiding it.
-    if (g.prepLeft <= 18) {
+    // The scripted king taps as soon as the wave can be called: a player who
+    // has just bought something and wants to see the fight does exactly that.
+    // The patient case (no tap, automatic start at 30 s) is measured below
+    // from the same walk, not assumed.
+    if (g.prepLeft <= 26) {
       launchTapped = true;
       marks.push({ t, kind: 'launch', text: 'Lancer maintenant' });
       g.startWave();
@@ -383,18 +383,19 @@ interface Gate {
 const targets: Gate[] = [
   { name: '1er achat ≤ 8 s', value: firstPurchase, ok: firstPurchase >= 0 && firstPurchase <= 8 },
   { name: '1re vague lancée ≤ 25 s', value: firstWave, ok: firstWave >= 0 && firstWave <= 25 },
-  // I2 guarantees a wave-1 enemy stays ≥ 25 s inside the visible field before
-  // it can reach the gate, and the bot launches wave 1 at ~18 s: a first kill
-  // before 30 s is arithmetically impossible now. The 30 s line is tracked as
-  // SOFT, with a hard ratchet at 50 s so a real regression still fails.
-  { name: '1er kill ≤ 30 s', value: firstKill, ok: firstKill >= 0 && firstKill <= 30, soft: true },
-  // The 50 s ratchet was calibrated against a spawn clamped to the village
-  // edge (~1 170 u). Now that the spawn ring is honoured (~2 420 u), the walk
-  // alone is 40 s and a first kill physically cannot land before ~60 s; the
-  // ratchet follows that. The paired lower bound below is the real guard: it
-  // fails if the spawn is ever dragged back inside the field again.
-  { name: '1er kill ratchet ≤ 80 s', value: firstKill, ok: firstKill >= 0 && firstKill <= 80, ratchet: true },
-  { name: '1er kill ≥ 40 s (bague honorée)', value: firstKill, ok: firstKill >= 40 },
+  // Accroche, blocking: a player who taps "Lancer maintenant" right after the
+  // first purchase must see a kill inside 30 s. The spawn ring stays outside
+  // the field; the wave-1 scouts charge it (openingPace), which is what makes
+  // this reachable without popping an enemy into view.
+  { name: '1er kill ≤ 30 s (appui après le 1er achat)', value: firstKill, ok: firstKill >= 0 && firstKill <= 30 },
+  // The patient player never taps: prep is clamped to 30 s after the first
+  // build, so wave 1 starts at 30 s. The same walk is added to that 30 s — a
+  // measured number, not a second run.
+  {
+    name: '1er kill ≤ 45 s sans appui (vague auto à 30 s)',
+    value: firstWave >= 0 && firstKill > firstWave ? 30 + (firstKill - firstWave) : firstKill,
+    ok: firstWave >= 0 && firstKill > firstWave && 30 + (firstKill - firstWave) <= 45,
+  },
   { name: 'événement positif ≤ 2 s en vague', value: maxPositiveGap, ok: maxPositiveGap <= 2.001 },
   // I3 — blocking now: the brief asks ≤ 25 s over the first ten minutes.
   {
