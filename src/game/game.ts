@@ -1426,11 +1426,13 @@ export class Game {
     if (!Number.isFinite(dtRaw) || dtRaw <= 0) return;
     const dt0 = Math.min(0.05, Math.max(0, dtRaw));
     // E5: resuming runs a real 3 s countdown before the world moves again.
-    // The countdown is decremented once per rendered frame in main.ts (`dt`
-    // there): counting it here, in fixed simulation steps, made a slow device
-    // burn up to 1.2 s of it per frame, so the promised three seconds lasted
-    // a third of a second on a phone.
-    if (this.resumeIn > 0) return;
+    // The frame loop in main.ts counts it once per frame, in wall time, and
+    // skips the fixed-step loop meanwhile; this branch keeps direct callers
+    // (unit tests, tools) working.
+    if (this.resumeIn > 0) {
+      this.resumeIn = Math.max(0, this.resumeIn - dt0);
+      return;
+    }
     this.totalPlaytime += dt0;
     if (this.cardDelay > 0) {
       // A real 0.5 s beat: the world stops, then three cards slide in.

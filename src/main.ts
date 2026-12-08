@@ -672,9 +672,13 @@ function frame(now: number): void {
   try {
     dt = Math.min(1.2, Math.max(0, (now - last) / 1000));
     last = now;
-    // Wall-clock resume countdown: three real seconds, whatever the frame rate.
-    if (!game.paused && game.resumeIn > 0) game.resumeIn = Math.max(0, game.resumeIn - dt);
-    if (!game.paused) {
+    if (!game.paused && game.resumeIn > 0) {
+      // Wall-clock resume countdown: three real seconds, whatever the frame
+      // rate, and no simulation step at all while it runs. Counting it in the
+      // fixed steps below made a slow device burn 1.2 s of it per frame.
+      game.resumeIn = Math.max(0, game.resumeIn - dt);
+      accumulator = 0;
+    } else if (!game.paused) {
       // I2 — the horde's off-screen speed depends on how far the current
       // camera really sees; the renderer knows the viewport and the zoom.
       game.visibleRadius = renderer.visibleRadiusNow();
