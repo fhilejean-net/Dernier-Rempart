@@ -78,6 +78,37 @@ function dashedRingTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * A ring of 18 solid arcs (12° drawn, 8° gap) in unit coordinates. It reads as
+ * dashed at any distance, unlike a 1 px WebGL line, which disappears on a
+ * phone. Scaled to the wanted radius by the mesh transform.
+ */
+function dashedRingGeometry(): THREE.BufferGeometry {
+  const arcs = 18;
+  const fill = (Math.PI * 2 * 12) / 360;
+  const gap = (Math.PI * 2) / arcs;
+  const inner = 0.972;
+  const outer = 1;
+  const positions: number[] = [];
+  for (let i = 0; i < arcs; i++) {
+    const a0 = i * gap;
+    const a1 = a0 + fill;
+    const quad = [
+      [inner * Math.cos(a0), inner * Math.sin(a0)],
+      [outer * Math.cos(a0), outer * Math.sin(a0)],
+      [outer * Math.cos(a1), outer * Math.sin(a1)],
+      [inner * Math.cos(a0), inner * Math.sin(a0)],
+      [outer * Math.cos(a1), outer * Math.sin(a1)],
+      [inner * Math.cos(a1), inner * Math.sin(a1)],
+    ];
+    for (const [x, y] of quad) positions.push(x, 0, y);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export class Renderer {
   canvas: HTMLCanvasElement;
   renderer: THREE.WebGLRenderer;
@@ -156,6 +187,10 @@ export class Renderer {
   private trainingRoomCount = -1;
   /** G — firing radius of the defence plot whose circle holds the hero. */
   private rangeRing: THREE.Mesh | null = null;
+  /** Dashed ring of the reach the NEXT tier would give, same plot. */
+  private nextRangeRing: THREE.Mesh | null = null;
+  /** "12 → 15" label pinned above the plot while the range rings show. */
+  private rangeLabel: HTMLElement | null = null;
   private trainingAnimated: THREE.Object3D[] = [];
   private pitGroup: THREE.Group | null = null;
   private pitLevel = 0;
@@ -566,6 +601,21 @@ export class Renderer {
     this.rangeRing.visible = false;
     this.rangeRing.userData.scaleAudit = null;
     this.scene.add(this.rangeRing);
+    // The next tier's reach: 18 arcs, so the shape reads as dashed even on a
+    // phone where a 1 px WebGL line would vanish. Same colour family, the
+    // difference is the shape, not the hue.
+    this.nextRangeRing = new THREE.Mesh(
+      dashedRingGeometry(),
+      new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
+    );
+    this.nextRangeRing.rotation.x = -Math.PI / 2;
+    this.nextRangeRing.position.y = 1.28;
+    this.nextRangeRing.visible = false;
+    this.scene.add(this.nextRangeRing);
+    this.rangeLabel = document.createElement('div');
+    this.rangeLabel.className = 'range-next-label';
+    this.rangeLabel.style.opacity = '0';
+    this.arrowsRoot?.appendChild(this.rangeLabel);
     this.vignette = document.getElementById('vignette');
     this.resize();
     this.scenery.whenReady(() => {
@@ -1493,6 +1543,8 @@ export class Renderer {
     const view = defenseRangeAt(g, g.hero.x, g.hero.y);
     if (!view) {
       ring.visible = false;
+      if (this.nextRangeRing) this.nextRangeRing.visible = false;
+      if (this.rangeLabel) this.rangeLabel.style.opacity = '0';
       return;
     }
     ring.visible = true;
@@ -1501,6 +1553,26 @@ export class Renderer {
     const material = ring.material as THREE.MeshBasicMaterial;
     material.color.set(view.color);
     material.opacity = 0.5 + Math.sin(this.time * 3.2) * 0.1;
+    const next = this.nextRangeRing;
+    if (next) {
+      next.visible = view.nextRange !== null;
+      if (view.nextRange !== null) {
+        next.position.set(view.x, 1.28, view.y);
+        next.scale.setScalar(view.nextRange);
+        (next.material as THREE.MeshBasicMaterial).color.set(view.color);
+      }
+    }
+    const label = this.rangeLabel;
+    if (label) {
+      if (view.nextRange === null) {
+        label.style.opacity = '0';
+      } else {
+        const p = this.project(view.x, view.y, 150);
+        label.textContent = `${Math.round(view.range)} → ${Math.round(view.nextRange)}`;
+        label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+        label.style.opacity = p.visible ? '1' : '0';
+      }
+    }
   }
 
   private syncZones(g: Game, dt: number): void {

@@ -1,6 +1,6 @@
 import type { Coin, Enemy, FloatText, Particle, Projectile, Shockwave, SlotRuntime, Soldier } from '../types';
 import type { Game } from './game';
-import { BUILDINGS, buildingStats } from '../data/buildings';
+import { BUILDINGS, SOLDIER_ENGAGE_RADIUS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
 import { approachLanes, gateRadius } from '../data/lanes';
 import { ENEMY_INSET, SPAWN_BOOST_LEAD, offscreenSpeedBoost, terrainHalfExtent } from '../data/spawn-visibility';
@@ -603,7 +603,7 @@ function updateSoldiers(g: Game, dt: number): void {
       spawnParticle(g, s.x, s.y, 0, -50, '#c9c2b0', 'dust', 0.5, 4);
       continue;
     }
-    const enemies = g.spatial.query(s.x, s.y, 460);
+    const enemies = g.spatial.query(s.x, s.y, SOLDIER_ENGAGE_RADIUS);
     if (!enemies.length) {
       const slot = g.slots[s.slotId];
       if (slot) {

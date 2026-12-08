@@ -2091,3 +2091,22 @@ body.power-save .hud-vignette { display: none; }
   font: 600 14px 'Cinzel', Georgia, serif;
   cursor: pointer;
 }
+
+/* C5 — "12 → 15": the current reach and the reach the next tier would give.
+   Above the plot, readable on a phone, hidden when the building is at max. */
+.range-next-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(24, 18, 10, 0.82);
+  border: 1px solid rgba(255, 224, 160, 0.7);
+  color: #ffe9b0;
+  font: 700 13px 'Cinzel', Georgia, serif;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.15s linear;
+  z-index: 5;
+}

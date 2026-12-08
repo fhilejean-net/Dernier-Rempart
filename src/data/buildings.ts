@@ -1,6 +1,13 @@
 import type { BuildingCat, BuildingType, L10n, SlotDef } from '../types';
 import { tierCap, upgradeCost } from './balance';
 
+/**
+ * Radius at which barracks soldiers look for a target, in world units. It is
+ * used by `updateSoldiers` and drawn as the barracks' defence ring, so the
+ * circle the player sees is the circle the soldiers actually use.
+ */
+export const SOLDIER_ENGAGE_RADIUS = 460;
+
 export interface BranchDef {
   id: string;
   name: L10n;

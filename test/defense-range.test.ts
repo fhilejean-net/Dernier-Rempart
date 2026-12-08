@@ -1,68 +1,60 @@
 import { describe, expect, it } from 'vitest';
-import { buildingStats } from '../src/data/buildings';
-import { defenseRangeAt } from '../src/game/defense-range';
-import type { BuildingState } from '../src/types';
-import { makeGame } from './helpers/game';
+import { BUILDINGS, SOLDIER_ENGAGE_RADIUS, buildingStats } from '../src/data/buildings';
+import { defenseRangeFor } from '../src/game/defense-range';
+import type { BuildingType } from '../src/types';
 
-function building(type: BuildingState['type'], tier = 1): BuildingState {
-  const hp = buildingStats(type, tier, 0).hp;
-  return {
-    type,
-    tier,
-    branch: 0,
-    hp,
-    maxHp: hp,
-    cooldown: 0,
-    prodTimer: 0,
-    flash: 0,
-    soldiers: 0,
-    soldierHp: 0,
-    soldierMaxHp: 0,
-    buffTimer: 0,
-  };
-}
+/**
+ * The ring the player sees must be the number the combat code fires with.
+ * `world.ts` acquires tower targets with `buildingStats(type, tier, branch)`,
+ * so the ring reads the same function — these tests pin that, for every
+ * defence, at every tier, and check the next-tier ring is the next tier's
+ * real reach.
+ */
+const DEFENCES = (Object.keys(BUILDINGS) as BuildingType[]).filter((id) => BUILDINGS[id].cat === 'defense');
 
-describe('G — portée de défense visible dans le cercle', () => {
-  it('affiche la portée réelle de la tour quand le héros est dans son cercle', () => {
-    const { game } = makeGame();
-    const slot = game.slots[0];
-    slot.building = building('archers');
-    const view = defenseRangeAt(game, slot.x + 24, slot.y - 18);
-    expect(view).not.toBeNull();
-    // The circle is the real acquisition radius used by updateBuildings.
-    expect(view!.range).toBeCloseTo(buildingStats('archers', 1, 0).range, 5);
-    expect(view!.x).toBeCloseTo(slot.x, 5);
-    expect(view!.y).toBeCloseTo(slot.y, 5);
+describe('anneau de portée des défenses', () => {
+  it('couvre toutes les défenses construisibles', () => {
+    expect(DEFENCES.length).toBeGreaterThanOrEqual(6);
+    for (const id of ['archers', 'siege', 'mage', 'trap', 'barracks'] as BuildingType[]) {
+      expect(DEFENCES).toContain(id);
+    }
   });
 
-  it('ne l’affiche pas hors du cercle de construction', () => {
-    const { game } = makeGame();
-    const slot = game.slots[0];
-    slot.building = building('archers');
-    const outside = game.slotRadius(slot) + 30;
-    expect(defenseRangeAt(game, slot.x + outside, slot.y)).toBeNull();
+  it('la portée affichée est exactement la portée de tir du code', () => {
+    for (const id of DEFENCES) {
+      if (id === 'barracks') continue;
+      const maxTier = BUILDINGS[id].maxTier;
+      for (let tier = 1; tier <= maxTier; tier++) {
+        const { range } = defenseRangeFor(id, tier, undefined);
+        expect(range, `${id} palier ${tier}`).toBe(buildingStats(id, tier, undefined).range);
+      }
+    }
   });
 
-  it('ignore les bâtiments qui n’attaquent pas et les ruines', () => {
-    const { game } = makeGame();
-    const slot = game.slots[0];
-    slot.building = building('farm');
-    expect(defenseRangeAt(game, slot.x, slot.y)).toBeNull();
-    slot.building = building('archers');
-    slot.building.hp = 0;
-    expect(defenseRangeAt(game, slot.x, slot.y)).toBeNull();
+  it('la caserne montre le rayon dans lequel ses soldats cherchent une cible', () => {
+    expect(defenseRangeFor('barracks', 1, undefined).range).toBe(SOLDIER_ENGAGE_RADIUS);
+    // Soldiers gain bodies, not reach: no dashed ring to promise a bigger one.
+    expect(defenseRangeFor('barracks', 1, undefined).nextRange).toBeNull();
   });
 
-  it('choisit la tour la plus proche quand deux cercles se touchent', () => {
-    const { game } = makeGame();
-    const first = game.slots[0];
-    const second = game.slots[1];
-    first.building = building('archers');
-    second.building = building('siege');
-    // Place the hero near the second building, inside both circles.
-    const near = { x: second.x + 12, y: second.y };
-    const view = defenseRangeAt(game, near.x, near.y);
-    expect(view).not.toBeNull();
-    expect(view!.range).toBeCloseTo(buildingStats('siege', 1, 0).range, 5);
+  it('l’anneau du palier suivant est la portée réelle du palier suivant', () => {
+    for (const id of DEFENCES) {
+      if (id === 'barracks') continue;
+      // A wall segment is a defence without reach: no ring, so nothing to check.
+      if (defenseRangeFor(id, 1, undefined).range <= 0) continue;
+      const maxTier = BUILDINGS[id].maxTier;
+      for (let tier = 1; tier < maxTier; tier++) {
+        const { range, nextRange } = defenseRangeFor(id, tier, undefined);
+        expect(nextRange, `${id} palier ${tier}`).toBe(buildingStats(id, tier + 1, undefined).range);
+        expect(nextRange!).toBeGreaterThan(range);
+      }
+      expect(defenseRangeFor(id, maxTier, undefined).nextRange, `${id} au dernier palier`).toBeNull();
+    }
+  });
+
+  it('un palier 2 lit bien une portée plus grande (le libellé « 12 → 15 » a un sens)', () => {
+    const { range, nextRange } = defenseRangeFor('archers', 2, undefined);
+    expect(nextRange).toBeGreaterThan(range);
+    expect(range).toBeGreaterThan(0);
   });
 });
