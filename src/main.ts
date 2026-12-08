@@ -640,6 +640,31 @@ const MAX_STEP = 0.05;
 const MAX_STEPS = 24; // at most 1.2 s of simulation in a single frame
 let accumulator = 0;
 
+/**
+ * I4 — the three-second resume countdown, visible. `resumeIn` used to gate the
+ * simulation with only a toast, so the player saw the world start again
+ * without understanding why it had waited. The number lives in the DOM, not
+ * in the canvas: it stays crisp at any DPR and costs no draw call.
+ */
+let resumeCountEl: HTMLElement | null = null;
+function syncResumeCountdown(): void {
+  const counting = game.resumeIn > 0 && !game.paused;
+  if (!counting) {
+    if (resumeCountEl) resumeCountEl.style.display = 'none';
+    return;
+  }
+  if (!resumeCountEl) {
+    resumeCountEl = document.createElement('div');
+    resumeCountEl.className = 'resume-count';
+    resumeCountEl.setAttribute('aria-live', 'polite');
+    resumeCountEl.setAttribute('aria-label', 'reprise');
+    document.getElementById('app')?.appendChild(resumeCountEl);
+  }
+  resumeCountEl.style.display = 'grid';
+  const n = String(Math.max(1, Math.ceil(game.resumeIn)));
+  if (resumeCountEl.textContent !== n) resumeCountEl.textContent = n;
+}
+
 function frame(now: number): void {
   // Schedule first: one bad frame must never stop the animation loop.
   requestAnimationFrame(frame);
@@ -647,6 +672,8 @@ function frame(now: number): void {
   try {
     dt = Math.min(1.2, Math.max(0, (now - last) / 1000));
     last = now;
+    // Wall-clock resume countdown: three real seconds, whatever the frame rate.
+    if (!game.paused && game.resumeIn > 0) game.resumeIn = Math.max(0, game.resumeIn - dt);
     if (!game.paused) {
       // I2 — the horde's off-screen speed depends on how far the current
       // camera really sees; the renderer knows the viewport and the zoom.
@@ -680,6 +707,7 @@ function frame(now: number): void {
     } catch (error) {
       reportRuntimeError('interface', error);
     }
+    syncResumeCountdown();
     try {
       audio.update(dt);
     } catch (error) {

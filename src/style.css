@@ -2110,3 +2110,17 @@ body.power-save .hud-vignette { display: none; }
   transition: opacity 0.15s linear;
   z-index: 5;
 }
+
+/* I4 — the resume countdown: a big number over the field for three seconds. */
+.resume-count {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 34;
+  color: #ffe9b0;
+  font: 800 clamp(72px, 18vw, 190px)/1 'Cinzel', Georgia, serif;
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.75), 0 0 2px #2a1d0d;
+  background: radial-gradient(circle at center, rgba(12, 9, 5, 0.35), rgba(12, 9, 5, 0.12) 45%, transparent 70%);
+}
