@@ -51,12 +51,13 @@ Départ 07:17:38Z, échéance 08:47:38Z. `[x]` fait et poussé, `[~]` partiel, `
 
 ## État à la fin du lot (08:47Z)
 
-- [x] Téléphone bloquant : le job est **vert** sur `6e6049e`, et il bloque désormais la publication.
+- [x] Téléphone bloquant : **vert** et bloquant sur `9a26d23` en ligne.
 - [x] WebKit complet **vert** avec la spec de stabilité fusionnée (une seule exécution).
 - [x] Pause : test vert en local (53 s), décompte de 3 s réelles visible, deux captures dans l'artefact.
-- [ ] Non fait faute de temps : villageois au travail sur waypoints (la foule de villageois existe
-      mais reste une ronde autour du fort), pièces mécaniques P4+ animées avec test de rotation sur 2 s,
-      écran titre complet. Ces trois points restent en tête du prochain lot.
+- [x] Villageois au travail et pièces mécaniques P4+ animées : faits et testés (voir plus haut).
+- [ ] Écran titre (logo, Continuer / Nouvelle partie + confirmation / Réglages / Crédits, fond animé,
+      barre de chargement réelle) : **non commencé**. Il touche au démarrage que tous les e2e attendent ;
+      à faire dans un lot dédié, avec les tests de démarrage adaptés.
 - [ ] Lot 3 entier (accessibilité, mini-carte, bot 3 h, partie filmée).
 - Note police : dans la VM cloud, les trois @font-face passent en `error` alors que les .ttf
   se chargent en 200 et se décodent via FontFace. Les captures de cette VM n'affichent donc aucun
