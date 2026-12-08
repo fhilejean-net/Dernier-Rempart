@@ -1,0 +1,141 @@
+name: Mesures longues (nocturne, sans publication)
+
+# Ce qui prend plus de deux minutes sur un runner sans GPU vit ici : rien de
+# tout cela ne retarde une mise en ligne, et chaque rapport reste lisible dans
+# l'onglet Actions. Le déclenchement manuel sert à mesurer une branche avant
+# de la fusionner.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LIVE_URL: https://fhilejean-net.github.io/Dernier-Rempart/
+
+jobs:
+  # E1/E2 — 6 viewports, cadrage et échelle (10,3 min sur un runner sans GPU).
+  scale:
+    name: N1 · échelle et cadrage (6 viewports)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check:scale
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-scale
+          path: |
+            docs/screenshots/scale-*.png
+            docs/screenshots/pass-e-scale.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # E3 — silhouette, pixels, luminance par palier (3,5 min).
+  tiers:
+    name: N2 · paliers (silhouette, pixels, luminance)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check:tiers
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-tiers
+          path: |
+            docs/screenshots/tiers-*.png
+            docs/screenshots/pass-e-tiers.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Bot 3 h, trois profils : le mur de vagues et la courbe D2/D5/D10.
+  balance:
+    name: N3 · bot d'équilibrage 3 h (3 profils)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vite-node scripts/balance-bot.ts --hours=3
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-balance
+          path: |
+            docs/BALANCE.md
+            artifacts/**
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Jeu complet de baselines visuelles : 18 captures, long et bruité.
+  visuals:
+    name: N4 · baselines visuelles (18 captures)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run visuals
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-visuals
+          path: |
+            docs/screenshots/visual-*.png
+            docs/visual-report.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Safari complet et téléphone complet : les scénarios longs d'entrées
+  # réelles au-delà de ce que la porte bloquante exécute.
+  long-inputs:
+    name: N5 · entrées longues WebKit + téléphone
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run build
+      - run: |
+          set -o pipefail
+          npx playwright test -c playwright.build.config.ts --project=webkit-full --project=chromium-mobile-full 2>&1 | tee nightly.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-long-inputs
+          path: |
+            playwright-report
+            test-results
+            nightly.log
+          retention-days: 14
+          if-no-files-found: ignore

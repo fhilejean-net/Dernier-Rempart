@@ -39,8 +39,14 @@ export default defineConfig({
       testMatch: [/smoke\.spec\.ts/],
       use: { ...devices['iPhone 13'], browserName: 'chromium', viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 },
     },
+    // The long phone run keeps real inputs, but not `stability.spec.ts`: its
+    // thresholds are drawing-pixel quantities defined at 1280×720 (a filled
+    // frame is >100 000 sampled pixels; at 390×844 the same scene gives
+    // 82 290) and the penumbra goal is a desktop shadow-map measurement. The
+    // desktop and WebKit gates keep it.
     {
       name: 'chromium-mobile-full',
+      testMatch: [/smoke\.spec\.ts/, /live\.spec\.ts/, /damage\.spec\.ts/],
       use: { ...devices['iPhone 13'], browserName: 'chromium', viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 },
     },
     // WebKit runs the short suites. The long real-input scenarios need a GPU

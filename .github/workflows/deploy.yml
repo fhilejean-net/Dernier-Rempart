@@ -45,18 +45,15 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Budgets de rendu (village plein ≤ 150 draw calls) et palette
         run: npx playwright test -c playwright.art.config.ts
-      - name: Échelle et cadrage — 6 viewports (E1/E2, bloquant)
-        run: npm run check:scale
-      - name: Paliers — silhouette, pixels, luminance (E3, bloquant)
-        run: npm run check:tiers
+      # E1/E2 (échelle, 6 viewports) et E3 (paliers) mesurent des images :
+      # 10,3 min et 3,5 min sur un runner sans GPU. Ils sont bloquants, mais
+      # dans le job nocturne `nightly.yml`, pas devant chaque publication.
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: budgets
           path: |
             docs/screenshots/test-art-budget*.png
-            docs/screenshots/tiers-*.png
-            docs/screenshots/pass-e-tiers.json
           retention-days: 7
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
@@ -156,13 +153,14 @@ jobs:
             console.log("::error title=inputs::" + chosen.join(" | ").slice(0, 6000).replace(/%/g, "%25").replace(/\r/g, ""));
           '
 
-  # 2 ter — Téléphone Chromium. Informatif : un runner sans GPU tient mal les
-  # scénarios longs en émulation, la porte bureau couvre déjà le jeu.
+  # 2 ter — Téléphone Chromium. Bloquant : le joueur joue sur téléphone, ce
+  # job est sa porte. La spec de stabilité reste au bureau 1280×720 : ses
+  # seuils (aire de scène, pénombre en pixels dessin) sont définis à cette
+  # taille, sur un écran de 390 px la même scène n'a que 82 290 pixels utiles.
   mobile:
-    name: 2 ter · e2e téléphone Chromium (informatif)
+    name: 2 ter · e2e téléphone Chromium
     needs: checks
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -264,7 +262,7 @@ jobs:
   # 4 — Publication, seulement si 1, 2, 2bis, 2ter et 3 sont verts.
   deploy:
     name: 4 · publier sur Pages
-    needs: [checks, e2e, inputs, webkit, sim]
+    needs: [checks, e2e, inputs, webkit, mobile, sim]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
