@@ -60,3 +60,59 @@ test('la perte de contexte WebGL explique et propose une sortie', async ({ page 
   // out. The restored event is handled in src/main.ts for real browsers.
   await expect(page.locator('#context-reload')).toBeVisible();
 });
+
+/**
+ * I4 — la pause est un gel strict, pas une simple disparition du HUD.
+ *
+ * En pleine vague, Échap ouvre le menu : pendant 5 s de temps réel (la boucle
+ * de rendu continue de tourner), aucune position, aucun PV, aucune pièce ne
+ * bouge. La reprise affiche le décompte de 3 s, et le monde reste figé pendant
+ * ce décompte puis repart.
+ */
+test('pause : 5 s strictement figées en pleine vague, menu et décompte de 3 s', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.dernierRempart, undefined, { timeout: 120_000 });
+  await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 120_000 });
+
+  const snapshot = () =>
+    page.evaluate(() => {
+      const g = window.dernierRempart.game;
+      return JSON.stringify({
+        phase: g.phase,
+        wave: g.wave,
+        kills: g.save.stats.kills,
+        coins: g.save.coins,
+        hero: [g.hero.x, g.hero.y],
+        enemies: g.enemies.map((e) => [e.x, e.y, e.hp]),
+      });
+    });
+
+  await page.evaluate(() => {
+    const g = window.dernierRempart.game;
+    g.save.coins = 500;
+    g.startWave();
+    for (let i = 0; i < 200 && g.enemies.length === 0; i++) g.update(0.05);
+    // Let a few bodies walk in so the freeze is measured on a living field.
+    for (let i = 0; i < 40; i++) g.update(0.05);
+  });
+  const frozen = await snapshot();
+
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.dernierRempart.game.paused === true, undefined, { timeout: 5000 });
+  expect(await page.evaluate(() => window.dernierRempart.ui.modalKind), 'le menu de pause est ouvert').toBe('pause');
+  await page.screenshot({ path: 'test-results/pause-menu.png' });
+
+  await page.waitForTimeout(5000);
+  expect(await snapshot(), 'rien ne bouge pendant 5 s réelles').toBe(frozen);
+
+  // Resume: the three-second countdown must keep the world frozen too.
+  await page.evaluate(() => window.dernierRempart.game.resumeGame());
+  const countdown = await page.evaluate(() => window.dernierRempart.game.resumeIn);
+  expect(countdown, 'décompte de reprise').toBeGreaterThan(2.5);
+  await page.screenshot({ path: 'test-results/pause-countdown.png' });
+  await page.waitForTimeout(1200);
+  expect(await snapshot(), 'figé pendant le décompte').toBe(frozen);
+  await page.waitForTimeout(2600);
+  expect(await snapshot(), 'le monde repart après le décompte').not.toBe(frozen);
+});
