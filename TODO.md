@@ -48,3 +48,16 @@ Départ 07:17:38Z, échéance 08:47:38Z. `[x]` fait et poussé, `[~]` partiel, `
   WebKit, téléphone, entrées 15 s, sim:flow → publication → version en ligne.
 - Déplacé en nocturne, sans bloquer : échelle (6 viewports), paliers, baselines visuelles,
   bot d'équilibrage 3 h, scénarios d'entrées longues WebKit/téléphone.
+
+## État à la fin du lot (08:47Z)
+
+- [x] Téléphone bloquant : le job est **vert** sur `6e6049e`, et il bloque désormais la publication.
+- [x] WebKit complet **vert** avec la spec de stabilité fusionnée (une seule exécution).
+- [x] Pause : test vert en local (53 s), décompte de 3 s réelles visible, deux captures dans l'artefact.
+- [ ] Non fait faute de temps : villageois au travail sur waypoints (la foule de villageois existe
+      mais reste une ronde autour du fort), pièces mécaniques P4+ animées avec test de rotation sur 2 s,
+      écran titre complet. Ces trois points restent en tête du prochain lot.
+- [ ] Lot 3 entier (accessibilité, mini-carte, bot 3 h, partie filmée).
+- Note police : dans la VM cloud, les trois @font-face passent en `error` alors que les .ttf
+  se chargent en 200 et se décodent via FontFace. Les captures de cette VM n'affichent donc aucun
+  texte. À reproduire sur une machine réelle avant de conclure à un bug de production.
