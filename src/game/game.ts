@@ -1096,7 +1096,9 @@ export class Game {
     } else {
       slot.building = {
         type: task.type,
-        tier: 1,
+        // Observation 5 — a tower raised while the Donjon is level 9 must not
+        // start at level 1: new buildings follow the keep, half its level.
+        tier: Math.max(1, Math.floor(this.save.dungeon / 2)),
         branch: task.branch,
         hp: st.hp * this.derived.buildingHpMult,
         maxHp: st.hp * this.derived.buildingHpMult,
@@ -1197,7 +1199,7 @@ export class Game {
         branch: target.building?.branch ?? 0,
         upgrade: action.upgrade,
         progress: 0,
-        duration: action.cost >= 250 ? BALANCE.buildSecondsBig : action.repair ? 1.3 : action.upgrade ? 2.1 : 1.7,
+        duration: action.cost >= 250 ? BALANCE.buildSecondsBig : action.repair ? 1.1 : action.upgrade ? 1.4 : 1.7,
         cost: action.cost,
       };
       target.buildProgress = 0;
