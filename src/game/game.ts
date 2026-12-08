@@ -194,6 +194,8 @@ export class Game {
   nextEnemyId = 1;
   debug = false;
   dustTimer = 0;
+  /** A1 — seconds the hero has pushed against the bailey without moving. */
+  gateBlocked = 0;
   totalPlaytime = 0;
   lastFrame = 0;
 
@@ -680,6 +682,27 @@ export class Game {
     this.spawnIndex = 0;
     this.spawnTimer = 0;
     this.phase = 'wave';
+    // A2 — a short coin trail toward the gate the horde will use: something
+    // to pick up while the king walks out, and a visible line that points at
+    // the next fight. Opening waves only, so the economy stays untouched.
+    if (this.wave <= 3) {
+      const angles = gateAngles(approachLanes(this.worldSize, this.keepX, this.keepY, this.save.dungeon));
+      const heroAngle = Math.atan2(this.hero.y - this.keepY, this.hero.x - this.keepX);
+      let gate = angles[0];
+      let best = Infinity;
+      for (const angle of angles) {
+        const delta = Math.abs(Math.atan2(Math.sin(angle - heroAngle), Math.cos(angle - heroAngle)));
+        if (delta < best) {
+          best = delta;
+          gate = angle;
+        }
+      }
+      const radius = gateRadius(this.worldSize, this.save.dungeon);
+      const target = { x: this.keepX + Math.cos(gate) * (radius + 120), y: this.keepY + Math.sin(gate) * (radius + 120) };
+      for (const f of [0.35, 0.62, 0.88]) {
+        spawnCoinBurst(this, this.hero.x + (target.x - this.hero.x) * f, this.hero.y + (target.y - this.hero.y) * f, 1, 1);
+      }
+    }
     audio.setMusicState(this.plan.isBoss ? 'boss' : 'wave');
     this.prepLeft = 0;
     if (this.zones?.pit.active) endPitRound(this, 'wave');

@@ -43,6 +43,7 @@ export function installDom(): void {
   (globalThis as Record<string, unknown>).window = windowStub;
   (globalThis as Record<string, unknown>).location = { search: '' };
   (globalThis as Record<string, unknown>).document = {
+    baseURI: 'http://localhost/',
     addEventListener: () => {},
     removeEventListener: () => {},
     visibilityState: 'visible',

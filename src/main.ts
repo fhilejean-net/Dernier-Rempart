@@ -3,7 +3,7 @@ import { Game } from './game/game';
 import { updateWorld } from './game/world';
 import { Renderer } from './render/renderer';
 import { UI } from './ui/ui';
-import { loadSave, persistSave } from './core/save';
+import { clearSave, hasStoredSave, loadSave, persistSave } from './core/save';
 import { offlineEarnings, touchDailyQuests } from './game/progress';
 import { dailySeed } from './data/balance';
 import { setLang, t } from './data/i18n';
@@ -15,10 +15,74 @@ import { measurePenumbra, runStabilityProbe } from './render/stability-probe';
 import { BUILD_HASH, BUILD_LABEL, BUILD_TIME } from './core/build-info';
 import { loadAssets } from './render/three/assets';
 import { approachLanes, gateAngles, gateRadius, laneBridge } from './data/lanes';
+import { baileyGateClear, baileyWallRadius } from './data/bailey';
+import { HERO_HEIGHT } from './data/balance';
 import { STYLES, TRACKS } from './audio/manifest';
+import { mountTitle, type TitleScreen } from './ui/title';
+import { loadFonts } from './ui/fonts';
 
 // Install before anything else so startup and loop failures are readable.
 installGlobalErrorHandlers();
+
+// A3 — écran titre. `?skiptitle=1` and `navigator.webdriver` keep every
+// existing e2e on its old, immediate start; `?title=1` forces the screen in
+// the title tests. The title is mounted BEFORE the assets land, so its bar is
+// the real loader rather than a decorative animation.
+const params = new URLSearchParams(location.search);
+const forceTitle = params.get('title') === '1';
+const skipTitle = !forceTitle && (params.get('skiptitle') === '1' || navigator.webdriver);
+const save = loadSave();
+setLang(save.settings.lang);
+
+type StartGame = () => void;
+let beginGame: StartGame | null = null;
+let title: TitleScreen | null = null;
+if (!skipTitle) {
+  document.getElementById('boot')?.remove();
+  title = mountTitle({
+    hasSave: hasStoredSave(),
+    onContinue: () => beginGame?.(),
+    // A fresh game needs a clean save; a reload with `?skiptitle=1` rebuilds
+    // the whole Game instead of half-resetting a live one.
+    onNewGame: () => {
+      clearSave();
+      window.location.href = `${location.pathname}?skiptitle=1`;
+    },
+    onSettings: () => {
+      if (!title) return;
+      const panel = title.panel(`<h2>Réglages</h2>
+        <p class="muted">Les réglages s’appliquent à la partie qui commence.</p>
+        <button type="button" class="btn" data-setting="sound">Son : ${save.settings.sound ? 'activé' : 'coupé'}</button>
+        <button type="button" class="btn" data-setting="quality">Qualité : ${save.settings.quality}</button>
+        <button type="button" class="btn" data-setting="lang">Langue : ${save.settings.lang === 'fr' ? 'français' : 'English'}</button>`);
+      panel.querySelectorAll<HTMLButtonElement>('[data-setting]').forEach((button) => {
+        button.addEventListener('click', () => {
+          if (button.dataset.setting === 'sound') save.settings.sound = !save.settings.sound;
+          if (button.dataset.setting === 'quality') {
+            const order = ['auto', 'high', 'medium', 'low'] as const;
+            const i = order.indexOf(save.settings.quality);
+            save.settings.quality = order[(i + 1) % order.length];
+          }
+          if (button.dataset.setting === 'lang') {
+            save.settings.lang = save.settings.lang === 'fr' ? 'en' : 'fr';
+            setLang(save.settings.lang);
+          }
+          audio.setMuted(!save.settings.sound);
+          persistSave(save);
+          title?.closePanel();
+        });
+      });
+    },
+    onCredits: () => {
+      title?.panel(`<h2>Crédits</h2>
+        <p><strong>Dernier Rempart</strong> — jeu médiéval de tycoon et de défense de vagues.</p>
+        <p>Direction, simulation, rendu et interface : projet Dernier Rempart.</p>
+        <p>Modèles 3D : kit KayKit, adapté et recomposé. Textures procédurales et peintes en jeu.</p>
+        <p>Musiques et ambiances : pistes libres de droits listées dans <code>docs/AUDIO.md</code>.</p>
+        <p>Merci à tous les testeurs de la garde.</p>`);
+    },
+  });
+}
 
 // The real glTF kit and cast load before the first frame: the old code-built
 // models are gone, so there is nothing to show until the assets are in memory.
@@ -27,6 +91,7 @@ const bootBar = document.getElementById('boot-bar');
 const bootText = document.getElementById('boot-text');
 try {
   await loadAssets((ratio) => {
+    title?.setProgress(ratio);
     if (bootBar) bootBar.style.width = `${Math.round(ratio * 100)}%`;
     if (bootText) bootText.textContent = ratio < 0.35 ? 'Ouverture des coffres…' : ratio < 0.8 ? 'Armement de la garde…' : 'Dressement du camp…';
   });
@@ -40,14 +105,27 @@ window.setTimeout(() => boot?.remove(), 600);
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const app = document.getElementById('app') as HTMLElement;
-const save = loadSave();
-setLang(save.settings.lang);
 touchDailyQuests(save, dailySeed());
 
 const ui = new UI(app, save);
 const game = new Game(canvas, save, ui);
 const renderer = new Renderer(canvas, save.settings.quality !== 'low');
 ui.attach(game, renderer);
+if (title) {
+  // The world exists behind the menu: paused simulation, live orbit camera.
+  game.paused = true;
+  renderer.titleMode = true;
+  title.setProgress(1);
+  title.ready();
+  beginGame = () => {
+    title?.destroy();
+    title = null;
+    renderer.titleMode = false;
+    game.paused = false;
+  };
+} else {
+  beginGame = () => {};
+}
 // G2 — a tap during the Donjon survey skips it, exactly like the wave launch.
 canvas.addEventListener('pointerdown', () => {
   if (renderer.cinematicRunning()) renderer.skipCinematic();
@@ -121,6 +199,51 @@ import('three').then((three) => {
   const bridgeLane = lanes.find((lane) => laneBridge(lane));
   const bridge = bridgeLane ? laneBridge(bridgeLane) : null;
   return { gates, bridge: bridge ? { x: bridge.x, y: bridge.y } : null };
+};
+// A1 — every doorway the player can walk through, with a point just inside
+// and just outside it. The keyboard e2e walks out and back through each one
+// at three viewports; the unit test measures the same geometry.
+(window as unknown as { __drDoors?: () => unknown }).__drDoors = () => {
+  const gates = gateAngles(approachLanes(game.worldSize, game.keepX, game.keepY, game.save.dungeon));
+  const towardKeep = (zone: { x: number; y: number }, distance: number) => {
+    const angle = Math.atan2(game.keepX - zone.x, game.keepY - zone.y);
+    return { x: zone.x + Math.sin(angle) * distance, y: zone.y + Math.cos(angle) * distance, angle };
+  };
+  const training = game.zones.training;
+  const pit = game.zones.pit;
+  return {
+    bailey: gates.map((angle, i) => {
+      const wall = baileyWallRadius(angle, game.worldSize, game.save.dungeon);
+      return {
+        angle,
+        wall,
+        clear: baileyGateClear(i),
+        inside: { x: game.keepX + Math.cos(angle) * (wall - 56), y: game.keepY + Math.sin(angle) * (wall - 56) },
+        outside: { x: game.keepX + Math.cos(angle) * (wall + 56), y: game.keepY + Math.sin(angle) * (wall + 56) },
+      };
+    }),
+    training: {
+      gate: towardKeep(training, 2.82 * HERO_HEIGHT),
+      inside: towardKeep(training, training.radius * 0.55),
+      outside: towardKeep(training, training.radius + 60),
+    },
+    pit: {
+      gate: towardKeep(pit, pit.ry),
+      inside: towardKeep(pit, pit.ry * 0.55),
+      outside: towardKeep(pit, pit.ry + 60),
+    },
+  };
+};
+// A1 — the e2e places the king at a doorway without playing the walk there.
+(window as unknown as { __drHeroAt?: (x: number, y: number) => void }).__drHeroAt = (x: number, y: number) => {
+  game.paused = false;
+  game.downTimer = 0;
+  game.hero.x = x;
+  game.hero.y = y;
+  game.hero.vx = 0;
+  game.hero.vy = 0;
+  game.hero.hp = game.hero.maxHp;
+  game.gateBlocked = 0;
 };
 // C2: the damage gallery and a live plot, read by tests/e2e/damage.spec.ts.
 (window as unknown as { __drDamage?: (slotId?: string) => unknown }).__drDamage = (slotId?: string) => renderer.damageInfo(slotId);
@@ -458,10 +581,60 @@ if (new URLSearchParams(location.search).get('debug') === 'audio') {
   }
 }
 
+// B2 — the three shipped faces, their real load status, and one function the
+// CI can call from a real Chromium. `document.fonts.ready` alone is not
+// enough: a face that failed to parse is "resolved" but never `loaded`.
+const FONT_FACES = [
+  { label: 'Cinzel 400', family: 'Cinzel', weight: '400' },
+  { label: 'Noto Sans 400', family: 'Noto Sans', weight: '400' },
+  { label: 'Noto Sans 700', family: 'Noto Sans', weight: '700' },
+] as const;
+type FontStatus = { label: string; family: string; status: string; loaded: boolean };
+function fontStatuses(): FontStatus[] {
+  return FONT_FACES.map((face) => {
+    // A range declaration (`400 900`) reports that whole string as its weight,
+    // so compare the first number: Cinzel is one variable face, Noto Sans two
+    // static faces at 400 and 700.
+    const entries = [...document.fonts].filter(
+      (font) => font.family.replace(/["']/g, '') === face.family && Math.round(Number.parseFloat(String(font.weight))) === Number(face.weight),
+    );
+    const status = entries.length ? entries.map((font) => font.status).join('+') : 'missing';
+    return {
+      label: face.label,
+      family: face.family,
+      status,
+      loaded: entries.length > 0 && entries.every((font) => font.status === 'loaded'),
+    };
+  });
+}
+(window as unknown as { __drFonts?: () => FontStatus[] }).__drFonts = fontStatuses;
+function publishFontStatus(): void {
+  const statuses = fontStatuses();
+  document.documentElement.dataset.fontsLoaded = String(statuses.every((font) => font.loaded));
+  const box = document.getElementById('debug-fonts');
+  if (box) {
+    box.textContent = statuses.map((font) => `${font.label} : ${font.status}`).join(' · ');
+    box.dataset.status = statuses.map((font) => (font.loaded ? 'loaded' : font.status)).join(',');
+  }
+  const summary = statuses.map((font) => `${font.label} ${font.status}`).join(' · ');
+  (window as unknown as { __drFontsSummary?: string }).__drFontsSummary = summary;
+}
+void loadFonts()
+  .then(() => document.fonts.ready)
+  .then(() => publishFontStatus());
+
 if (game.debug) {
   const fps = document.createElement('div');
   fps.id = 'debug-fps';
   fps.className = 'debug-fps';
+
+  // B2 — visible font status in `?debug=1`.
+  const fonts = document.createElement('div');
+  fonts.id = 'debug-fonts';
+  fonts.className = 'debug-fonts';
+  fonts.textContent = 'Polices : chargement…';
+  document.body.appendChild(fonts);
+  publishFontStatus();
   document.body.appendChild(fps);
   const version = document.createElement('div');
   version.id = 'debug-version';
@@ -638,6 +811,10 @@ let lastSave = performance.now();
 // made low-end phones and the software-rendered CI browser feel broken.
 const MAX_STEP = 0.05;
 const MAX_STEPS = 24; // at most 1.2 s of simulation in a single frame
+// Collision and input e2e do not need pixels, and the software renderer in CI
+// can drop to 1 fps. `?norender=1` keeps the real clock and the real keys but
+// skips the draw call, so a doorway walk is not a frame-rate test.
+const SKIP_RENDER = new URLSearchParams(location.search).has('norender');
 let accumulator = 0;
 
 /**
@@ -702,7 +879,7 @@ function frame(now: number): void {
       if (accumulator > 0) accumulator = 0;
     }
     try {
-      renderer.draw(game, Math.min(0.1, dt));
+      if (!SKIP_RENDER) renderer.draw(game, Math.min(0.1, dt));
     } catch (error) {
       reportRuntimeError('rendu', error);
     }

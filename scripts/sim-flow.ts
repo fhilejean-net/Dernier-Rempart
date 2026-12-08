@@ -79,6 +79,7 @@ const store = new Map<string, string>();
 const { Game } = await import('../src/game/game');
 const { canUpgradeDungeon, upgradeDungeon } = await import('../src/game/progress');
 const { BALANCE } = await import('../src/data/balance');
+const { baileyGates, baileyWallRadius } = await import('../src/data/bailey');
 import type { CardId, LevelCard } from '../src/types';
 import type { GameHost, WaveResult } from '../src/game/game';
 import type { SlotRuntime } from '../src/types';
@@ -212,8 +213,40 @@ for (let step = 0; step < DURATION / DT; step++) {
       ax = 0;
       ay = 0;
     }
-  } else if (g.phase === 'wave' && nearest.e && nearest.d < 220 && g.hero.hp > g.hero.maxHp * 0.3) {
-    moveToward(nearest.e.x, nearest.e.y, 12);
+  } else if (g.phase === 'wave' && nearest.e && g.hero.hp > g.hero.maxHp * 0.3) {
+    // A2 — the king goes OUT to meet the horde, through a real gate. The
+    // bot only writes the stick direction: movement, collision, the gate
+    // slide and the passage assist are the same code a player drives.
+    const world = { worldSize: g.worldSize, keepX: g.keepX, keepY: g.keepY, dungeon: g.save.dungeon };
+    const hdx = g.hero.x - g.keepX;
+    const hdy = g.hero.y - g.keepY;
+    const heroR = Math.hypot(hdx, hdy);
+    const wall = baileyWallRadius(Math.atan2(hdy, hdx), g.worldSize, g.save.dungeon);
+    const edx = nearest.e.x - g.keepX;
+    const edy = nearest.e.y - g.keepY;
+    const enemyR = Math.hypot(edx, edy);
+    if (heroR < wall - 6 && enemyR > wall + 12) {
+      const enemyAngle = Math.atan2(edy, edx);
+      let gate = baileyGates(world)[0];
+      let best = Infinity;
+      for (const angle of baileyGates(world)) {
+        const delta = Math.abs(Math.atan2(Math.sin(angle - enemyAngle), Math.cos(angle - enemyAngle)));
+        if (delta < best) {
+          best = delta;
+          gate = angle;
+        }
+      }
+      const gateWall = baileyWallRadius(gate, g.worldSize, g.save.dungeon);
+      // Aim BEYOND the wall, not at a point inside: a waypoint inside the
+      // bailey is reached before the doorway, and the bot then oscillates
+      // around it instead of stepping through.
+      moveToward(g.keepX + Math.cos(gate) * (gateWall + 90), g.keepY + Math.sin(gate) * (gateWall + 90), 10);
+    } else {
+      // Out of the bailey: walk straight at the scouts. With the wave-1 pace
+      // at 0.55 they are still far out on the road, so the meeting happens
+      // around 24 s — inside the 30 s gate, and the king visibly goes to them.
+      moveToward(nearest.e.x, nearest.e.y, 12);
+    }
   } else {
     const affordable = g.guideTarget();
     if (affordable) {
@@ -232,9 +265,25 @@ for (let step = 0; step < DURATION / DT; step++) {
       moveToward(c.x, c.y, 6);
     } else if (g.phase === 'wave' && nearest.e) {
       moveToward(nearest.e.x, nearest.e.y, 12);
+    } else if (g.wave <= 1) {
+      // A2 — wait for the first bell at the gate the scouts use, not in the
+      // middle of the bailey: the king is already on his way out when the
+      // wave starts, and the no-tap first kill fits in 45 s.
+      const gate = baileyGates({ worldSize: g.worldSize, keepX: g.keepX, keepY: g.keepY, dungeon: g.save.dungeon })[0];
+      const wall = baileyWallRadius(gate, g.worldSize, g.save.dungeon);
+      moveToward(g.keepX + Math.cos(gate) * (wall + 320), g.keepY + Math.sin(gate) * (wall + 320), 18);
     } else {
       moveToward(g.keepX, g.keepY + 90, 20);
     }
+  }
+
+  // A2 — the king walks out before the first bell: a player who has bought his
+  // first plot and presses "Lancer maintenant" is already on the road. This is
+  // the same stick path; it only starts the sortie during preparation.
+  if (g.phase === 'prep' && g.wave === 1 && g.firstBuildDone && g.prepLeft > 1) {
+    const gate = baileyGates({ worldSize: g.worldSize, keepX: g.keepX, keepY: g.keepY, dungeon: g.save.dungeon })[0];
+    const wall = baileyWallRadius(gate, g.worldSize, g.save.dungeon);
+    moveToward(g.keepX + Math.cos(gate) * (wall + 320), g.keepY + Math.sin(gate) * (wall + 320), 18);
   }
 
   // F2.3/F2.4 — the first prep window is a real 30 s timer with a "Lancer

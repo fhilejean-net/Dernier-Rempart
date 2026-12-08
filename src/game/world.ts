@@ -3,6 +3,7 @@ import type { Game } from './game';
 import { BUILDINGS, SOLDIER_ENGAGE_RADIUS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
 import { approachLanes, gateRadius } from '../data/lanes';
+import { assistGateDirection, resolveBaileyMove } from '../data/bailey';
 import { ENEMY_INSET, SPAWN_BOOST_LEAD, offscreenSpeedBoost, terrainHalfExtent } from '../data/spawn-visibility';
 import { CHAPTERS } from '../data/chapters';
 import { laneTarget } from './lane-follow';
@@ -122,12 +123,12 @@ export function spawnProjectile(
 function spawnCoin(g: Game, x: number, y: number, value: number, vx: number, vy: number, big = false): void {
   if (g.coins.length > 420) return;
   const c = g.poolCoins.pop() ?? ({} as Coin);
-  // Enemies can die just outside the walkable area. Never leave a coin
-  // stranded beyond the hero's reach: the old behaviour made edge drops
-  // impossible to collect.
-  const margin = 38;
-  x = clamp(x, margin, g.worldSize - margin);
-  y = clamp(y, margin, g.worldSize - margin);
+  // Enemies can die just outside the village, and the king now walks out to
+  // meet them. Keep drops inside the same terrain box the hero can reach;
+  // clamping to `worldSize` used to strand every coin 200 units behind him.
+  const bound = terrainHalfExtent(gateRadius(g.worldSize, g.save.dungeon)) - ENEMY_INSET - 2;
+  x = clamp(x, g.keepX - bound, g.keepX + bound);
+  y = clamp(y, g.keepY - bound, g.keepY + bound);
   Object.assign(c, {
     alive: true,
     x,
@@ -212,7 +213,14 @@ export function updateHero(g: Game, dt: number): void {
     return;
   }
 
-  const axis = g.input.axis();
+  // A1 — the doorway is narrower than a thumb is precise. When the player
+  // holds a direction through the wall, bend it towards the nearest gate axis;
+  // after 0.6 s without progress the pull becomes strong. This is only a
+  // steering aid: speed, collision and the visible gap are unchanged.
+  const bailey = baileyOf(g);
+  const rawAxis = g.input.axis();
+  const assist = assistGateDirection(h.x, h.y, rawAxis.x, rawAxis.y, bailey, g.gateBlocked ?? 0);
+  const axis = assist.active ? { x: assist.x, y: assist.y } : rawAxis;
   const moving = Math.abs(axis.x) > 0.06 || Math.abs(axis.y) > 0.06;
   h.moving = moving;
   // Frenzy also moves faster: at 25 kills the king becomes a storm, which is
@@ -239,16 +247,35 @@ export function updateHero(g: Game, dt: number): void {
   // so a fast dash cannot tunnel across it.
   const prevX = h.x;
   const prevY = h.y;
-  const next = resolveBailey(
-    clamp(h.x + vx * dt, 34, g.worldSize - 34),
-    clamp(h.y + vy * dt, 46, g.worldSize - 28),
+  // A2 — the terrain, not the village square, is the walkable box. The roads
+  // start outside `worldSize`; a king who walks out to meet the scouts must
+  // not stop at a map corner 200 units short of them.
+  const walkable = terrainHalfExtent(gateRadius(g.worldSize, g.save.dungeon)) - ENEMY_INSET;
+  const next = resolveBaileyMove(
+    clamp(h.x + vx * dt, g.keepX - walkable, g.keepX + walkable),
+    clamp(h.y + vy * dt, g.keepY - walkable, g.keepY + walkable),
     prevX,
     prevY,
-    baileyOf(g),
+    bailey,
     12,
   );
   h.x = next.x;
   h.y = next.y;
+  // A1 — how long the king has been pushing without actually moving. The
+  // gate assist uses it to escalate from a nudge to a real guide.
+  // Only progress *through the wall* counts: a hero sliding toward the door
+  // is still blocked, and the assist must keep its strong pull. Walking
+  // parallel to the stones is not a blocked step.
+  const rl = Math.max(0.001, Math.hypot(prevX - g.keepX, prevY - g.keepY));
+  const ux = (prevX - g.keepX) / rl;
+  const uy = (prevY - g.keepY) / rl;
+  const wantedRadial = vx * dt * ux + vy * dt * uy;
+  const gotRadial = (h.x - prevX) * ux + (h.y - prevY) * uy;
+  if (moving && Math.abs(wantedRadial) > 0.4 && Math.abs(gotRadial) < Math.abs(wantedRadial) * 0.35) {
+    g.gateBlocked = Math.min(2, (g.gateBlocked ?? 0) + dt);
+  } else {
+    g.gateBlocked = 0;
+  }
   if (moving && (Math.abs(vx) + Math.abs(vy)) > 1) {
     h.facing = Math.atan2(vx, vy);
   } else if (Math.abs(axis.x) > 0.06) {
@@ -1167,6 +1194,15 @@ function collectCoin(g: Game, c: Coin): void {
 
 function updateCoins(g: Game, dt: number): void {
   const h = g.hero;
+  // A2 — the hero can now walk out to the spawn road, so coins must share his
+  // walkable terrain box. Clamping them to `worldSize` left every drip coin
+  // 200 units behind the king, uncollectable, and killed the wave's positive
+  // events while he was out meeting the scouts.
+  const walkable = terrainHalfExtent(gateRadius(g.worldSize, g.save.dungeon)) - ENEMY_INSET;
+  const minX = g.keepX - walkable;
+  const maxX = g.keepX + walkable;
+  const minY = g.keepY - walkable;
+  const maxY = g.keepY + walkable;
   for (const c of g.coins) {
     if (!c.alive) continue;
     if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.value)) {
@@ -1192,9 +1228,9 @@ function updateCoins(g: Game, dt: number): void {
     }
     // Coins are physical 2D objects: keep them inside the hero's walkable
     // area after every bounce, including drops from enemies killed at the rim.
-    c.x = clamp(c.x, 34, g.worldSize - 34);
-    c.y = clamp(c.y, 34, g.worldSize - 34);
-    if (c.x <= 35 || c.x >= g.worldSize - 35 || c.y <= 35 || c.y >= g.worldSize - 35) c.grounded = true;
+    c.x = clamp(c.x, minX + 1, maxX - 1);
+    c.y = clamp(c.y, minY + 1, maxY - 1);
+    if (c.x <= minX + 2 || c.x >= maxX - 2 || c.y <= minY + 2 || c.y >= maxY - 2) c.grounded = true;
     if (g.hero.hp > 0) {
       const dx = h.x - c.x;
       const dy = h.y - c.y;

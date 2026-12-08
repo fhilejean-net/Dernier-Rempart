@@ -209,6 +209,11 @@ export function loadSave(): SaveData {
   }
 }
 
+/** A3 — the title only offers Continuer when a real save exists on disk. */
+export function hasStoredSave(): boolean {
+  return !!storageGet(STORAGE_KEY);
+}
+
 export function persistSave(save: SaveData): boolean {
   try {
     save.lastSeen = Date.now();

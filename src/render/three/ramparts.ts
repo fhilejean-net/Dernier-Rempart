@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, MAT, addCrenellations, addFlag, addTorch, markShadows } from './materials';
-import { baileyGateHalf, baileyWallRadius } from '../../data/bailey';
+import { baileyGateHalf, baileyTowerHeight, baileyWallRadius } from '../../data/bailey';
 
 /**
  * Outer bailey around the keep. It starts as a wooden palisade at Dungeon 2
@@ -53,6 +53,10 @@ export function rampartModel(
   // Gates face the arrival tangent of their road (D3), never the cardinal
   // axes. The fallback keeps the model usable on its own in tests.
   const gates = gateBearings && gateBearings.length ? gateBearings : [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+  // B1 — the towers keep their world size as the Donjon grows. The heights
+  // are recorded here, from the same numbers that build the mesh, so the test
+  // measures the model instead of re-deriving the formula.
+  const towerHeights: number[] = [];
   // Same opening as the collision (`isBaileyGate`): one owner, no drift.
   const gateHalf = baileyGateHalf(lvl);
   const segments = 34;
@@ -108,6 +112,8 @@ export function rampartModel(
     // towers fall at critical, all of them at ruin.
     if (i % 7 === 3 && state !== 'ruin' && !(state === 'critical' && i % 2 === 0)) {
       const towerH = h + (stone ? 4 : 3);
+      // Total silhouette: shaft + cap/crenellations (or the thatch cone).
+      towerHeights.push(baileyTowerHeight(lvl, h - wallH));
       b.cylinder(7, 9, towerH, material, [x, towerH / 2, z], 10);
               b.cylinder(10, 8, 3, cap, [x, towerH + 1, z], 10);
       if (stone) {
@@ -223,6 +229,7 @@ export function rampartModel(
     markShadows(group);
     group.add(bank);
     group.add(moat);
+    group.userData.towerHeights = towerHeights;
     return group;
   }
 
@@ -235,5 +242,6 @@ export function rampartModel(
   }
   const group = b.build();
   markShadows(group);
+  group.userData.towerHeights = towerHeights;
   return group;
 }

@@ -191,15 +191,15 @@ export function isEliteWave(plan: WavePlan): boolean {
 
 /** Enemy walk speed multiplier during the opening waves. */
 export function openingPace(wave: number): number {
-  // Accroche: the first three bandits are scouts and charge the gate. Their
-  // spawn is still outside the field (the ring is untouched), but the walk
-  // from the ring costs ~11 s instead of ~40 s, so a player who taps
-  // "Lancer maintenant" right after the first purchase sees the first kill
-  // before 30 s, and the automatic start (30 s prep) lands it before 45 s.
-  // From wave 3 the army marches at its normal pace.
-  if (wave <= 1) return 2.9;
-  if (wave === 2) return 1;
-  return 1;
+  // A2 — the approach is now readable instead of a sprint: the first enemy
+  // stays in view for 20.8 s before the gate, 15.9 s at wave 2 and 15.0 s at
+  // wave 3 (measured on the 1280×720 reference camera, see
+  // test/wave-approach.test.ts). The hero is expected to walk out and meet
+  // them; the bot does exactly that, through the same input path as a player.
+  // Wave 3 needs 0.76: at 0.78 the real walk is 14.7 s, under the 15 s floor.
+  if (wave <= 1) return 0.55;
+  if (wave === 2) return 0.72;
+  return 0.76;
 }
 
 /** Deterministic spawn timeline; later waves send reinforcements in several waves. */

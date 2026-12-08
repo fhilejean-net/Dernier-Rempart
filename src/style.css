@@ -10,31 +10,6 @@
  * Les cadres sont en bois/ cuir avec un filet d'or ; les panneaux sont du
  * parchemin sombre. Aucun dégradé brillant, aucune ombre portée lourde.
  */
-@font-face {
-  font-family: 'Cinzel';
-  src: url('./ui/fonts/Cinzel.ttf') format('truetype');
-  font-weight: 400 900;
-  font-style: normal;
-  font-display: swap;
-}
-/* E0: the CI and capture machines have no system font at all, so HUD text,
- * prices and damage numbers rendered as invisible boxes. Ship the body face
- * with the game instead of trusting the host. */
-@font-face {
-  font-family: 'Noto Sans';
-  src: url('./ui/fonts/NotoSans-Regular.ttf') format('truetype');
-  font-weight: 400 600;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Noto Sans';
-  src: url('./ui/fonts/NotoSans-Bold.ttf') format('truetype');
-  font-weight: 700 900;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
   --bg: #12100d;
   --ink: #e7dcc4;
@@ -2124,3 +2099,143 @@ body.power-save .hud-vignette { display: none; }
   text-shadow: 0 6px 24px rgba(0, 0, 0, 0.75), 0 0 2px #2a1d0d;
   background: radial-gradient(circle at center, rgba(12, 9, 5, 0.35), rgba(12, 9, 5, 0.12) 45%, transparent 70%);
 }
+
+/* ——— A3 — écran titre ——— */
+#title-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: grid;
+  place-items: center;
+  color: #efe3c8;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(28, 43, 58, 0.18) 0%, rgba(10, 14, 18, 0.72) 68%, rgba(6, 9, 12, 0.92) 100%),
+    linear-gradient(180deg, rgba(10, 14, 18, 0.35), rgba(10, 14, 18, 0.75));
+  backdrop-filter: blur(1.5px);
+  font-family: var(--font-ui, system-ui, sans-serif);
+}
+.title-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 58%, transparent 30%, rgba(0, 0, 0, 0.45) 100%);
+}
+.title-panel {
+  position: relative;
+  width: min(440px, calc(100vw - 48px));
+  padding: 34px 26px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid rgba(217, 179, 106, 0.28);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(24, 28, 32, 0.82), rgba(14, 17, 20, 0.92));
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.title-crest svg {
+  width: 74px;
+  height: 74px;
+  color: #d9b36a;
+  filter: drop-shadow(0 4px 16px rgba(217, 179, 106, 0.35));
+}
+.title-name {
+  margin: 0;
+  font-family: var(--font-display, Georgia, serif);
+  font-size: clamp(30px, 6vw, 46px);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #f3e6c8;
+  text-shadow: 0 2px 0 #4a3517, 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+.title-tag {
+  margin: 0 0 10px;
+  color: rgba(239, 227, 200, 0.62);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.title-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(280px, 100%);
+}
+.title-menu .btn {
+  width: 100%;
+  min-height: 44px;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+.title-menu .btn:disabled { opacity: 0.45; }
+.title-load {
+  width: min(280px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.title-load.done { opacity: 0.5; }
+.title-track {
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(217, 201, 168, 0.16);
+}
+.title-track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #8d6a2f, #e3c27f);
+  transition: width 0.25s ease;
+}
+.title-load-text {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(239, 227, 200, 0.55);
+}
+.title-sheet {
+  position: absolute;
+  z-index: 2;
+  width: min(430px, calc(100vw - 40px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 22px 22px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(217, 179, 106, 0.34);
+  background: #171b1f;
+  box-shadow: 0 26px 80px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.title-sheet[hidden] { display: none; }
+.title-sheet h2 { margin: 0 0 4px; color: #f0d9a8; font-size: 20px; }
+.title-sheet p { margin: 0; color: rgba(239, 227, 200, 0.78); font-size: 13px; line-height: 1.5; }
+.title-sheet .btn { text-align: left; }
+.title-confirm { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.title-close { margin-top: 6px; }
+@media (max-width: 480px) {
+  .title-panel { padding: 26px 18px 18px; border-radius: 14px; }
+  .title-crest svg { width: 58px; height: 58px; }
+  .title-tag { font-size: 11px; }
+}
+
+/* B2 — statut des trois polices dans ?debug=1 */
+.debug-fonts {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  font: 10px/1.3 ui-monospace, monospace;
+  color: #d9c7a0;
+  background: rgba(0, 0, 0, 0.62);
+  padding: 2px 8px;
+  border-radius: 4px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+body.tier-studio .debug-fonts { display: none !important; }

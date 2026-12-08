@@ -5,7 +5,7 @@ import { approachLanes, gateAngles } from './lanes';
  *
  * `rampartModel` draws the palisade/stone ring and `resolveBailey` stops the
  * hero and the horde on the very same octagon, so a fighter can never walk
- * through a wall the player can see. Only the four gate openings let bodies
+ * through a wall the player can see. Only the gate openings let bodies
  * through; everything else is a hard shell.
  */
 export interface BaileyWorld {
@@ -27,6 +27,20 @@ export function baileyGateHalf(dungeon: number): number {
 }
 
 /**
+ * Clear width between the two gatehouse piers, in world units.
+ *
+ * `ramparts.ts` places the piers at ±`gateWidth` with `pierW = 13`, so the
+ * visible doorway is `2 × gateWidth − pierW`: 79 u at the main gate, 63 u at
+ * a postern. The collision now reads that same number instead of a wider
+ * angular sector, so the hero can no longer clip a pier. 63 u is still
+ * 2.6 hero diameters.
+ */
+export function baileyGateClear(gateIndex: number): number {
+  const width = gateIndex === 0 ? 46 : 38;
+  return width * 2 - 13;
+}
+
+/**
  * Wall radius at a bearing: the irregular octagon used by the renderer,
  * apothem = gateRadius(worldSize, dungeon), plus the organic 1.8 % wobble.
  */
@@ -38,6 +52,22 @@ export function baileyWallRadius(angle: number, worldSize: number, dungeon: numb
   const rel = ((angle % sector) + sector) % sector;
   const poly = radius / Math.cos(rel - sector / 2);
   return poly * (1 + Math.sin(angle * 3 + 0.7) * 0.018);
+}
+
+/** Wall height in world units, identical to `rampartModel`'s `wallH`. */
+export function baileyWallHeight(level: number): number {
+  const lvl = Math.max(1, Math.min(10, level));
+  return lvl >= 4 ? 42 + Math.min(4, lvl) : 42 + lvl * 0.6;
+}
+
+/**
+ * B1 — full tower silhouette: shaft + crenellations (stone) or thatch cone
+ * (wood). It depends on the Donjon level only through the wall, never through
+ * the Donjon's own height: a tower keeps its world size as the keep rises.
+ */
+export function baileyTowerHeight(level: number, variation = 0): number {
+  const stone = level >= 4;
+  return baileyWallHeight(level) + variation + (stone ? 4 : 3) + (stone ? 7 : 10);
 }
 
 const GATE_CACHE = new Map<string, number[]>();
@@ -66,14 +96,35 @@ export function isBaileyGate(angle: number, gates: number[], dungeon: number): b
   return false;
 }
 
+/** Signed sideways offset of `(x, y)` from the radial axis of a gate. */
+export function gateLateral(x: number, y: number, world: BaileyWorld, angle: number): number {
+  const dx = x - world.keepX;
+  const dy = y - world.keepY;
+  return -Math.sin(angle) * dx + Math.cos(angle) * dy;
+}
+
+/**
+ * True when the body stands in a doorway, measured as the real gap between
+ * the piers rather than an angular wedge: `|lateral| ≤ clear / 2`. At the
+ * wall this is the exact width the player sees, and it stays constant as the
+ * world grows, because the piers are built at a fixed size.
+ */
+export function isBaileyGateOpening(x: number, y: number, world: BaileyWorld): boolean {
+  const gates = baileyGates(world);
+  for (let i = 0; i < gates.length; i++) {
+    if (Math.abs(gateLateral(x, y, world, gates[i])) <= baileyGateClear(i) / 2) return true;
+  }
+  return false;
+}
+
 /**
  * Clamp a body on the correct side of the wall.
  *
  * `prev` tells which side the body comes from, so a large frame can never
  * tunnel through: a body outside stays outside (radius ≥ wall + body) and a
- * body inside stays inside (radius ≤ wall − body). A bearing inside a gate
- * opening is free, which is how the horde reaches the Donjon and how the hero
- * leaves for the training ground.
+ * body inside stays inside (radius ≤ wall − body). Standing in a doorway is
+ * free, which is how the horde reaches the Donjon and how the hero leaves for
+ * the training ground.
  */
 export function resolveBailey(
   x: number,
@@ -87,10 +138,9 @@ export function resolveBailey(
   const dy = y - world.keepY;
   const distance = Math.hypot(dx, dy);
   if (distance < 0.001) return { x, y };
-  const angle = Math.atan2(dy, dx);
-  const gates = baileyGates(world);
-  if (isBaileyGate(angle, gates, world.dungeon)) return { x, y };
+  if (isBaileyGateOpening(x, y, world)) return { x, y };
 
+  const angle = Math.atan2(dy, dx);
   const prevDx = prevX - world.keepX;
   const prevDy = prevY - world.keepY;
   const prevDistance = Math.hypot(prevDx, prevDy);
@@ -105,4 +155,122 @@ export function resolveBailey(
     : Math.max(distance, wall + bodyRadius);
   if (target === distance) return { x, y };
   return { x: world.keepX + (dx / distance) * target, y: world.keepY + (dy / distance) * target };
+}
+
+/**
+ * Move a body against the bailey, sliding along the stones instead of stopping
+ * dead. The radial clamp alone used to eat the whole tangential part of a
+ * diagonal step, so a hero held against a wall simply froze there — the "stuck
+ * at the gate" bug. We re-apply the sideways part of the step after clamping;
+ * the doorway then opens as the body reaches it.
+ */
+export function resolveBaileyMove(
+  x: number,
+  y: number,
+  prevX: number,
+  prevY: number,
+  world: BaileyWorld,
+  bodyRadius: number,
+): BaileyPoint {
+  const first = resolveBailey(x, y, prevX, prevY, world, bodyRadius);
+  if (first.x === x && first.y === y) return first;
+  const rx = first.x - world.keepX;
+  const ry = first.y - world.keepY;
+  const rl = Math.hypot(rx, ry);
+  if (rl < 0.001) return first;
+  // Tangent at the clamped point, in the direction that keeps the same side.
+  const tx = -ry / rl;
+  const ty = rx / rl;
+  const along = (x - prevX) * tx + (y - prevY) * ty;
+  if (Math.abs(along) < 1e-6) return first;
+  return resolveBailey(first.x + tx * along, first.y + ty * along, first.x, first.y, world, bodyRadius);
+}
+
+export interface GateAssist {
+  /** Gate bearing. */
+  angle: number;
+  /** Signed sideways offset from the gate axis, in world units. */
+  offset: number;
+  /** 0 far from the wall, 1 right against it. */
+  proximity: number;
+}
+
+/**
+ * The doorway the hero is trying to use, if any.
+ *
+ * The gate must be within `maxTurn` of the hero's bearing from the keep: that
+ * keeps the assist local, so walking along the wall elsewhere never drags the
+ * king toward a distant gate.
+ */
+export function baileyGateFor(x: number, y: number, world: BaileyWorld, maxTurn = 0.45): GateAssist | null {
+  const dx = x - world.keepX;
+  const dy = y - world.keepY;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 0.001) return null;
+  const angle = Math.atan2(dy, dx);
+  const wall = baileyWallRadius(angle, world.worldSize, world.dungeon);
+  const proximity = Math.max(0, Math.min(1, 1 - Math.abs(distance - wall) / 190));
+  const gates = baileyGates(world);
+  let best: GateAssist | null = null;
+  let bestDelta = Infinity;
+  for (const gate of gates) {
+    const delta = Math.abs(Math.atan2(Math.sin(angle - gate), Math.cos(angle - gate)));
+    if (delta > maxTurn || delta >= bestDelta) continue;
+    bestDelta = delta;
+    best = { angle: gate, offset: gateLateral(x, y, world, gate), proximity };
+  }
+  return best;
+}
+
+/**
+ * Passage assistance: when a direction is held near a gate, gently bend it
+ * toward the doorway axis. A thumb on a phone, or a diagonal key run, is far
+ * less precise than the 63–79 u gap; this makes the door feel generous without
+ * widening the collision or changing the walk speed.
+ *
+ * `blocked` is the time the body has been pushing without moving. After
+ * 0.6 s the pull becomes strong and looks a little further for a door, which
+ * is the "held against a pier" case.
+ */
+export function assistGateDirection(
+  x: number,
+  y: number,
+  axisX: number,
+  axisY: number,
+  world: BaileyWorld,
+  blocked = 0,
+): { x: number; y: number; active: boolean } {
+  const ax = axisX;
+  const ay = axisY;
+  const length = Math.hypot(ax, ay);
+  if (length < 0.06) return { x: ax, y: ay, active: false };
+  const dx = x - world.keepX;
+  const dy = y - world.keepY;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 0.001) return { x: ax, y: ay, active: false };
+  const angle = Math.atan2(dy, dx);
+  const wall = baileyWallRadius(angle, world.worldSize, world.dungeon);
+  if (Math.abs(distance - wall) > 190) return { x: ax, y: ay, active: false };
+  const radial = (dx / distance) * ax + (dy / distance) * ay;
+  const inside = distance <= wall;
+  // Only help a deliberate walk through the wall, never a stroll along it.
+  if (inside ? radial < 0.25 : radial > -0.25) return { x: ax, y: ay, active: false };
+  // A held push through the wall looks up to 0.72 rad around: the octagon
+  // makes the wall radius swing by 8 %, so a hero can be well off the axis
+  // while still glaring at the same doorway. `blocked` only scales the pull.
+  const gate = baileyGateFor(x, y, world, 0.72);
+  if (!gate) return { x: ax, y: ay, active: false };
+  // On the axis: nothing to correct, and a residual push would jitter.
+  if (Math.abs(gate.offset) < 3) return { x: ax, y: ay, active: false };
+  const perpX = -Math.sin(gate.angle);
+  const perpY = Math.cos(gate.angle);
+  const side = gate.offset > 0 ? -1 : 1;
+  const strength = (blocked > 0.6 ? 0.8 : 0.5) * gate.proximity * Math.min(1, Math.abs(gate.offset) / 22 + 0.2);
+  let ox = ax + perpX * side * strength;
+  let oy = ay + perpY * side * strength;
+  const len = Math.hypot(ox, oy);
+  if (len < 0.001) return { x: ax, y: ay, active: false };
+  ox /= len;
+  oy /= len;
+  return { x: ox, y: oy, active: true };
 }

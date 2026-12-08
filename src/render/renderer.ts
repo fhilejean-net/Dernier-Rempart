@@ -119,6 +119,9 @@ export class Renderer {
   dpr = 1;
   camX = 450;
   camY = 450;
+  /** A3 — slow orbit around the keep while the title screen is up. */
+  titleMode = false;
+  private titleAngle = 0.7;
   zoom = 1;
   /** User zoom: 0.7 (far) … 1.4 (close), remembered between sessions. */
   zoomFactor = 1;
@@ -143,6 +146,18 @@ export class Renderer {
   /** F2.1 — watermill wheels and windmill fans found in the built world. */
   private machines: THREE.Object3D[] = [];
   private machineWorld = -1;
+  // B4 — gears, bellows and ballistae, one instanced mesh per family so the
+  // whole village adds three draw calls, not one per building.
+  private mechGears?: THREE.InstancedMesh;
+  private mechBellows?: THREE.InstancedMesh;
+  private mechBallistae?: THREE.InstancedMesh;
+  private mechSpecs: { kind: 0 | 1 | 2; x: number; z: number; y: number; phase: number; scale: number }[] = [];
+  private mechKey = '';
+  private mechTime = 0;
+  private mechDummy = new THREE.Object3D();
+  private mechGearAngle = 0;
+  private mechBellowsScale = 1;
+  private mechBallistaYaw = 0;
   /** F0.3 — deterministic captures: no idle mixer, no camera easing. */
   visualFrozen = false;
   /** G8 — automatic power saving (low battery or hidden tab). */
@@ -811,11 +826,23 @@ export class Renderer {
         done?.();
       }
     }
+    // A3 — a slow camera orbit around the base, behind the title screen. It
+    // uses the same world and shadows as the game, so the title is a real
+    // view of the keep, not a painted backdrop.
+    if (this.titleMode) {
+      this.titleAngle += dt * 0.07;
+      distance *= 1.18;
+    }
     this.zoom = 720 / distance;
     this.cameraDistance = distance;
     const follow = this.visualFrozen ? 1 : Math.min(1, dt * 4.2);
-    this.camX += (g.hero.x - this.camX) * follow;
-    this.camY += (g.hero.y - this.camY) * follow;
+    if (this.titleMode) {
+      this.camX = g.keepX + Math.cos(this.titleAngle) * 940;
+      this.camY = g.keepY + Math.sin(this.titleAngle) * 940;
+    } else {
+      this.camX += (g.hero.x - this.camX) * follow;
+      this.camY += (g.hero.y - this.camY) * follow;
+    }
     if (!Number.isFinite(this.camX)) this.camX = g.hero.x;
     if (!Number.isFinite(this.camY)) this.camY = g.hero.y;
     const elevation = THREE.MathUtils.degToRad(52);
@@ -938,9 +965,31 @@ export class Renderer {
     };
   }
 
-  /** F2.1 test hook: retained machines and the first one's current angle. */
-  machineState(): { count: number; angle: number } {
-    return { count: this.machines.length, angle: this.machines[0]?.rotation.z ?? 0 };
+  /** F2.1/B4 test hook: retained machines and their live animation state. */
+  machineState(): {
+    count: number;
+    angle: number;
+    gears: number;
+    bellows: number;
+    ballistae: number;
+    gearAngle: number;
+    bellowsScale: number;
+    ballistaYaw: number;
+    ballistaX: number;
+    ballistaZ: number;
+  } {
+    return {
+      count: this.machines.length,
+      angle: this.machines[0]?.rotation.z ?? 0,
+      gears: this.mechSpecs.filter((spec) => spec.kind === 0).length,
+      bellows: this.mechSpecs.filter((spec) => spec.kind === 1).length,
+      ballistae: this.mechSpecs.filter((spec) => spec.kind === 2).length,
+      gearAngle: this.mechGearAngle,
+      bellowsScale: this.mechBellowsScale,
+      ballistaYaw: this.mechBallistaYaw,
+      ballistaX: this.mechSpecs.find((spec) => spec.kind === 2)?.x ?? 0,
+      ballistaZ: this.mechSpecs.find((spec) => spec.kind === 2)?.z ?? 0,
+    };
   }
 
   playDonjonCinematic(done?: () => void): void {
@@ -1544,6 +1593,108 @@ export class Renderer {
    * upgrade rings reuse the build-ring texture, so the whole addition costs
    * no new texture.
    */
+  /**
+   * B4 — mechanical life in the village.
+   *
+   * Gears on the mill and the minoterie (farm/market at P3+), two pulsing
+   * bellows on every forge, and a ballista on each siege plot (plus the royal
+   * watchtower) that turns toward the nearest enemy. Every family is one
+   * InstancedMesh, so ten mills still cost three draw calls total.
+   */
+  private syncMechanisms(g: Game, dt: number): void {
+    const specs: { kind: 0 | 1 | 2; x: number; z: number; y: number; phase: number; scale: number }[] = [];
+    for (const slot of g.slots) {
+      const building = slot.building;
+      if (!building || building.hp <= 0) continue;
+      if ((building.type === 'farm' || building.type === 'market') && building.tier >= 3) {
+        specs.push({ kind: 0, x: slot.x + 16, z: slot.y + 10, y: 22, phase: 0, scale: 1 });
+        specs.push({ kind: 0, x: slot.x + 16, z: slot.y - 4, y: 22, phase: Math.PI, scale: 0.7 });
+      }
+      if (building.type === 'forge') {
+        specs.push({ kind: 1, x: slot.x + 14, z: slot.y + 10, y: 6, phase: 0, scale: 1 });
+        specs.push({ kind: 1, x: slot.x - 14, z: slot.y + 10, y: 6, phase: 1.9, scale: 1 });
+      }
+      if (building.type === 'siege') {
+        specs.push({ kind: 2, x: slot.x, z: slot.y - 6, y: 40, phase: 0, scale: 1 });
+      } else if (building.type === 'archers' && building.tier >= 3) {
+        specs.push({ kind: 2, x: slot.x, z: slot.y - 6, y: 48, phase: 0, scale: 0.85 });
+      }
+    }
+    const key = specs.map((spec) => `${spec.kind}:${spec.x.toFixed(1)}:${spec.z.toFixed(1)}:${spec.y}:${spec.scale}`).join('|');
+    if (key !== this.mechKey) {
+      this.mechKey = key;
+      this.mechSpecs = specs;
+      for (const mesh of [this.mechGears, this.mechBellows, this.mechBallistae]) {
+        if (!mesh) continue;
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+      }
+      const make = (kind: 0 | 1 | 2, geometry: THREE.BufferGeometry, color: number): THREE.InstancedMesh | undefined => {
+        const count = specs.filter((spec) => spec.kind === kind).length;
+        if (!count) return undefined;
+        const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.25 }), count);
+        mesh.count = count;
+        mesh.frustumCulled = false;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData.scaleAuditIgnore = true;
+        this.scene.add(mesh);
+        return mesh;
+      };
+      this.mechGears = make(0, new THREE.TorusGeometry(7, 1.7, 6, 16), 0x9a7440);
+      this.mechBellows = make(1, new THREE.BoxGeometry(12, 7, 9), 0x6d4a2c);
+      this.mechBallistae = make(2, new THREE.BoxGeometry(4, 5, 26), 0x4b4f56);
+    }
+
+    this.mechTime += dt;
+    const dummy = this.mechDummy;
+    let gear = 0;
+    let bellows = 0;
+    let ballista = 0;
+    for (const spec of this.mechSpecs) {
+      dummy.position.set(spec.x, spec.y, spec.z);
+      if (spec.kind === 0) {
+        const angle = this.mechTime * (spec.scale < 1 ? -2.1 : 1.4) + spec.phase;
+        dummy.rotation.set(0, 0, angle);
+        dummy.scale.setScalar(spec.scale);
+        dummy.updateMatrix();
+        this.mechGears?.setMatrixAt(gear, dummy.matrix);
+        if (gear === 0) this.mechGearAngle = angle;
+        gear += 1;
+      } else if (spec.kind === 1) {
+        const pulse = 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(this.mechTime * 3.2 + spec.phase));
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(pulse, 1, 1);
+        dummy.updateMatrix();
+        this.mechBellows?.setMatrixAt(bellows, dummy.matrix);
+        if (bellows === 0) this.mechBellowsScale = pulse;
+        bellows += 1;
+      } else {
+        let target: { x: number; y: number } | null = null;
+        let best = Infinity;
+        for (const enemy of g.enemies) {
+          if (!enemy.alive) continue;
+          const d = (enemy.x - spec.x) ** 2 + (enemy.y - spec.z) ** 2;
+          if (d < best) {
+            best = d;
+            target = enemy;
+          }
+        }
+        const yaw = target ? Math.atan2(target.x - spec.x, target.y - spec.z) : this.mechTime * 0.35;
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.setScalar(spec.scale);
+        dummy.updateMatrix();
+        this.mechBallistae?.setMatrixAt(ballista, dummy.matrix);
+        if (ballista === 0) this.mechBallistaYaw = yaw;
+        ballista += 1;
+      }
+    }
+    if (this.mechGears) this.mechGears.instanceMatrix.needsUpdate = true;
+    if (this.mechBellows) this.mechBellows.instanceMatrix.needsUpdate = true;
+    if (this.mechBallistae) this.mechBallistae.instanceMatrix.needsUpdate = true;
+  }
+
   /** G — the real firing radius of the defence plot the hero is standing in. */
   private syncDefenseRange(g: Game): void {
     const ring = this.rangeRing;
@@ -2393,6 +2544,7 @@ export class Renderer {
     this.syncGallery(g);
     this.syncDamageGallery();
     this.syncSlots(g);
+    this.syncMechanisms(g, dt);
     this.syncZones(g, dt);
     this.syncDefenseRange(g);
     // F2.1 — the mechanical pieces turn with the world, not a shader clock:
