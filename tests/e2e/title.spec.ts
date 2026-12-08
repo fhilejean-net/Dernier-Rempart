@@ -67,7 +67,10 @@ test('A3 — le titre charge, Continuer reprend la sauvegarde, Nouvelle partie d
   await expect(page.locator('.title-sheet')).toContainText('Crédits');
 });
 
-test('A3 — sans sauvegarde, pas de Continuer ; le chargement du titre arrive en ≤ 6 s en 4G', async ({ browser }) => {
+test('A3 — sans sauvegarde, pas de Continuer ; le chargement du titre arrive en ≤ 6 s en 4G', async ({ browser, browserName }) => {
+  // Network.emulateNetworkConditions is a Chromium CDP feature: the 4G goal is
+  // measured on the real Chromium gate, not approximated on WebKit.
+  test.skip(browserName !== 'chromium', '4G émulée via CDP Chromium');
   test.setTimeout(120_000);
   // A brand-new context: no save can leak in from the other tests.
   const context = await browser.newContext();
