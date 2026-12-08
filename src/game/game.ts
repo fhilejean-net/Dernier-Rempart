@@ -983,9 +983,14 @@ export class Game {
     this.helpBonus = streak >= 3 ? 0.25 : 0;
     if (this.helpBonus > 0) this.host.toast(t('toast.helpBonus'), 'good');
     this.hero.hp = Math.max(this.hero.hp, this.hero.maxHp * 0.6);
-    if (first) this.hero.hp = this.hero.maxHp;
-    this.hero.x = this.keepX;
-    this.hero.y = this.keepY + 96;
+    // Stay where the player left the hero between waves: the old reset to the
+    // keep was read as a teleport bug. Only a brand-new run (or the explicit
+    // respawn in `defeat`) puts the hero back at the south gate.
+    if (first) {
+      this.hero.hp = this.hero.maxHp;
+      this.hero.x = this.keepX;
+      this.hero.y = this.keepY + 96;
+    }
     this.downTimer = 0;
     this.activeSlot = null;
     this.spawnQueue = [];

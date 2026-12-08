@@ -142,8 +142,10 @@ function attachToBone(
 
 /**
  * Point a held object along a world direction after it has been parented to a
- * bone. Bone local axes are not anatomical, so aiming in world space at bind
- * time is the only way to make a sword leave the hand instead of the hip.
+ * bone. Bone local axes are not anatomical, so aiming in world space is the
+ * only way to make a sword leave the hand instead of the hip. Props posed on
+ * the skeleton (the staff and the bow) are aimed after the idle pose is mixed
+ * in, once, so they stay put instead of snapping to the bind pose.
  */
 function aimInBone(bone: THREE.Bone, object: THREE.Object3D, axis: THREE.Vector3, worldDir: THREE.Vector3): void {
   bone.updateWorldMatrix(true, false);
@@ -320,24 +322,224 @@ function metalFor(tier: number): THREE.Material {
   return tier >= 4 ? STEEL : STEEL_DARK;
 }
 
-function dressHero(root: THREE.Group, save: SaveData): void {
+// ——— class outfits ———
+// The three heroes share one adult body but never one silhouette: plate and
+// great helm for the knight, hood, leathers, quiver and bow for the archer,
+// pointed hat, beard, long robe and glowing staff for the mage.
+const ARCHER_GREEN = new THREE.MeshStandardMaterial({ color: 0x3f6b3e, roughness: 0.96, side: THREE.DoubleSide });
+const ARCHER_DARK = new THREE.MeshStandardMaterial({ color: 0x27452b, roughness: 0.94 });
+const BOW_WOOD = new THREE.MeshStandardMaterial({ color: 0x6a4726, roughness: 0.9 });
+const MAGE_ROBE = new THREE.MeshStandardMaterial({ color: 0x4b3d8f, roughness: 0.94, side: THREE.DoubleSide });
+const MAGE_DARK = new THREE.MeshStandardMaterial({ color: 0x2d2560, roughness: 0.9 });
+const MAGE_TRIM = new THREE.MeshStandardMaterial({ color: 0xd9c07a, metalness: 0.25, roughness: 0.45 });
+const BEARD = new THREE.MeshStandardMaterial({ color: 0xd9d3c4, roughness: 0.95, flatShading: true });
+const ORB = new THREE.MeshStandardMaterial({ color: 0xa8e8ff, emissive: 0x3f9fd0, emissiveIntensity: 2.4, roughness: 0.22 });
+
+const SKIN_CAPES: Record<string, number> = { azure: 0x2e6f9e, crimson: 0xa8383a, gold: 0x9c6a22, jade: 0x3d7b5a, obsidian: 0x33343b, ivory: 0xd6c9ac };
+function skinCape(save: SaveData, fallback: number): number {
+  const skin = save.prestige.activeSkin;
+  return (skin ? SKIN_CAPES[skin] : undefined) ?? fallback;
+}
+
+type GearTag = <T extends THREE.Object3D | null>(part: T) => T;
+
+function archerHood(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'hero-hood';
+  const cap = mesh(new THREE.SphereGeometry(0.145, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.62), ARCHER_GREEN);
+  cap.position.y = 0.055;
+  g.add(cap);
+  // Cloth draped down the neck: the silhouette stays hooded at 3/4 back.
+  const drape = mesh(new THREE.ConeGeometry(0.175, 0.34, 10, 1, true), ARCHER_GREEN);
+  drape.position.set(0, -0.06, -0.055);
+  drape.rotation.x = -0.35;
+  g.add(drape);
+  // A leather half-mask and a red feather: read as an archer from the game
+  // camera, not a knight with a green helmet.
+  const mask = mesh(new THREE.BoxGeometry(0.17, 0.09, 0.09), ARCHER_DARK);
+  mask.position.set(0, -0.015, 0.075);
+  g.add(mask);
+  const feather = mesh(new THREE.ConeGeometry(0.02, 0.2, 4), CLOTH_RED);
+  feather.position.set(0.12, 0.15, -0.03);
+  feather.rotation.z = -0.55;
+  g.add(feather);
+  return g;
+}
+
+function bow(tier = 1): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'hero-bow';
+  const wood = tier >= 6 ? GOLD : BOW_WOOD;
+  // Grip at the origin, limbs along Y, belly toward +Z.
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.36, -0.09),
+    new THREE.Vector3(0, -0.18, -0.01),
+    new THREE.Vector3(0, 0, 0.005),
+    new THREE.Vector3(0, 0.18, -0.01),
+    new THREE.Vector3(0, 0.36, -0.09),
+  ]);
+  g.add(mesh(new THREE.TubeGeometry(curve, 14, 0.014, 4, false), wood));
+  const string = mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.72, 4), BONE);
+  string.position.z = -0.09;
+  g.add(string);
+  const grip = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.13, 6), tier >= 4 ? GOLD : LEATHER);
+  g.add(grip);
+  for (const y of [-0.36, 0.36]) {
+    const nock = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.05, 5), tier >= 8 ? GOLD : BONE);
+    nock.position.set(0, y, -0.09);
+    g.add(nock);
+  }
+  return g;
+}
+
+function quiver(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'hero-quiver';
+  const tube = mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.44, 8), LEATHER);
+  g.add(tube);
+  const rim = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8, 1, true), GOLD);
+  rim.position.y = 0.21;
+  g.add(rim);
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * 0.032;
+    const z = (i % 2) * 0.02;
+    const shaft = mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.3, 4), BOW_WOOD);
+    shaft.position.set(x, 0.33, z);
+    g.add(shaft);
+    const fletch = mesh(new THREE.ConeGeometry(0.03, 0.09, 4), i === 1 ? CLOTH_RED : BONE);
+    fletch.position.set(x, 0.51, z);
+    g.add(fletch);
+  }
+  return g;
+}
+
+function pointedHat(tier = 1): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'hero-hat';
+  const bandMat = tier >= 5 ? GOLD : MAGE_TRIM;
+  const brim = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.022, 16), MAGE_DARK);
+  g.add(brim);
+  const cone = mesh(new THREE.ConeGeometry(0.17, 0.52, 12), MAGE_ROBE);
+  cone.position.y = 0.27;
+  cone.rotation.z = 0.08;
+  g.add(cone);
+  const band = mesh(new THREE.CylinderGeometry(0.176, 0.19, 0.055, 12), bandMat);
+  band.position.y = 0.055;
+  g.add(band);
+  const tip = mesh(new THREE.SphereGeometry(0.022, 6, 5), bandMat);
+  tip.position.set(-0.035, 0.535, 0);
+  g.add(tip);
+  if (tier >= 8) {
+    const gem = mesh(new THREE.OctahedronGeometry(0.03), ORB);
+    gem.position.set(0, 0.07, 0.2);
+    g.add(gem);
+  }
+  return g;
+}
+
+function beard(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'hero-beard';
+  const chin = mesh(new THREE.ConeGeometry(0.1, 0.28, 8), BEARD);
+  chin.rotation.x = Math.PI;
+  chin.position.y = -0.12;
+  g.add(chin);
+  for (const side of [-1, 1]) {
+    const moustache = mesh(new THREE.BoxGeometry(0.055, 0.02, 0.03), BEARD);
+    moustache.position.set(side * 0.035, 0.0, 0.1);
+    moustache.rotation.z = side * 0.35;
+    g.add(moustache);
+  }
+  return g;
+}
+
+function staff(tier = 1): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'hero-staff';
+  const trim = tier >= 6 ? GOLD : MAGE_TRIM;
+  const shaft = mesh(new THREE.CylinderGeometry(0.018, 0.023, 1.32, 6), BOW_WOOD);
+  shaft.position.y = 0.2;
+  g.add(shaft);
+  for (const y of [-0.08, 0.7]) {
+    const ring = mesh(new THREE.TorusGeometry(0.035, 0.008, 4, 10), trim);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = y;
+    g.add(ring);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const prong = mesh(new THREE.ConeGeometry(0.014, 0.17, 4), trim);
+    prong.position.set(Math.cos(a) * 0.045, 0.94, Math.sin(a) * 0.045);
+    prong.rotation.z = -Math.cos(a) * 0.45;
+    prong.rotation.x = Math.sin(a) * 0.45;
+    g.add(prong);
+  }
+  const orb = mesh(new THREE.SphereGeometry(0.06 + Math.min(0.02, tier * 0.0025), 12, 10), ORB);
+  orb.position.y = 0.96;
+  g.add(orb);
+  if (tier >= 8) {
+    const halo = mesh(new THREE.TorusGeometry(0.095, 0.008, 4, 16), trim);
+    halo.position.y = 0.96;
+    halo.rotation.x = Math.PI / 2;
+    g.add(halo);
+  }
+  return g;
+}
+
+function archerBracer(gold: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const cuff = mesh(new THREE.CylinderGeometry(0.062, 0.052, 0.21, 8), LEATHER);
+  cuff.position.y = -0.08;
+  g.add(cuff);
+  if (gold) {
+    const ring = mesh(new THREE.TorusGeometry(0.058, 0.006, 4, 10), GOLD);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = -0.02;
+    g.add(ring);
+  }
+  return g;
+}
+
+function archerTorso(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'hero-leathers';
+  const tunic = mesh(new THREE.CylinderGeometry(0.205, 0.18, 0.46, 10, 1, true), ARCHER_GREEN);
+  tunic.scale.z = 0.74;
+  g.add(tunic);
+  const vest = mesh(new THREE.CylinderGeometry(0.215, 0.2, 0.3, 10, 1, true), LEATHER);
+  vest.scale.z = 0.76;
+  vest.position.y = 0.05;
+  g.add(vest);
+  const belt = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.055, 10), LEATHER);
+  belt.scale.z = 0.78;
+  belt.position.y = -0.22;
+  g.add(belt);
+  const buckle = mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), GOLD);
+  buckle.position.set(0, -0.22, 0.17);
+  g.add(buckle);
+  return g;
+}
+
+function mageTorso(gold = false): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'hero-mantle';
+  const mantle = mesh(new THREE.CylinderGeometry(0.3, 0.21, 0.2, 12, 1, true), MAGE_ROBE);
+  g.add(mantle);
+  const trim = mesh(new THREE.TorusGeometry(0.285, 0.014, 4, 20), gold ? GOLD : MAGE_TRIM);
+  trim.rotation.x = Math.PI / 2;
+  trim.position.y = -0.09;
+  g.add(trim);
+  return g;
+}
+
+function dressKnight(root: THREE.Group, save: SaveData, gear: GearTag): void {
   const eq = save.hero.equipment;
   const helmTier = Math.max(1, eq.helm ?? 1);
   const armorTier = Math.max(1, eq.armor ?? 1);
   const weaponTier = Math.max(1, eq.weapon ?? 1);
-  const skin = save.prestige.activeSkin;
-  const capeColor = skin
-    ? { azure: 0x2e6f9e, crimson: 0xa8383a, gold: 0x9c6a22, jade: 0x3d7b5a, obsidian: 0x33343b, ivory: 0xd6c9ac }[skin] ?? 0x9c2f33
-    : 0x9c2f33;
+  const capeColor = skinCape(save, 0x9c2f33);
   // `build` already fitted the measured body box; recomputing the scale from
   // the nominal 1.81 m height here undid that fit (1.08 H hero).
-
-  // Everything attached to a bone is gear: it may sit above the head (crown)
-  // or below the feet (cape). The real-scene audit measures the fitted body.
-  const gear = <T extends THREE.Object3D | null>(part: T): T => {
-    if (part) part.userData.scaleAuditIgnore = true;
-    return part;
-  };
   const crown = gear(attachToBone(root, 'Head', helmet(helmTier), [0, 0.1, 0.008]));
   crown?.scale.multiplyScalar(0.85);
   // Lofted plate: elliptical sections, central keel, gorgerin, tassettes.
@@ -365,6 +567,89 @@ function dressHero(root: THREE.Group, save: SaveData): void {
     const handL = gear(attachToBone(root, 'hand_l', board, [0.05, 0.04, 0.03]));
     if (handL) aimInBone(handL, board, new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0.15));
   }
+}
+
+function dressArcher(root: THREE.Group, save: SaveData, gear: GearTag): void {
+  const eq = save.hero.equipment;
+  const weaponTier = Math.max(1, eq.weapon ?? 1);
+  const armorTier = Math.max(1, eq.armor ?? 1);
+  gear(attachToBone(root, 'Head', archerHood(), [0, 0.1, 0.005]));
+  gear(attachToBone(root, 'spine_03', archerTorso(), [0, 0.04, 0.005]));
+  const skirt = mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.34, 10, 1, true), ARCHER_GREEN);
+  skirt.scale.z = 0.86;
+  gear(attachToBone(root, 'pelvis', skirt, [0, -0.1, 0]));
+  for (const side of ['l', 'r']) {
+    const pad = mesh(new THREE.SphereGeometry(0.095, 8, 6), LEATHER);
+    pad.scale.y = 0.7;
+    gear(attachToBone(root, `upperarm_${side}`, pad, [0.03, 0.03, 0]));
+    gear(attachToBone(root, `lowerarm_${side}`, archerBracer(armorTier >= 4), [0.1, 0, 0], [0, 0, Math.PI / 2]));
+    // Leather leggings under the tunic skirt: the base body's bare legs read
+    // as a barbarian, not a ranger, at the game camera.
+    const thigh = mesh(new THREE.CylinderGeometry(0.082, 0.066, 0.34, 8), ARCHER_DARK);
+    gear(attachToBone(root, `thigh_${side}`, thigh, [0, -0.1, 0]));
+    const calf = mesh(new THREE.CylinderGeometry(0.062, 0.055, 0.26, 8), LEATHER);
+    gear(attachToBone(root, `calf_${side}`, calf, [0, -0.14, 0]));
+    const boot = mesh(new THREE.BoxGeometry(0.115, 0.1, 0.26), LEATHER);
+    boot.position.z = 0.055;
+    gear(attachToBone(root, `foot_${side}`, boot, [0, 0.03, 0]));
+  }
+  const arrows = quiver();
+  gear(attachToBone(root, 'spine_03', arrows, [0.11, 0.1, -0.15], [0.22, 0, -0.42]));
+  // Bow in the left hand. The grip is aimed after the idle pose is applied
+  // (see `build`), so it hangs upright at rest and swings with the attack clip
+  // instead of leaving an empty-handed sword swing.
+  const bowModel = bow(weaponTier);
+  gear(attachToBone(root, 'hand_l', bowModel, [0.04, 0.02, 0.015]));
+}
+
+function dressMage(root: THREE.Group, save: SaveData, gear: GearTag): void {
+  const eq = save.hero.equipment;
+  const helmTier = Math.max(1, eq.helm ?? 1);
+  const armorTier = Math.max(1, eq.armor ?? 1);
+  const weaponTier = Math.max(1, eq.weapon ?? 1);
+  const capeColor = skinCape(save, 0x4b3d8f);
+  gear(attachToBone(root, 'Head', pointedHat(helmTier), [0, 0.1, 0]));
+  gear(attachToBone(root, 'Head', beard(), [0, 0.0, 0.055]));
+  const robe = new THREE.Group();
+  robe.name = 'hero-robe';
+  const body = mesh(new THREE.CylinderGeometry(0.23, 0.4, 1.55, 12, 1, true), MAGE_ROBE);
+  robe.add(body);
+  const hem = mesh(new THREE.TorusGeometry(0.39, 0.016, 4, 24), armorTier >= 5 ? GOLD : MAGE_TRIM);
+  hem.rotation.x = Math.PI / 2;
+  hem.position.y = -0.75;
+  robe.add(hem);
+  gear(attachToBone(root, 'pelvis', robe, [0, 0.02, 0]));
+  gear(attachToBone(root, 'spine_03', mageTorso(armorTier >= 5), [0, 0.04, 0]));
+  const belt = mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.06, 12), MAGE_DARK);
+  belt.scale.z = 0.8;
+  gear(attachToBone(root, 'pelvis', belt, [0, 0.06, 0]));
+  const clasp = mesh(new THREE.BoxGeometry(0.07, 0.06, 0.03), MAGE_TRIM);
+  clasp.position.z = 0.18;
+  gear(attachToBone(root, 'pelvis', clasp, [0, 0.06, 0]));
+  for (const side of ['l', 'r']) {
+    const sleeve = mesh(new THREE.CylinderGeometry(0.07, 0.115, 0.3, 8, 1, true), MAGE_ROBE);
+    gear(attachToBone(root, `lowerarm_${side}`, sleeve, [0.1, 0, 0], [0, 0, Math.PI / 2]));
+    const boot = mesh(new THREE.BoxGeometry(0.11, 0.1, 0.24), MAGE_DARK);
+    boot.position.z = 0.05;
+    gear(attachToBone(root, `foot_${side}`, boot, [0, 0.03, 0]));
+  }
+  const cloth = cape(0.82, 1.3, capeMaterial(capeColor));
+  gear(attachToBone(root, 'spine_03', cloth, [0, 0.19, -0.12], [0.1, Math.PI, 0]));
+  const rod = staff(weaponTier);
+  gear(attachToBone(root, 'hand_r', rod, [0.02, 0.02, 0.02]));
+}
+
+function dressHero(root: THREE.Group, save: SaveData): void {
+  // Everything attached to a bone is gear: it may sit above the head (crown,
+  // pointed hat) or below the feet (cape). The real-scene audit measures the
+  // fitted body, not these branches.
+  const gear: GearTag = (part) => {
+    if (part) part.userData.scaleAuditIgnore = true;
+    return part;
+  };
+  if (save.hero.id === 'archer') dressArcher(root, save, gear);
+  else if (save.hero.id === 'mage') dressMage(root, save, gear);
+  else dressKnight(root, save, gear);
 }
 
 const HOOD = new THREE.MeshStandardMaterial({ color: 0x3e3327, roughness: 0.95 });
@@ -925,6 +1210,16 @@ export class HeroView {
     const baseScale = HERO_HEIGHT / (rawHeight > 0.01 ? rawHeight : roleHeight(root));
     root.scale.setScalar(baseScale);
     dressHero(root, save);
+    // The ground ring and the melee arc carry the class colour, so a switch is
+    // readable even through the crowd at the game camera's distance.
+    const tone =
+      save.hero.id === 'archer'
+        ? { ring: 0x8fd88a, slash: 0xd6ffb4 }
+        : save.hero.id === 'mage'
+          ? { ring: 0x8fc8ff, slash: 0xd8ecff }
+          : { ring: 0xdcb56a, slash: 0xffe0b0 };
+    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(tone.ring);
+    (this.slash.material as THREE.MeshBasicMaterial).color.setHex(tone.slash);
     // `Box3.setFromObject` before the skeleton is bound under-reports the
     // body by ~7 %; fit once more against the same geometric box the scene
     // audit uses, ignoring the gear branches. The king is then 1.00 H.
@@ -950,6 +1245,21 @@ export class HeroView {
     this.actions = buildClips(this.mixer);
     this.current = { key: null, action: null };
     play(this.actions, this.current, 'idle', 0.001);
+    // Aim the mage's staff against the posed idle, not the bind pose: the idle
+    // forearm is horizontal, so a bind-pose aim left the staff sticking out
+    // sideways like a lance. One posed frame fixes the local rotation that the
+    // animation then carries naturally.
+    this.mixer.update(0.35);
+    const staffBone = root.getObjectByName('hand_r');
+    const staffObject = root.getObjectByName('hero-staff');
+    if (staffBone instanceof THREE.Bone && staffObject) {
+      aimInBone(staffBone, staffObject, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.08, 1, 0.12));
+    }
+    const bowBone = root.getObjectByName('hand_l');
+    const bowObject = root.getObjectByName('hero-bow');
+    if (bowBone instanceof THREE.Bone && bowObject) {
+      aimInBone(bowBone, bowObject, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.06, 1, 0.14));
+    }
     this.gearKey = `${save.hero.id}|${save.hero.equipment.armor}|${save.hero.equipment.helm}|${save.hero.equipment.weapon}|${save.hero.equipment.offhand}|${save.hero.equipment.mount}|${save.prestige.activeSkin ?? ''}`;
     markShadows(this.visual);
     void root;

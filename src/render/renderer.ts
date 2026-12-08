@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type { Game } from '../game/game';
 import type { Enemy, SlotRuntime } from '../types';
 import { BUILDINGS } from '../data/buildings';
-import { BALANCE, HERO_HEIGHT, damageState, type DamageState } from '../data/balance';
+import { BALANCE, HERO_HEIGHT, damageState, donjonFootprint, type DamageState } from '../data/balance';
 import { CHAPTERS, chapterOf } from '../data/chapters';
 import { fmt } from '../data/balance';
 import { costForBuild } from '../game/progress';
@@ -1287,30 +1287,49 @@ export class Renderer {
       this.scene.remove(this.donjonGroup);
       this.donjonGroup = null;
     }
-    const group = kitDonjon(g.save.dungeon);
+    const keep = kitDonjon(g.save.dungeon);
     // Tag the keep mesh only, before the courtyard props are added: the tents
-    // are not part of the Donjon's height or footprint.
+    // and the new terrace are not part of the Donjon's height or footprint.
     let keepTagged = false;
-    group.traverse((child) => {
+    keep.traverse((child) => {
       if (!keepTagged && child instanceof THREE.Mesh) {
         child.userData.scaleAudit = 'donjon';
         keepTagged = true;
       }
     });
+    // A wide stone terrace with four corner turrets seats the keep in the
+    // village instead of leaving a narrow castle floating on the lawn. The
+    // terrace is built in world units and lives outside the keep's own scale,
+    // so enlarging the base never squeezes the central body. At high levels
+    // the keep grows to fill the terrace; `donjonBase` then leaves the corner
+    // turrets out instead of embedding them in the keep's walls.
+    keep.updateMatrixWorld(true);
+    let keepBody: THREE.Mesh | undefined;
+    keep.traverse((child) => {
+      if (!keepBody && child instanceof THREE.Mesh) keepBody = child;
+    });
+    const keepBox = new THREE.Box3().setFromObject(keepBody ?? keep);
+    const keepHalf = Math.max(keepBox.max.x, -keepBox.min.x, keepBox.max.z, -keepBox.min.z);
+    const base = this.donjonBase(g.save.dungeon, keepHalf);
+    const group = new THREE.Group();
+    group.add(base);
+    group.add(keep);
+    keep.position.y = 7.7;
     group.position.set(g.keepX, 0, g.keepY);
     group.rotation.y = -0.1;
-    const donjonScale = (group.userData.baseScale as THREE.Vector3 | undefined) ?? group.scale.clone();
-    group.scale.copy(donjonScale);
+    group.userData.baseScale = new THREE.Vector3(1, 1, 1);
+    group.userData.donjon = keep.userData.donjon;
     // Real kit props packed around the keep: pavilions, stores and a well fill
     // the courtyard the way the reference ads do instead of leaving a lawn.
     // Two modest pavilions and a barrel: the courtyard used to be a car boot
     // sale of 22-unit wells and floating planks that read as a giant spoon at
     // the game camera. Everything here stays below one hero height.
+    const court = donjonFootprint(g.save.dungeon) * 0.5 + 20;
     const campSpots: [string, number, number, number, number][] = [
-      ['tent', 24, -58, 46, 0.5],
-      ['tent', 22, 62, 54, -0.4],
-      ['barrel', 6, 34, 40, 0],
-      ['crate_A_big', 7, 42, 34, 0.4],
+      ['tent', 24, -court * 0.92, court * 0.72, 0.5],
+      ['tent', 22, court * 0.96, court * 0.86, -0.4],
+      ['barrel', 6, court * 0.58, court * 0.66, 0],
+      ['crate_A_big', 7, court * 0.72, court * 0.56, 0.4],
     ];
     // The courtyard props are merged on their own holder, never with the
     // already-merged keep: a second collapse over an existing merged mesh
@@ -1329,6 +1348,50 @@ export class Renderer {
     this.donjonLevel = g.save.dungeon;
     this.donjonKeepX = g.keepX;
     this.donjonKeepY = g.keepY;
+  }
+
+  /**
+   * Stone terrace under the Donjon: an octagonal platform, a stair facing the
+   * village, four crenellated corner turrets and their banners. Measured in
+   * world units so the central keep stays a keep, but the whole complex reads
+   * as the biggest thing in the village.
+   */
+  private donjonBase(level: number, keepHalf: number): THREE.Group {
+    const b = new GeoBuilder();
+    const half = donjonFootprint(level) / 2;
+    const platform = 7;
+    b.cylinder(half * 0.94, half, platform, MAT.stone, [0, platform / 2, 0], 8);
+    // A paved terrace, not a white slab: a light rim with a dark cobble top
+    // (the old 2.4-unit solid cap read as a blank disc around the keep).
+    b.cylinder(half * 0.97, half * 0.95, 0.5, MAT.stoneLight, [0, platform + 0.25, 0], 8);
+    b.cylinder(half * 0.9, half * 0.88, 0.24, MAT.stoneDark, [0, platform + 0.6, 0], 8);
+    // A turret needs its whole footprint clear of the keep's walls, otherwise
+    // the tower rises out of the middle of the keep's facade at level 10.
+    const turretHalf = half * 0.84;
+    if (turretHalf - 12 > keepHalf + 3) {
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        // Terrace corners, flanking the stair instead of standing in front of
+        // the keep's gate. Lower than the keep so the hierarchy still reads.
+        const tx = sx * turretHalf;
+        const tz = sz * turretHalf;
+        const th = 38 + Math.min(10, level) * 1.4;
+        b.cylinder(9.5, 12, th, MAT.stone, [tx, platform + th / 2, tz], 10);
+        b.cylinder(13.5, 10.5, 4, MAT.stoneLight, [tx, platform + th + 2, tz], 10);
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2;
+          b.box(4.2, 4.6, 4.2, MAT.stoneLight, [tx + Math.cos(a) * 9.5, platform + th + 6.3, tz + Math.sin(a) * 9.5], [0, -a, 0]);
+        }
+        b.cylinder(0.6, 0.8, 16, MAT.woodDark, [tx, platform + th + 14, tz], 5);
+        b.box(9, 6, 0.5, level >= 8 ? MAT.clothBlue : MAT.clothRed, [tx + 4.5, platform + th + 24, tz]);
+      }
+    }
+    // Three broad steps toward the south gate: the keep is entered, not glued
+    // to the grass.
+    for (let i = 0; i < 3; i++) {
+      const h = 2.6 + i * 2.2;
+      b.box(half * 0.44, h, 9, MAT.stoneLight, [0, h / 2, half + 4 - i * 3.1]);
+    }
+    return b.build();
   }
 
   private syncRamparts(g: Game): void {

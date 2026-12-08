@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, MAT, addCrenellations, addFlag, addTorch, markShadows } from './materials';
-import { baileyGateHalf, baileyTowerHeight, baileyWallRadius } from '../../data/bailey';
+import { baileyTowerHeight, baileyWallRadius } from '../../data/bailey';
 
 /**
  * Outer bailey around the keep. It starts as a wooden palisade at Dungeon 2
@@ -57,71 +57,90 @@ export function rampartModel(
   // are recorded here, from the same numbers that build the mesh, so the test
   // measures the model instead of re-deriving the formula.
   const towerHeights: number[] = [];
-  // Same opening as the collision (`isBaileyGate`): one owner, no drift.
-  const gateHalf = baileyGateHalf(lvl);
-  const segments = 34;
+  const pierW = 13;
   // The bailey breathes: a few percent of radial variation stops the outer
   // wall reading as a perfect circus ring. Gates stay pinned to the roads.
   // `baileyWallRadius` is the SINGLE wall outline: the collision uses the
   // same function, so what the player sees is what stops the fighters.
   const wallRadius = (a: number): number => baileyWallRadius(a, worldSize, lvl);
-
-  for (let i = 0; i < segments; i++) {
-    const a = (i / segments) * Math.PI * 2;
-    if (gates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < gateHalf)) continue;
-    const segmentRadius = wallRadius(a);
-    const x = cx + Math.cos(a) * segmentRadius;
-    const z = cz + Math.sin(a) * segmentRadius;
-    const chord = 2 * segmentRadius * Math.sin(Math.PI / segments) * 1.08;
-    // A little height variation keeps the ring from looking machined.
-    const h = wallH + (i % 5 === 0 ? 3 : i % 3 === 0 ? -2 : 0);
-    b.box(chord + 5, 2, stone ? 18 : 15, earthMat, [x, 1, z], [0, -a - Math.PI / 2, 0]);
-    if (stone) {
-      b.box(chord, h, 13, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
-      b.box(chord + 2, 2.4, 16, cap, [x, h + 1, z], [0, -a - Math.PI / 2, 0]);
-      if (i % 2 === 0) {
-        const tx = Math.cos(a + Math.PI / 2);
-        const tz = Math.sin(a + Math.PI / 2);
-        for (const o of [-0.27, 0, 0.27]) {
-          b.box(4.6, 4, 6, cap, [x + tx * chord * o, h + 3.4, z + tz * chord * o], [0, -a - Math.PI / 2, 0]);
+  // Openings are measured from the real pier footprint, not from a fixed
+  // angular wedge. The wall now ends just behind each pier: no stump sticks
+  // out into a doorway and no stretch of wall stops in the middle of a field.
+  const gateWidthFor = (gate: number): number => (gate === gates[0] ? 46 : 38);
+  const gateSpan = (gate: number): number => {
+    const reach = gateWidthFor(gate) + pierW / 2 + 0.8;
+    return Math.asin(Math.min(0.45, reach / Math.max(1, wallRadius(gate))));
+  };
+  const ordered = gates.map((angle) => angle).sort((a, b) => a - b);
+  const spans: { start: number; end: number }[] = [];
+  for (let i = 0; i < ordered.length; i++) {
+    const next = ordered[(i + 1) % ordered.length];
+    const start = ordered[i] + gateSpan(ordered[i]);
+    const end = next + (i + 1 >= ordered.length ? Math.PI * 2 : 0) - gateSpan(next);
+    if (end > start + 0.001) spans.push({ start, end });
+  }
+  let segment = 0;
+  for (const span of spans) {
+    const length = span.end - span.start;
+    // Short chords follow the octagon closely; the small overlap hides the
+    // wedge between two straight boxes at the corners.
+    const count = Math.max(2, Math.ceil(length / 0.045));
+    for (let i = 0; i < count; i++) {
+      const a0 = span.start + (i / count) * length;
+      const a1 = span.start + ((i + 1) / count) * length;
+      const a = (a0 + a1) / 2;
+      const segmentRadius = wallRadius(a);
+      const x = cx + Math.cos(a) * segmentRadius;
+      const z = cz + Math.sin(a) * segmentRadius;
+      const chord = 2 * segmentRadius * Math.sin((a1 - a0) / 2) + 3.2;
+      // A little height variation keeps the ring from looking machined.
+      const h = wallH + (segment % 5 === 0 ? 3 : segment % 3 === 0 ? -2 : 0);
+      b.box(chord + 4, 2, stone ? 18 : 15, earthMat, [x, 1, z], [0, -a - Math.PI / 2, 0]);
+      if (stone) {
+        b.box(chord, h, 13, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
+        b.box(chord + 2, 2.4, 16, cap, [x, h + 1, z], [0, -a - Math.PI / 2, 0]);
+        if (segment % 4 === 0) {
+          const tx = Math.cos(a + Math.PI / 2);
+          const tz = Math.sin(a + Math.PI / 2);
+          for (const o of [-0.27, 0, 0.27]) {
+            b.box(4.6, 4, 6, cap, [x + tx * chord * o, h + 3.4, z + tz * chord * o], [0, -a - Math.PI / 2, 0]);
+          }
+        }
+      } else {
+        // A solid low palisade with continuous rails: the old posts were built
+        // per coarse segment and left real gaps where two segments met.
+        b.box(chord * 0.99, h, 7, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
+        b.box(chord, 3.2, 2.8, cap, [x, h * 0.36, z], [0, -a - Math.PI / 2, 0]);
+        b.box(chord, 3.2, 2.8, cap, [x, h * 0.7, z], [0, -a - Math.PI / 2, 0]);
+        if (segment % 3 === 0) {
+          const postH = h * 1.12;
+          b.cylinder(3.8, 4.6, postH, material, [x, postH / 2, z], 7);
+          b.sphere(4.8, material, [x, postH, z], [1, 0.5, 1]);
         }
       }
-    } else {
-      const tx = Math.cos(a + Math.PI / 2);
-      const tz = Math.sin(a + Math.PI / 2);
-      // Chunky round logs with real daylight between them, plus two rails.
-      // The old solid log wall read as a brown dam at the game camera.
-      for (let j = -1; j <= 1; j++) {
-        const px = x + tx * (j * chord) / 2.9;
-        const pz = z + tz * (j * chord) / 2.9;
-        const postH = h * (j === 0 ? 1.08 : 0.92);
-        b.cylinder(3.4, 4.3, postH, material, [px, postH / 2, pz], 7);
-        b.sphere(4.4, material, [px, postH, pz], [1, 0.5, 1]);
+      // Cloth banners on the inner face add colour and scale to the long wall.
+      if (segment % 22 === 5 && state !== 'ruin' && !(state !== 'intact' && segment % 44 === 5)) {
+        const bx = cx + Math.cos(a) * (segmentRadius - (stone ? 7 : 6.5));
+        const bz = cz + Math.sin(a) * (segmentRadius - (stone ? 7 : 6.5));
+        b.box(8, h * 0.3, 0.8, segment % 2 ? MAT.clothRed : MAT.clothBlue, [bx, h * 0.63, bz], [0, -a - Math.PI / 2, 0]);
+        b.cylinder(0.5, 0.6, h * 0.45, MAT.woodDark, [bx, h * 0.55, bz], 5);
       }
-      b.box(chord * 0.96, 3.2, 2.8, cap, [x, h * 0.36, z], [0, -a - Math.PI / 2, 0]);
-      b.box(chord * 0.96, 3.2, 2.8, cap, [x, h * 0.7, z], [0, -a - Math.PI / 2, 0]);
-    }
-    // Cloth banners on the inner face add colour and scale to the long wall.
-    if (i % 5 === 1 && state !== 'ruin' && !(state !== 'intact' && i % 10 === 1)) {
-      const bx = cx + Math.cos(a) * (segmentRadius - (stone ? 7 : 6.5));
-      const bz = cz + Math.sin(a) * (segmentRadius - (stone ? 7 : 6.5));
-      b.box(8, h * 0.3, 0.8, i % 2 ? MAT.clothRed : MAT.clothBlue, [bx, h * 0.63, bz], [0, -a - Math.PI / 2, 0]);
-      b.cylinder(0.5, 0.6, h * 0.45, MAT.woodDark, [bx, h * 0.55, bz], 5);
-    }
-    // C1 — the wall keeps a real silhouette change, not a tint: half the
-    // towers fall at critical, all of them at ruin.
-    if (i % 7 === 3 && state !== 'ruin' && !(state === 'critical' && i % 2 === 0)) {
-      const towerH = h + (stone ? 4 : 3);
-      // Total silhouette: shaft + cap/crenellations (or the thatch cone).
-      towerHeights.push(baileyTowerHeight(lvl, h - wallH));
-      b.cylinder(7, 9, towerH, material, [x, towerH / 2, z], 10);
-              b.cylinder(10, 8, 3, cap, [x, towerH + 1, z], 10);
-      if (stone) {
-        addCrenellations(b, x, towerH + 3, z, 20, 5, cap, 3);
-      } else {
-        b.cone(9, 9, thatchDark, [x, towerH + 5, z], 8);
-        b.cylinder(0.5, 0.8, 4, MAT.ironDark, [x, towerH + 10, z], 5);
+      // C1 — the wall keeps a real silhouette change, not a tint: half the
+      // towers fall at critical, all of them at ruin.
+      if (segment % 26 === 7 && state !== 'ruin' && !(state === 'critical' && segment % 52 === 7)) {
+        const towerH = h + (stone ? 4 : 3);
+        // Total silhouette: shaft + cap/crenellations (or the thatch cone).
+        towerHeights.push(baileyTowerHeight(lvl, h - wallH));
+        b.cylinder(7, 9, towerH, material, [x, towerH / 2, z], 10);
+        b.cylinder(10, 8, 3, cap, [x, towerH + 1, z], 10);
+        if (stone) {
+          addCrenellations(b, x, towerH + 3, z, 20, 5, cap, 3);
+        } else {
+          b.cone(9, 9, thatchDark, [x, towerH + 5, z], 8);
+          b.cylinder(0.5, 0.8, 4, MAT.ironDark, [x, towerH + 10, z], 5);
+        }
       }
+      segment++;
     }
   }
 
@@ -130,15 +149,17 @@ export function rampartModel(
   // a real châtelet — two masonry piers, a lintel, a walkway and a raised
   // portcullis — instead of two round posts. The passage stays clear at the
   // centre so the guard plot and the hero can use it.
-  const gateR = radius / Math.cos(Math.PI / 8);
-  const pierW = 13;
   const pierD = 16;
   for (const gate of gates) {
+    // The gatehouse sits on the wall outline itself, not on the octagon's
+    // circumradius: a gate pushed 40 units out left a visible lawn between the
+    // wall end and its piers.
+    const gateR = wallRadius(gate);
     const gx = cx + Math.cos(gate) * gateR;
     const gz = cz + Math.sin(gate) * gateR;
     const tx = Math.cos(gate + Math.PI / 2);
     const tz = Math.sin(gate + Math.PI / 2);
-    const gateWidth = gate === gates[0] ? 46 : 36;
+    const gateWidth = gateWidthFor(gate);
     // E2: 1,65–1,85 H for the pier, 2,0–2,2 H with the lintel: always under
     // the 2,3 H tower cap and under 0.7 × the level-1 Donjon (2,38 H).
     // E2 caps the whole gate at 2 H (68 u): keep the piers lower and let the

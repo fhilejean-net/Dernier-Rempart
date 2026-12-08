@@ -205,9 +205,11 @@ export function donjonHeight(level: number): number {
 /** Largest horizontal dimension of the Donjon, in world units (≤ 5 H). */
 export function donjonFootprint(level: number): number {
   const lv = clamp(Math.round(level), 1, 10);
-  // 3.0 H at level 1 → 4.4 H at level 10: always under the E2 5×5 H cap,
-  // even after the keep is yawed a few degrees on the map.
-  return Math.round(HERO_HEIGHT * (3.0 + (lv - 1) * (1.4 / 9)));
+  // 4.3 H at level 1 → 4.9 H at level 10: the keep is no longer squeezed
+  // into a narrow tower by its own width cap, and the stone terrace around it
+  // has room for the corner turrets while the keep is still narrow. Still
+  // under the E2 5×5 H cap, even after the keep is yawed a few degrees.
+  return Math.round(HERO_HEIGHT * (4.3 + (lv - 1) * (0.6 / 9)));
 }
 
 /**

@@ -2,6 +2,7 @@ import type { Game } from './game';
 import { BALANCE } from '../data/balance';
 import { audio } from '../core/audio';
 import { damageEnemy, heroDamage, spawnParticle, spawnProjectile, spawnShock, spawnText, strongestEnemy } from './world';
+import { resolveForestMove } from '../data/forest';
 
 /** Active skills, all effects are code-driven so no assets are needed. */
 export function castSkill(g: Game, kind: string): void {
@@ -139,8 +140,18 @@ export function castSkill(g: Game, kind: string): void {
       const dirX = Math.abs(ax.x) > 0.1 ? ax.x : h.dir;
       const dirY = Math.abs(ax.y) > 0.1 ? ax.y : 0;
       const len = Math.hypot(dirX, dirY) || 1;
-      h.x = Math.max(50, Math.min(g.worldSize - 50, h.x + (dirX / len) * 220));
-      h.y = Math.max(50, Math.min(g.worldSize - 40, h.y + (dirY / len) * 220));
+      const prevX = h.x;
+      const prevY = h.y;
+      const landed = resolveForestMove(
+        Math.max(50, Math.min(g.worldSize - 50, h.x + (dirX / len) * 220)),
+        Math.max(50, Math.min(g.worldSize - 40, h.y + (dirY / len) * 220)),
+        prevX,
+        prevY,
+        { worldSize: g.worldSize, keepX: g.keepX, keepY: g.keepY, dungeon: g.save.dungeon },
+        12,
+      );
+      h.x = landed.x;
+      h.y = landed.y;
       h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.25);
       spawnShock(g, h.x, h.y, 80, '#9fe3ff', 4, 0.4);
       for (let i = 0; i < 8; i++) {

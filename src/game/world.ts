@@ -4,6 +4,7 @@ import { BUILDINGS, SOLDIER_ENGAGE_RADIUS, buildingStats } from '../data/buildin
 import { ENEMIES } from '../data/enemies';
 import { approachLanes, gateRadius } from '../data/lanes';
 import { assistGateDirection, resolveBaileyMove } from '../data/bailey';
+import { resolveForestMove } from '../data/forest';
 import { ENEMY_INSET, SPAWN_BOOST_LEAD, offscreenSpeedBoost, terrainHalfExtent } from '../data/spawn-visibility';
 import { CHAPTERS } from '../data/chapters';
 import { laneTarget } from './lane-follow';
@@ -18,7 +19,7 @@ import {
   telegraphHits,
 } from './boss';
 import { audio } from '../core/audio';
-import { clamp, BALANCE } from '../data/balance';
+import { clamp, BALANCE, donjonFootprint } from '../data/balance';
 import { resolveBailey, type BaileyWorld } from '../data/bailey';
 import { pitClamp } from '../data/pit';
 
@@ -251,7 +252,7 @@ export function updateHero(g: Game, dt: number): void {
   // start outside `worldSize`; a king who walks out to meet the scouts must
   // not stop at a map corner 200 units short of them.
   const walkable = terrainHalfExtent(gateRadius(g.worldSize, g.save.dungeon)) - ENEMY_INSET;
-  const next = resolveBaileyMove(
+  const throughGate = resolveBaileyMove(
     clamp(h.x + vx * dt, g.keepX - walkable, g.keepX + walkable),
     clamp(h.y + vy * dt, g.keepY - walkable, g.keepY + walkable),
     prevX,
@@ -259,6 +260,21 @@ export function updateHero(g: Game, dt: number): void {
     bailey,
     12,
   );
+  // The tree line closes the field: the king may follow a road through the
+  // forest, never cut between the trunks.
+  const next = resolveForestMove(throughGate.x, throughGate.y, prevX, prevY, bailey, 12);
+  // The Donjon's terrace is a solid plinth: without this, the king walked into
+  // the seven-unit platform and his legs disappeared under the stone.
+  const keepClear = donjonFootprint(g.save.dungeon) / 2 + 12;
+  const kdx = next.x - g.keepX;
+  const kdy = next.y - g.keepY;
+  const kd = Math.hypot(kdx, kdy);
+  if (kd < keepClear) {
+    const kux = kd > 0.001 ? kdx / kd : 1;
+    const kuy = kd > 0.001 ? kdy / kd : 0;
+    next.x = g.keepX + kux * keepClear;
+    next.y = g.keepY + kuy * keepClear;
+  }
   h.x = next.x;
   h.y = next.y;
   // A1 — how long the king has been pushing without actually moving. The

@@ -324,6 +324,26 @@ export function pointToSegment(x: number, y: number, a: LanePoint, b: LanePoint)
   return Math.hypot(x - (a.x + vx * t), y - (a.y + vy * t));
 }
 
+/** Nearest point on any road centreline, with its distance. */
+export function nearestPointOnLanes(x: number, y: number, lanes: ApproachLane[]): { x: number; y: number; distance: number } {
+  let best = { x, y, distance: Infinity };
+  for (const lane of lanes) {
+    for (let i = 0; i < lane.points.length - 1; i++) {
+      const a = lane.points[i];
+      const b = lane.points[i + 1];
+      const vx = b.x - a.x;
+      const vy = b.y - a.y;
+      const len = vx * vx + vy * vy;
+      const t = len > 0 ? Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / len)) : 0;
+      const px = a.x + vx * t;
+      const py = a.y + vy * t;
+      const distance = Math.hypot(x - px, y - py);
+      if (distance < best.distance) best = { x: px, y: py, distance };
+    }
+  }
+  return best;
+}
+
 /** Nearest distance to any road centreline. */
 export function distanceToLanes(x: number, y: number, lanes: ApproachLane[]): number {
   let best = Infinity;

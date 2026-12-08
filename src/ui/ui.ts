@@ -929,8 +929,16 @@ export class UI implements GameHost {
       }
       case 'hero-switch':
         if (switchHero(this.save, arg as never)) {
+          const previous = g.hero;
           g.refreshDerived();
-          g.hero = g.makeHero();
+          const next = g.makeHero();
+          // Swapping the class rebuilds stats and the 3D model, never the
+          // position: the hero must not jump back to the keep when the player
+          // picks the archer or the mage.
+          next.x = previous.x;
+          next.y = previous.y;
+          next.facing = previous.facing;
+          g.hero = next;
           g.saveNow();
           audio.play('click');
           this.syncHud(true);

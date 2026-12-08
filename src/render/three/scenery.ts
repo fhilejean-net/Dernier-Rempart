@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { prepareForMerge } from './merge';
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
-import { approachLanes, distanceToLanes, gateRadius, laneBridge, type ApproachLane } from '../../data/lanes';
+import { approachLanes, distanceToLanes, gateRadius, laneBridge, pointToSegment, type ApproachLane } from '../../data/lanes';
+import { FOREST_TREE_CLEAR, forestInnerRadius, forestLanes, forestOuterRadius } from '../../data/forest';
 import { terrainHalfExtent } from '../../data/spawn-visibility';
 import { riverPlan } from '../../data/river';
 import { SLOTS } from '../../data/buildings';
@@ -104,6 +105,8 @@ export class Scenery {
   /** F1c — bridge debris, toggled by the keep's damage state. */
   private bridgeAnchor: { x: number; y: number; angle: number } | null = null;
   private bridgeDebris: THREE.Group | null = null;
+  /** River centreline, so the tree line never grows in the water. */
+  private riverPoints: { x: number; y: number }[] | null = null;
   private dungeon = 1;
   private chapter = 1;
   private keepX = 450;
@@ -168,6 +171,7 @@ export class Scenery {
     this.group.add(g);
     this.buildGround(g, worldSize, dungeon, chapter);
     this.buildProps(worldSize, dungeon, chapter);
+    this.buildForest(worldSize, dungeon, chapter);
     this.buildTufts(worldSize, dungeon, chapter);
     this.buildFlowers(worldSize, dungeon, chapter);
   }
@@ -303,6 +307,7 @@ export class Scenery {
   }
 
   private buildGround(g: THREE.Group, size: number, dungeon: number, chapter: number): void {
+    this.riverPoints = null;
     // One painted field per chapter instead of a tile repeated eighty times.
     this.groundMap?.dispose();
     const meadow = makeMeadowTexture(chapter, size * 13 + dungeon * 37 + chapter * 7);
@@ -573,6 +578,7 @@ export class Scenery {
       // ever be seen from the game camera.
       const plan = riverPlan(anchor, angle, size);
       const riverPoints = plan.points;
+      this.riverPoints = riverPoints;
       const bankMat2 = groundLayer(new THREE.MeshStandardMaterial({ color: 0x6f5a3f, roughness: 1 }), 7);
       const waterMat = new THREE.MeshStandardMaterial({ color: 0x336a76, roughness: 0.2, metalness: 0.12 });
       // Banks first, wider than the water, so the ribbon has soft shoulders.
@@ -716,49 +722,24 @@ export class Scenery {
       g.add(snow);
     }
 
-    // Rolling hills and a forest wall ring the battlefield. The old grey cone
-    // ring read as giant polygons at the map edge; soft lit domes plus a dense
-    // tree line dissolve into the fog instead.
-    const nearMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xb6c8ce : 0x4d7658, roughness: 1, flatShading: true });
+    // A single, distant ridge closes the horizon. The old mid-distance domes
+    // read as giant green balls behind the trees; the real tree line now sits
+    // in front (see `buildForest`) and only this far ridge peeks above it.
     const farMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xc6d4d8 : 0x6e9379, roughness: 1, flatShading: true });
-    const nearHills = new GeoBuilder();
     const farHills = new GeoBuilder();
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * Math.PI * 2 + (i % 3) * 0.03;
-      const r = size * 0.82 + (i % 4) * 55;
-      const h = 95 + (i % 5) * 38;
-      nearHills.add(
-        new THREE.SphereGeometry(1, 10, 7),
-        nearMat,
-        [size / 2 + Math.cos(a) * r, -h * 0.22, size / 2 + Math.sin(a) * r],
-        [0, a, 0],
-        [170 + (i % 3) * 45, h, 130 + (i % 4) * 30],
-      );
-    }
     for (let i = 0; i < 20; i++) {
       const a = (i / 20) * Math.PI * 2 + 0.1;
-      const r = size * 1.05 + (i % 3) * 80;
-      const h = 150 + (i % 4) * 60;
+      const r = size * 0.95 + (i % 3) * 90;
+      const h = 120 + (i % 4) * 44;
       farHills.add(
         new THREE.SphereGeometry(1, 10, 7),
         farMat,
-        [size / 2 + Math.cos(a) * r, -h * 0.18, size / 2 + Math.sin(a) * r],
+        [size / 2 + Math.cos(a) * r, -h * 0.34, size / 2 + Math.sin(a) * r],
         [0, a, 0],
-        [240, h, 190],
+        [260, h, 210],
       );
     }
-    g.add(nearHills.build(false, false), farHills.build(false, false));
-
-    const treeLine = new GeoBuilder();
-    for (let i = 0; i < 84; i++) {
-      const a = (i / 84) * Math.PI * 2 + (i % 5) * 0.018;
-      const r = size * 0.6 + (i % 3) * 34;
-      const x = size / 2 + Math.cos(a) * r;
-      const z = size / 2 + Math.sin(a) * r;
-      if (distanceToLanes(x, z, lanes) < 74) continue;
-      addPine(treeLine, x, z, 2.4 + (i % 4) * 0.45);
-    }
-    g.add(treeLine.build(false, false));
+    g.add(farHills.build(false, false));
   }
 
   /** CircleGeometry UVs run 0..1 over the disc; scale them to world units. */
@@ -1050,6 +1031,209 @@ export class Scenery {
 
     const details = b.build();
     this.props.add(details);
+  }
+
+  /**
+   * The forest belt the invasion roads cut through.
+   *
+   * Three overlapping rows of low-poly trees plus a canopy-only back row and a
+   * thicket along the inner edge: enough depth to read as woods from the game
+   * camera, cheap enough for the triangle budget. Every material is merged into
+   * one mesh, so the whole belt costs five draw calls. The roads keep a clear
+   * corridor (the same one the collision uses), and the training ground, the
+   * arena and the river stay tree-free.
+   */
+  private buildForest(size: number, dungeon: number, chapter: number): void {
+    // The belt follows the map rim, not the keep: the keep is off-centre on
+    // most layouts, so a keep-centred ring left one flank without any trees.
+    const center = size / 2;
+    const centerZ = size / 2;
+    const world = { worldSize: size, keepX: this.keepX, keepY: this.keepY, dungeon: this.dungeon };
+    const inner = forestInnerRadius(world);
+    const outer = forestOuterRadius(world);
+    const lanes = forestLanes(world);
+    const zones = zoneAnchors(size, center, centerZ, this.dungeon);
+    const rand = hash(size * 41 + dungeon * 97 + chapter * 13 + 5);
+    const trunk = new GeoBuilder();
+    const leafLight = new GeoBuilder();
+    const leafDark = new GeoBuilder();
+    const undergrowth = new GeoBuilder();
+    const rocks = new GeoBuilder();
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: chapter === 4 ? 0xa56a35 : chapter === 5 ? 0x9fb0a4 : 0x5f8f3e,
+      roughness: 0.95,
+      flatShading: true,
+    });
+    const accent = new GeoBuilder();
+    const clearOf = (x: number, z: number): boolean => {
+      // The belt runs past the map rim into the fog; only the far terrain edge
+      // is out of bounds.
+      if (x < -160 || z < -160 || x > size + 160 || z > size + 160) return true;
+      if (distanceToLanes(x, z, lanes) < FOREST_TREE_CLEAR) return true;
+      if (this.riverPoints) {
+        for (let i = 0; i < this.riverPoints.length - 1; i++) {
+          if (pointToSegment(x, z, this.riverPoints[i], this.riverPoints[i + 1]) < 56) return true;
+        }
+      }
+      if (Math.hypot(x - zones.training.x, z - zones.training.y) < zones.training.radius * 1.6 + 50) return true;
+      const pdx = (x - zones.pit.x) / (zones.pit.rx * 1.7 + 50);
+      const pdz = (z - zones.pit.y) / (zones.pit.ry * 1.7 + 50);
+      return pdx * pdx + pdz * pdz < 1;
+    };
+    const pine = (x: number, z: number, scale: number, lean: number): void => {
+      const s = scale;
+      trunk.cylinder(1.35 * s, 2.15 * s, 28 * s, MAT.trunk, [x, 14 * s, z], 5);
+      const layers = [
+        { y: 31, r: 18.5, h: 29 },
+        { y: 51, r: 14.5, h: 26 },
+        { y: 69, r: 10, h: 21 },
+      ];
+      for (let i = 0; i < layers.length; i++) {
+        const layer = layers[i];
+        leafDark.add(
+          new THREE.ConeGeometry(layer.r * s, layer.h * s, 6),
+          MAT.leavesDark,
+          [x + Math.cos(lean + i) * 1.6 * s, layer.y * s, z + Math.sin(lean + i * 1.7) * 1.6 * s],
+          [0, lean + i * 0.8, 0],
+        );
+      }
+    };
+    const broadleaf = (x: number, z: number, scale: number, lean: number): void => {
+      const s = scale;
+      trunk.cylinder(1.9 * s, 2.8 * s, 34 * s, MAT.trunk, [x, 17 * s, z], 5);
+      const blobs = [
+        { dx: 0, dy: 55, dz: 0, r: 22, sy: 0.85 },
+        { dx: -13, dy: 47, dz: 4, r: 15, sy: 0.72 },
+        { dx: 12, dy: 63, dz: -4, r: 16, sy: 0.78 },
+      ];
+      for (let i = 0; i < blobs.length; i++) {
+        const b = blobs[i];
+        const builder = i === 1 ? (lean > 1.2 ? accent : leafLight) : leafLight;
+        builder.add(
+          new THREE.IcosahedronGeometry(1, 0),
+          builder === accent ? accentMat : MAT.leaves,
+          [x + b.dx * s, b.dy * s, z + b.dz * s],
+          [lean * 0.2, lean + i, lean * 0.1],
+          [b.r * s, b.r * s * b.sy, b.r * s * 0.92],
+        );
+      }
+    };
+    // Five planted rows, closer together at the front so the edge reads as a
+    // wall of trunks and canopies instead of a dotted line.
+    const rows: { offset: number; step: number; scale: number }[] = [
+      { offset: -6, step: 36, scale: 0.9 },
+      { offset: 30, step: 44, scale: 1 },
+      { offset: 72, step: 50, scale: 1.05 },
+      { offset: 124, step: 58, scale: 1.09 },
+      { offset: 184, step: 66, scale: 1.12 },
+    ];
+    // The rows step outward into the belt; every trunk and canopy still ends
+    // up in one merged mesh.
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      const radius = inner + row.offset;
+      const count = Math.max(24, Math.round((Math.PI * 2 * radius) / row.step));
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.035;
+        const tilt = radius + (rand() - 0.5) * 24;
+        const x = center + Math.cos(angle) * tilt;
+        const z = centerZ + Math.sin(angle) * tilt;
+        if (clearOf(x, z)) continue;
+        const scale = row.scale * (0.9 + rand() * 0.22);
+        if (rand() < 0.46) pine(x, z, scale, rand() * 6.28);
+        else broadleaf(x, z, scale, rand() * 6.28);
+      }
+    }
+    // A canopy-only back row: cheap depth behind the trunks, no extra cost on
+    // the ground and no gaps of bare green between the trees.
+    const backCount = Math.max(50, Math.round((Math.PI * 2 * outer) / 76));
+    for (let i = 0; i < backCount; i++) {
+      const angle = (i / backCount) * Math.PI * 2 + (rand() - 0.5) * 0.05;
+      const radius = outer + (rand() - 0.5) * 34;
+      const x = center + Math.cos(angle) * radius;
+      const z = centerZ + Math.sin(angle) * radius;
+      if (clearOf(x, z)) continue;
+      const s = 1.05 + rand() * 0.3;
+      leafDark.add(
+        new THREE.ConeGeometry((15 + rand() * 5) * s, (46 + rand() * 18) * s, 6),
+        MAT.leavesDark,
+        [x, (48 + rand() * 12) * s, z],
+        [0, rand() * 6.28, 0],
+      );
+    }
+    // Thicket along the inner edge: hides the trunk line and gives the forest
+    // a soft, irregular border instead of a fence of bare poles.
+    const bushCount = 480;
+    for (let i = 0; i < bushCount; i++) {
+      const angle = rand() * Math.PI * 2;
+      const radius = inner - 12 + rand() * 58;
+      const x = center + Math.cos(angle) * radius;
+      const z = centerZ + Math.sin(angle) * radius;
+      if (clearOf(x, z)) continue;
+      const h = 9 + rand() * 11;
+      const w = 10 + rand() * 12;
+      undergrowth.add(
+        new THREE.IcosahedronGeometry(1, 0),
+        rand() < 0.3 ? accentMat : MAT.leavesDark,
+        [x, h * 0.45, z],
+        [0, rand() * 6.28, 0],
+        [w, h, w * 0.8],
+      );
+    }
+    for (let i = 0; i < 34; i++) {
+      const angle = rand() * Math.PI * 2;
+      const radius = inner - 26 + rand() * 74;
+      const x = center + Math.cos(angle) * radius;
+      const z = centerZ + Math.sin(angle) * radius;
+      if (clearOf(x, z)) continue;
+      addRock(rocks, x, z, 2.4 + rand() * 3.4);
+    }
+    // A dark, irregular forest floor under the whole belt. Bright meadow grass
+    // between the trunks was what made the first tree line read as a park; one
+    // ring mesh (one draw call) ties the rows into a single mass.
+    const segs = 128;
+    const floorY = 0.18;
+    const floorPos: number[] = [];
+    const floorIdx: number[] = [];
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ri = (inner + 4) * (0.94 + rand() * 0.12);
+      const ro = (outer + 40) * (0.95 + rand() * 0.1);
+      floorPos.push(center + Math.cos(a) * ri, floorY, centerZ + Math.sin(a) * ri);
+      floorPos.push(center + Math.cos(a) * ro, floorY, centerZ + Math.sin(a) * ro);
+    }
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % segs;
+      const a = i * 2;
+      const b = i * 2 + 1;
+      const c = j * 2;
+      const d = j * 2 + 1;
+      floorIdx.push(a, c, b, b, c, d);
+    }
+    const floorGeo = new THREE.BufferGeometry();
+    floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(floorPos, 3));
+    floorGeo.setIndex(floorIdx);
+    floorGeo.computeVertexNormals();
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: chapter === 5 ? 0xc9d8dd : chapter === 4 ? 0x6b5733 : 0x2f4a2c,
+      roughness: 1,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -6,
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.receiveShadow = true;
+    floor.renderOrder = -1;
+    this.props.add(floor);
+    const group = new THREE.Group();
+    group.add(trunk.build(false, true), leafLight.build(false, true), leafDark.build(false, true), accent.build(false, true), undergrowth.build(false, true));
+    // No `scaleAudit` tag on this merged group: one entry for the whole ring
+    // would report a 60-hero footprint as a single boulder. The two kit rocks
+    // remain the audited `rock` category.
+    const rockGroup = rocks.build(false, true);
+    group.add(rockGroup);
+    this.props.add(group);
   }
 
   /**
