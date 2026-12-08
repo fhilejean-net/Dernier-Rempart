@@ -48,4 +48,7 @@ test('les quatre états de dégâts sont distincts', async ({ page }) => {
     expect(intact.color, 'intact garde l’atlas').not.toBe(ruin.color);
     expect(damaged.color, 'abîmé et intact diffèrent').not.toBe(intact.color);
   }
+
+  // A1 — the contact sheet goes to the CI artifact, never to git.
+  await page.screenshot({ path: 'test-results/damage-states-contact-sheet.png', fullPage: true });
 });

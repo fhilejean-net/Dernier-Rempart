@@ -7,7 +7,16 @@ import { baileyGateHalf, baileyWallRadius } from '../../data/bailey';
  * and becomes a stone fortress with a moat, gatehouses and bastions later.
  * The tower/camp itself is untouched: this is the visible settlement wall.
  */
-export function rampartModel(level: number, worldSize: number, cx: number, cz: number, gateBearings?: number[]): THREE.Group {
+export type FortState = 'intact' | 'damaged' | 'critical' | 'ruin';
+
+export function rampartModel(
+  level: number,
+  worldSize: number,
+  cx: number,
+  cz: number,
+  gateBearings?: number[],
+  state: FortState = 'intact',
+): THREE.Group {
   const b = new GeoBuilder();
   const lvl = Math.max(1, Math.min(10, level));
   const half = worldSize / 2;
@@ -89,13 +98,15 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
       b.box(chord * 0.96, 3.2, 2.8, cap, [x, h * 0.7, z], [0, -a - Math.PI / 2, 0]);
     }
     // Cloth banners on the inner face add colour and scale to the long wall.
-    if (i % 5 === 1) {
+    if (i % 5 === 1 && state !== 'ruin' && !(state !== 'intact' && i % 10 === 1)) {
       const bx = cx + Math.cos(a) * (segmentRadius - (stone ? 7 : 6.5));
       const bz = cz + Math.sin(a) * (segmentRadius - (stone ? 7 : 6.5));
       b.box(8, h * 0.3, 0.8, i % 2 ? MAT.clothRed : MAT.clothBlue, [bx, h * 0.63, bz], [0, -a - Math.PI / 2, 0]);
       b.cylinder(0.5, 0.6, h * 0.45, MAT.woodDark, [bx, h * 0.55, bz], 5);
     }
-    if (i % 7 === 3) {
+    // C1 — the wall keeps a real silhouette change, not a tint: half the
+    // towers fall at critical, all of them at ruin.
+    if (i % 7 === 3 && state !== 'ruin' && !(state === 'critical' && i % 2 === 0)) {
       const towerH = h + (stone ? 4 : 3);
       b.cylinder(7, 9, towerH, material, [x, towerH / 2, z], 10);
               b.cylinder(10, 8, 3, cap, [x, towerH + 1, z], 10);
@@ -126,7 +137,7 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
     // the 2,3 H tower cap and under 0.7 × the level-1 Donjon (2,38 H).
     // E2 caps the whole gate at 2 H (68 u): keep the piers lower and let the
     // crenellations, not a tower, finish the silhouette.
-    const gateH = Math.min(42, wallH - 2);
+    const gateH = state === 'ruin' ? Math.min(20, wallH * 0.42) : Math.min(42, wallH - 2);
     for (const side of [-1, 1]) {
       const x = gx + tx * side * gateWidth;
       const z = gz + tz * side * gateWidth;
@@ -144,10 +155,12 @@ export function rampartModel(level: number, worldSize: number, cx: number, cz: n
     }
     // Lintel + walkway. Bottom of the beam sits at gateH (≥ 56 u of free
     // passage, above the hero and the guard), top stays at 69 u = 2,03 H.
-    b.box(gateWidth * 2 + pierW, 7, pierD, material, [gx, gateH + 6.5, gz], [0, -gate - Math.PI / 2, 0]);
-    b.box(gateWidth * 2 + pierW + 4, 2.4, pierD + 4, cap, [gx, gateH + 11.2, gz], [0, -gate - Math.PI / 2, 0]);
-    b.box(gateWidth * 2 + pierW - 4, 4, 5, cap, [gx, gateH + 12.8, gz], [0, -gate - Math.PI / 2, 0]);
-    addCrenellations(b, gx, gateH + 14, gz, gateWidth * 1.3, pierD + 2, cap, 4);
+    if (state !== 'ruin') {
+      b.box(gateWidth * 2 + pierW, 7, pierD, material, [gx, gateH + 6.5, gz], [0, -gate - Math.PI / 2, 0]);
+      b.box(gateWidth * 2 + pierW + 4, 2.4, pierD + 4, cap, [gx, gateH + 11.2, gz], [0, -gate - Math.PI / 2, 0]);
+      b.box(gateWidth * 2 + pierW - 4, 4, 5, cap, [gx, gateH + 12.8, gz], [0, -gate - Math.PI / 2, 0]);
+      addCrenellations(b, gx, gateH + 14, gz, gateWidth * 1.3, pierD + 2, cap, 4);
+    }
     // Raised portcullis: a visible iron grid parked in the lintel, so the
     // passage below is open and the mechanism above is readable.
     const bars = 7;

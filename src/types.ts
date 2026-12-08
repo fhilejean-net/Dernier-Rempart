@@ -57,6 +57,8 @@ export interface BuildingState {
   cooldown: number;
   prodTimer: number;
   flash: number;
+  /** C1 — pooled fire/smoke emitter timer for a badly damaged building. */
+  fxTimer?: number;
   soldiers: number;
   soldierHp: number;
   soldierMaxHp: number;

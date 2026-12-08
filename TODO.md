@@ -70,3 +70,11 @@ Départ 07:17:38Z, échéance 08:47:38Z. `[x]` fait et poussé, `[~]` partiel, `
       dans le renderer. `test/gears.test.ts` (4 tests) retrouve l'instance via `userData.animated`,
       vérifie qu'elle n'est pas fusionnée et tourne de ~1,8 rad en 2 s. Budget de rendu inchangé au
       palier testé (P4+ seulement).
+
+## Lot du 8 décembre, 2e passe
+
+- [x] A1 dégâts : l'enceinte (mur, porte, tours) a 4 états **de géométrie** (tours tombées, porte
+      abaissée, bannières disparues, décombres) et non une teinte ; les bâtiments critiques/ruines
+      fument et brûlent en particules mutualisées. Test `test/damage-state.test.ts` (seuils 75/40/0),
+      galerie 12 cellules déjà testée, planche de contact dans l'artefact CI. Barre de PV conditionnelle,
+      alerte « ! », réparation visible, ruine à moitié prix et « Bâtiments : x/y intacts » existaient déjà.

@@ -489,6 +489,19 @@ function updateBuildings(g: Game, dt: number): void {
         spawnParticle(g, slot.x + (Math.random() - 0.5) * 34, slot.y - 6, (Math.random() - 0.5) * 70, -40 - Math.random() * 50, Math.random() < 0.5 ? '#ffe08a' : '#ffcf6b', 'spark', 0.3, 2.6, 140);
       }
     }
+    // C1 — critical and ruined buildings burn and smoke. Pooled particles
+    // only (same system as blood and dust), never a texture or a new draw call.
+    const burnRatio = b.maxHp > 0 ? b.hp / b.maxHp : 1;
+    if (burnRatio < 0.4) {
+      b.fxTimer = (b.fxTimer ?? 0) + dt;
+      if (b.fxTimer >= 0.22) {
+        b.fxTimer = 0;
+        const fx = slot.x + (Math.random() - 0.5) * 20;
+        const fz = slot.y + (Math.random() - 0.5) * 20;
+        spawnParticle(g, fx, fz, (Math.random() - 0.5) * 8, -16, '#ff9c42', 'spark', 0.75, 8, -30);
+        spawnParticle(g, fx + 4, fz - 3, (Math.random() - 0.5) * 12, -26, '#3a3630', 'smoke', 1.8, 15, -55);
+      }
+    }
     const def = BUILDINGS[b.type];
     const st = buildingStats(b.type, b.tier, b.branch);
     // production piles

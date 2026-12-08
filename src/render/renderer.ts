@@ -22,7 +22,7 @@ import type { BuildingType } from '../types';
 import { EnemyViews, HeroView } from './three/actors';
 import { iconFor } from '../ui/icons';
 import { Scenery } from './three/scenery';
-import { rampartModel } from './three/ramparts';
+import { rampartModel, type FortState } from './three/ramparts';
 import { approachLanes, gateAngles, gateRadius } from '../data/lanes';
 import { SUN_OFFSET, fitShadowBox, lightSpacePoint, shadowTexelSize, visibleGroundBox } from './shadow-fit';
 import { planCanvas, samePlan, type CanvasPlan } from './canvas-size';
@@ -153,7 +153,7 @@ export class Renderer {
   private markerRay = new THREE.Raycaster();
   private markerColor = new THREE.Color();
   /** F1c — visible damage on the gatehouses and the bridge. */
-  private fortState: 'intact' | 'damaged' | 'ruin' = 'intact';
+  private fortState: FortState = 'intact';
   private fortBase = new Map<THREE.MeshStandardMaterial, THREE.Color>();
   private fortDebris: THREE.Group | null = null;
 
@@ -1283,7 +1283,8 @@ export class Renderer {
   }
 
   private syncRamparts(g: Game): void {
-    const key = `${g.save.dungeon}|${g.worldSize}|${g.keepX.toFixed(1)}|${g.keepY.toFixed(1)}`;
+    const fort = this.fortStateFor(g);
+    const key = `${g.save.dungeon}|${g.worldSize}|${g.keepX.toFixed(1)}|${g.keepY.toFixed(1)}|${fort}`;
     if (key === this.rampartKey && this.ramparts) return;
     if (this.ramparts) {
       this.scene.remove(this.ramparts);
@@ -1291,7 +1292,7 @@ export class Renderer {
     }
     this.rampartKey = key;
     const lanesForGates = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
-    const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY, gateAngles(lanesForGates));
+    const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY, gateAngles(lanesForGates), fort);
     // Enemy camps sit at the mouth of every invasion road, so the player can
     // read where a wave comes from before the first banner appears.
     const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
@@ -1326,11 +1327,18 @@ export class Renderer {
    * bridge. Driven by the keep's HP, so the damage is real in a wave, not a
    * capture-only toggle.
    */
+  /** C1 — four states, the very same function every building uses. */
+  private fortStateFor(g: Game): FortState {
+    return damageState(g.donjonHp, g.donjonMax);
+  }
+
   private syncFortDamage(g: Game): void {
-    const ratio = Math.max(0, Math.min(1, g.donjonHp / Math.max(1, g.donjonMax)));
-    const state: 'intact' | 'damaged' | 'ruin' = ratio < 0.25 ? 'ruin' : ratio < 0.6 ? 'damaged' : 'intact';
+    const state = this.fortStateFor(g);
     if (state === this.fortState) return;
+    const previous = this.fortState;
     this.fortState = state;
+    // The state changed: the ramparts are rebuilt without the fallen towers.
+    if (previous !== state) this.rampartKey = '';
     if (this.ramparts) {
       this.ramparts.traverse((child) => {
         if (!(child instanceof THREE.Mesh)) return;
@@ -1338,7 +1346,7 @@ export class Renderer {
         if (!material?.color) return;
         if (!this.fortBase.has(material)) this.fortBase.set(material, material.color.clone());
         const base = this.fortBase.get(material)!;
-        const factor = state === 'ruin' ? 0.46 : state === 'damaged' ? 0.74 : 1;
+        const factor = state === 'ruin' ? 0.6 : state === 'critical' ? 0.82 : state === 'damaged' ? 0.9 : 1;
         material.color.copy(base).multiplyScalar(factor);
       });
       if (!this.fortDebris && state !== 'intact') {
@@ -1358,7 +1366,7 @@ export class Renderer {
       }
       if (this.fortDebris) this.fortDebris.visible = state !== 'intact';
     }
-    this.scenery.setBridgeDamage(state);
+    this.scenery.setBridgeDamage(state === 'critical' ? 'damaged' : state);
   }
 
   /**
