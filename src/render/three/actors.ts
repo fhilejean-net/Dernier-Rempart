@@ -1168,6 +1168,9 @@ export class HeroView {
    */
   canonicalPose(): void {
     this.time = 0;
+    // Idle, not whichever clip the game was in: a walk clip's first frame is
+    // a mid-stride pose, and the stride itself widened the measured edge.
+    play(this.actions, this.current, 'idle', 0.001);
     this.mixer?.setTime(0);
   }
 
