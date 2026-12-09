@@ -149,10 +149,13 @@ export function rampartModel(
           b.box(chord, 2.6, 3.4, cap, [x, h * 0.9, z], [0, -a - Math.PI / 2, 0]);
         }
         if (segment % 3 === 0) {
+          // Square timber, not a lathed cylinder with a sphere on top: the
+          // palisade keeps the same silhouette but stops eating the triangle
+          // budget when the whole Donjon-10 ring is wood (rampart level 1).
           const postH = h * (reinforced ? 1.14 : 1.12);
-          b.cylinder(3.8, reinforced ? 5.2 : 4.6, postH, material, [x, postH / 2, z], 7);
+          b.box(7, postH, 7, material, [x, postH / 2, z], [0, -a, 0]);
           if (reinforced) b.cone(4.4, 5, capWood, [x, postH + 2, z], 6);
-          else b.sphere(4.8, material, [x, postH, z], [1, 0.5, 1]);
+          else b.cone(4.6, 3.6, capWood, [x, postH + 1.4, z], 4);
         }
       }
       // Cloth banners on the inner face add colour and scale to the long wall.
