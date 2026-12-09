@@ -743,7 +743,10 @@ export class Renderer {
     // over a ~1 280 u box it measured 5.4 px on the WebKit runner — over the
     // 5 px ceiling. 4096 halves the texel, lands ~2.4 px and costs 64 MB of
     // depth only on the high tier (mobile/coarse stays at 1024).
-    const shadowSize = this.coarse ? (medium ? 1024 : 512) : high ? 4096 : medium ? 1536 : 512;
+    // WebKit draws the same 4096 map with its own depth comparison and
+    // measured 5.9 px on the penumbra gate where Chromium reads 3.0. 6144
+    // brings WebKit under 5 px and Chromium near 2; mobile stays at 1024.
+    const shadowSize = this.coarse ? (medium ? 1024 : 512) : high ? 6144 : medium ? 1536 : 512;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     // three only allocates the shadow map once: without dropping it here a
     // quality change would keep the old resolution while the texel-size maths
