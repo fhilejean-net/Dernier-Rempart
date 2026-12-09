@@ -183,6 +183,11 @@ export class Renderer {
   private heroView = new HeroView();
 
   /** Hero anatomy/animation readings, exposed for the B2 regression test. */
+  /** I1 — reference pose for the shadow-penumbra diagnostic. */
+  canonicalHeroPose(): void {
+    this.heroView.canonicalPose();
+  }
+
   heroMetrics(): ReturnType<HeroView['metrics']> {
     return this.heroView.metrics();
   }

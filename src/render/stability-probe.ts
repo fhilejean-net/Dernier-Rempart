@@ -272,6 +272,15 @@ export function measurePenumbra(renderer: Renderer, game: Game, radiusPx = 200):
   g.quality = 1;
   game.paused = true;
   renderer.visualFrozen = true;
+  // A measurement must not read the pose of the moment: the walk cycle and the
+  // attack phase swing the silhouette, and the same build measured 6.4 px in
+  // one run and 9.8 px in the next. Freeze both for the three reference draws.
+  const hero = game.hero as unknown as { anim: number; moving: boolean; facing: number };
+  const wasPose = { anim: hero.anim, moving: hero.moving, facing: hero.facing };
+  hero.anim = 0;
+  hero.moving = false;
+  hero.facing = 0;
+  renderer.canonicalHeroPose();
   // Apply the pinned quality before toggling the light: `draw` re-enables the
   // shadow pass whenever the quality level changes, which would erase the
   // shadow-off reference frame and report a penumbra of zero.
@@ -346,6 +355,9 @@ export function measurePenumbra(renderer: Renderer, game: Game, radiusPx = 200):
   game.paused = wasPaused;
   renderer.visualFrozen = wasFrozen;
   g.quality = wasQuality;
+  hero.anim = wasPose.anim;
+  hero.moving = wasPose.moving;
+  hero.facing = wasPose.facing;
   renderer.debugShadows(true);
   return { median: at(0.5), p90: at(0.9), rows: widths.length, ratio: width / Math.max(1, window.innerWidth) };
 }

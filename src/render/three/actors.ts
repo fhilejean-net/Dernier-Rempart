@@ -1160,6 +1160,17 @@ export class HeroView {
   private gearKey = '';
   private attackHold = 0;
 
+  /**
+   * I1 — put the figure in its reference pose: the first frame of the clip it
+   * is playing. A diagnostic (the shadow penumbra) must not read whichever
+   * frame of the walk cycle the game had reached; the swinging arms moved the
+   * measured edge by half between two runs of the same build.
+   */
+  canonicalPose(): void {
+    this.time = 0;
+    this.mixer?.setTime(0);
+  }
+
   constructor() {
     // The scale audit measures the body, never the ground ring, the slash arc
     // or the gear: a crown and a cape reach half a hero above the head and
