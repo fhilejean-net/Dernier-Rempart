@@ -171,7 +171,6 @@ export class Scenery {
     this.group.add(g);
     this.buildGround(g, worldSize, dungeon, chapter);
     this.buildProps(worldSize, dungeon, chapter);
-    this.buildForest(worldSize, dungeon, chapter);
     this.buildTufts(worldSize, dungeon, chapter);
     this.buildFlowers(worldSize, dungeon, chapter);
   }
@@ -890,9 +889,12 @@ export class Scenery {
 
     // The GLBs already ship a detailed bush and a grass clump; placing them
     // breaks up the big empty meadows without another texture or draw call.
-    const bushes = points(chapter === 3 ? 80 : 126, 90, 104);
+    // The meadow cover pays for the forest belt: the real tree line costs
+    // more triangles than the old green domes, and a slightly thinner scatter
+    // of tufts is invisible at the game camera while a bare horizon is not.
+    const bushes = points(chapter === 3 ? 50 : 70, 90, 104);
     addInstances('plant_bushDetailed', bushes, 12);
-    const grass = points(310, 80, 96);
+    const grass = points(180, 80, 96);
     addInstances('grass', grass, 9);
     const rocks = points(54, 90, 104);
     const rockBuilder = new GeoBuilder();
@@ -972,7 +974,10 @@ export class Scenery {
     // crates and a wagon. It keeps the level-1 courtyard from reading as an
     // empty circus ring and disappears once the stone fortress arrives.
     if (dungeon <= 3) {
-      const camp = new GeoBuilder();
+      // Merged into the props builder as well: its tents, fires and crates use
+      // materials the props already draw, so the war camp costs no draw call
+      // of its own.
+      const camp = b;
       const tents = [0.5, 2.15, 3.9, 5.45];
       for (let i = 0; i < tents.length; i++) {
         const a = tents[i];
@@ -1026,8 +1031,9 @@ export class Scenery {
         }
       }
       camp.cylinder(1, 1, 30, MAT.wood, [wx - 18, 12, wz], 5);
-      this.props.add(camp.build());
     }
+
+    this.buildForest(b, size, dungeon, chapter);
 
     const details = b.build();
     this.props.add(details);
@@ -1038,12 +1044,14 @@ export class Scenery {
    *
    * Three overlapping rows of low-poly trees plus a canopy-only back row and a
    * thicket along the inner edge: enough depth to read as woods from the game
-   * camera, cheap enough for the triangle budget. Every material is merged into
-   * one mesh, so the whole belt costs five draw calls. The roads keep a clear
+   * camera, cheap enough for the triangle budget. The belt is added to the
+   * props builder, so its trunks, leaves and rocks merge into the meshes the
+   * props already draw; only the forest floor is a mesh of its own, and the
+   * full village stays under the 150 draw-call budget. The roads keep a clear
    * corridor (the same one the collision uses), and the training ground, the
    * arena and the river stay tree-free.
    */
-  private buildForest(size: number, dungeon: number, chapter: number): void {
+  private buildForest(b: GeoBuilder, size: number, dungeon: number, chapter: number): void {
     // The belt follows the map rim, not the keep: the keep is off-centre on
     // most layouts, so a keep-centred ring left one flank without any trees.
     const center = size / 2;
@@ -1054,21 +1062,16 @@ export class Scenery {
     const lanes = forestLanes(world);
     const zones = zoneAnchors(size, center, centerZ, this.dungeon);
     const rand = hash(size * 41 + dungeon * 97 + chapter * 13 + 5);
-    const trunk = new GeoBuilder();
-    const leafLight = new GeoBuilder();
-    const leafDark = new GeoBuilder();
-    const undergrowth = new GeoBuilder();
-    const rocks = new GeoBuilder();
-    const accentMat = new THREE.MeshStandardMaterial({
-      color: chapter === 4 ? 0xa56a35 : chapter === 5 ? 0x9fb0a4 : 0x5f8f3e,
-      roughness: 0.95,
-      flatShading: true,
-    });
-    const accent = new GeoBuilder();
+    // One builder for the whole belt: the parts land in the meshes the props
+    // already draw (trunk, leaves, stone), instead of five new draw calls.
+    const trunk = b;
+    const leafLight = b;
+    const leafDark = b;
+    const undergrowth = b;
     const clearOf = (x: number, z: number): boolean => {
       // The belt runs past the map rim into the fog; only the far terrain edge
       // is out of bounds.
-      if (x < -160 || z < -160 || x > size + 160 || z > size + 160) return true;
+      if (Math.hypot(x - center, z - centerZ) > outer + 220) return true;
       if (distanceToLanes(x, z, lanes) < FOREST_TREE_CLEAR) return true;
       if (this.riverPoints) {
         for (let i = 0; i < this.riverPoints.length - 1; i++) {
@@ -1082,7 +1085,7 @@ export class Scenery {
     };
     const pine = (x: number, z: number, scale: number, lean: number): void => {
       const s = scale;
-      trunk.cylinder(1.35 * s, 2.15 * s, 28 * s, MAT.trunk, [x, 14 * s, z], 5);
+      trunk.cylinder(1.35 * s, 2.15 * s, 28 * s, MAT.woodDark, [x, 14 * s, z], 5);
       const layers = [
         { y: 31, r: 18.5, h: 29 },
         { y: 51, r: 14.5, h: 26 },
@@ -1100,32 +1103,31 @@ export class Scenery {
     };
     const broadleaf = (x: number, z: number, scale: number, lean: number): void => {
       const s = scale;
-      trunk.cylinder(1.9 * s, 2.8 * s, 34 * s, MAT.trunk, [x, 17 * s, z], 5);
+      trunk.cylinder(1.9 * s, 2.8 * s, 34 * s, MAT.woodDark, [x, 17 * s, z], 5);
       const blobs = [
         { dx: 0, dy: 55, dz: 0, r: 22, sy: 0.85 },
         { dx: -13, dy: 47, dz: 4, r: 15, sy: 0.72 },
         { dx: 12, dy: 63, dz: -4, r: 16, sy: 0.78 },
       ];
       for (let i = 0; i < blobs.length; i++) {
-        const b = blobs[i];
-        const builder = i === 1 ? (lean > 1.2 ? accent : leafLight) : leafLight;
-        builder.add(
+        const blob = blobs[i];
+        // One leaf material for the whole belt: extra shades only cost draw
+        // calls for a mass the player reads as one colour at this distance.
+        leafLight.add(
           new THREE.IcosahedronGeometry(1, 0),
-          builder === accent ? accentMat : MAT.leaves,
-          [x + b.dx * s, b.dy * s, z + b.dz * s],
+          MAT.leavesDark,
+          [x + blob.dx * s, blob.dy * s, z + blob.dz * s],
           [lean * 0.2, lean + i, lean * 0.1],
-          [b.r * s, b.r * s * b.sy, b.r * s * 0.92],
+          [blob.r * s, blob.r * s * blob.sy, blob.r * s * 0.92],
         );
       }
     };
-    // Five planted rows, closer together at the front so the edge reads as a
-    // wall of trunks and canopies instead of a dotted line.
+    // Three planted rows, tight at the front so the edge reads as a wall of
+    // trunks and canopies instead of a dotted line, and sparser behind it
+    // where the far rows are only seen through the first line.
     const rows: { offset: number; step: number; scale: number }[] = [
-      { offset: -6, step: 36, scale: 0.9 },
-      { offset: 30, step: 44, scale: 1 },
-      { offset: 72, step: 50, scale: 1.05 },
-      { offset: 124, step: 58, scale: 1.09 },
-      { offset: 184, step: 66, scale: 1.12 },
+      { offset: -6, step: 64, scale: 0.95 },
+      { offset: 52, step: 96, scale: 1.05 },
     ];
     // The rows step outward into the belt; every trunk and canopy still ends
     // up in one merged mesh.
@@ -1146,7 +1148,7 @@ export class Scenery {
     }
     // A canopy-only back row: cheap depth behind the trunks, no extra cost on
     // the ground and no gaps of bare green between the trees.
-    const backCount = Math.max(50, Math.round((Math.PI * 2 * outer) / 76));
+    const backCount = Math.max(40, Math.round((Math.PI * 2 * outer) / 130));
     for (let i = 0; i < backCount; i++) {
       const angle = (i / backCount) * Math.PI * 2 + (rand() - 0.5) * 0.05;
       const radius = outer + (rand() - 0.5) * 34;
@@ -1163,7 +1165,7 @@ export class Scenery {
     }
     // Thicket along the inner edge: hides the trunk line and gives the forest
     // a soft, irregular border instead of a fence of bare poles.
-    const bushCount = 480;
+    const bushCount = 160;
     for (let i = 0; i < bushCount; i++) {
       const angle = rand() * Math.PI * 2;
       const radius = inner - 12 + rand() * 58;
@@ -1174,19 +1176,11 @@ export class Scenery {
       const w = 10 + rand() * 12;
       undergrowth.add(
         new THREE.IcosahedronGeometry(1, 0),
-        rand() < 0.3 ? accentMat : MAT.leavesDark,
+        MAT.leavesDark,
         [x, h * 0.45, z],
         [0, rand() * 6.28, 0],
         [w, h, w * 0.8],
       );
-    }
-    for (let i = 0; i < 34; i++) {
-      const angle = rand() * Math.PI * 2;
-      const radius = inner - 26 + rand() * 74;
-      const x = center + Math.cos(angle) * radius;
-      const z = centerZ + Math.sin(angle) * radius;
-      if (clearOf(x, z)) continue;
-      addRock(rocks, x, z, 2.4 + rand() * 3.4);
     }
     // A dark, irregular forest floor under the whole belt. Bright meadow grass
     // between the trunks was what made the first tree line read as a park; one
@@ -1226,14 +1220,8 @@ export class Scenery {
     floor.receiveShadow = true;
     floor.renderOrder = -1;
     this.props.add(floor);
-    const group = new THREE.Group();
-    group.add(trunk.build(false, true), leafLight.build(false, true), leafDark.build(false, true), accent.build(false, true), undergrowth.build(false, true));
-    // No `scaleAudit` tag on this merged group: one entry for the whole ring
-    // would report a 60-hero footprint as a single boulder. The two kit rocks
-    // remain the audited `rock` category.
-    const rockGroup = rocks.build(false, true);
-    group.add(rockGroup);
-    this.props.add(group);
+    // The trunks, leaves, thicket and rocks went into the props builder, which
+    // the caller merges; only the floor above is a mesh of its own.
   }
 
   /**

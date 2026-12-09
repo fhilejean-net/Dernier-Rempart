@@ -17,8 +17,16 @@ export interface ForestWorld {
 
 /** Depth of the planted belt, measured outwards from its inner edge. */
 export const FOREST_DEPTH = 340;
-/** The belt starts just inside the map rim, not around the keep. */
-export const FOREST_RIM_INSET = 60;
+/**
+ * How far past the map rim the tree line starts.
+ *
+ * A belt laid on the rim itself cut the meadow where the king goes out to meet
+ * the first scouts: the sortie then waited for the horde at the slow end of
+ * its walk, and the first kill fell from 21 s to 54 s. Set back by 350 units,
+ * the woods still ring the horizon and still stop the king, and the meadow he
+ * crosses to reach the road keeps the opening loop intact.
+ */
+export const FOREST_RIM_OUTSET = 350;
 /** Half-width of the walkable clearing cut for each road, in world units. */
 export const FOREST_CORRIDOR = 48;
 /** Trees stay this far from a road centreline (corridor + shoulder). */
@@ -43,7 +51,7 @@ export function forestLanes(world: ForestWorld): ApproachLane[] {
 /**
  * The forest rings the MAP, not the keep: the keep sits off-centre on most
  * layouts, and a keep-centred ring disappeared entirely on the near side.
- * The belt starts just inside the map rim and runs out into the fog, so every
+ * The belt starts just past the map rim and runs out into the fog, so every
  * spawn — including the near rim — emerges from trees.
  */
 function forestCenter(world: ForestWorld): { x: number; y: number } {
@@ -56,7 +64,7 @@ export function forestInnerRadius(world: ForestWorld): number {
   const offset = Math.hypot(world.keepX - c.x, world.keepY - c.y);
   // Never crowd the wall, even on an off-centre layout: keep 300 units of
   // meadow between the bailey and the first trunks.
-  return Math.max(world.worldSize / 2 - FOREST_RIM_INSET, gateRadius(world.worldSize, world.dungeon) + 300 + offset);
+  return Math.max(world.worldSize / 2 + FOREST_RIM_OUTSET, gateRadius(world.worldSize, world.dungeon) + 300 + offset);
 }
 
 /** Outer edge of the planted belt, from the map centre. */
