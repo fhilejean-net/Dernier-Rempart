@@ -178,7 +178,9 @@ function nearestSlot(action: 'buy' | 'coin'): SlotRuntime | null {
   let best: SlotRuntime | null = null;
   let bestD = Infinity;
   for (const slot of g.slots) {
-    if (!g.isSlotUnlocked(slot)) continue;
+    // The rampart yard is a permanent coin sink, not a village plot; the
+    // flow bot measures the opening, not wall prestige.
+    if (slot.rampart || !g.isSlotUnlocked(slot)) continue;
     const a = g.circleAction(slot);
     if (!a) continue;
     if (action === 'buy' && g.save.coins < a.cost) continue;

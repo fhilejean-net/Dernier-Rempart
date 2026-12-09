@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Enemy, RuntimeHero, SaveData } from '../../types';
 import { BALANCE } from '../../data/balance';
+import { attackNeedsRestart } from '../../data/hero-anim';
 import { groupSize } from '../scene-audit';
 import { ASSETS, tintedMaterial } from './assets';
 import { floatAttribute } from './merge';
@@ -1159,6 +1160,8 @@ export class HeroView {
   private time = 0;
   private gearKey = '';
   private attackHold = 0;
+  /** Last swing seen: a new attack must restart the clip, not hold its last frame. */
+  private lastSwing = 0;
 
   /**
    * I1 — put the figure in its reference pose: the first frame of the clip it
@@ -1435,11 +1438,18 @@ export class HeroView {
     this.group.rotation.y = hero.facing;
     const ko = hero.hp <= 0;
     this.attackHold = Math.max(0, this.attackHold - dt);
+    // Each auto-attack increments `swing`. The clip used to restart only when
+    // the key changed: in a long fight, every attack after the first landed
+    // while the key was already 'attack', so the finished clip was held and
+    // the king froze on his last frame (worst in the pit, where each fighter
+    // takes 4–6 hits in a row). A new swing now always replays the clip.
+    const restartAttack = attackNeedsRestart(this.current.key, this.lastSwing, hero.swing);
+    this.lastSwing = hero.swing;
     if (hero.anim > 0.02) this.attackHold = 0.42;
     if (ko) {
       play(this.actions, this.current, 'death', 0.12);
     } else if (this.attackHold > 0) {
-      play(this.actions, this.current, 'attack', 0.06, this.current.key !== 'attack');
+      play(this.actions, this.current, 'attack', 0.06, restartAttack);
     } else if (hero.hitFlash > 0.55) {
       play(this.actions, this.current, 'hit', 0.06, true);
     } else if (hero.moving) {

@@ -329,7 +329,9 @@ import('three').then((three) => {
     game.save.coins = 1e9;
     game.initSlots();
     for (const slot of game.slots) {
-      if (slot.guard || slot.unlock > dungeon) continue;
+      // The rampart yard is not a normal plot: it upgrades the city wall, it
+      // never holds a kit building.
+      if (slot.guard || slot.rampart || slot.unlock > dungeon) continue;
       const state = {
         type: slot.kind === 'free' ? 'farm' : slot.kind,
         tier,

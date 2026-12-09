@@ -52,7 +52,12 @@ export function riverPlan(anchor: RiverPoint, angle: number, worldSize: number):
     const t = i / steps;
     const s = -backward + t * span;
     // A gentle meander (±46) that cannot bring the water inside the bailey.
-    const drift = Math.sin(t * 2.6 * Math.PI) * 34 + Math.sin(t * 5.1 * Math.PI + 0.7) * 12;
+    // It is dead straight for 60 units either side of the bridge, then eases
+    // into the meander: a drifting centreline used to slide the water along
+    // the deck, so one end of the bridge stood on grass.
+    const straight = Math.max(0, Math.min(1, (Math.abs(s) - 60) / 120));
+    const driftFade = straight * straight * (3 - 2 * straight);
+    const drift = (Math.sin(t * 2.6 * Math.PI) * 34 + Math.sin(t * 5.1 * Math.PI + 0.7) * 12) * driftFade;
     points.push({
       x: anchor.x + nx * s + Math.cos(angle) * drift,
       y: anchor.y + ny * s + Math.sin(angle) * drift,

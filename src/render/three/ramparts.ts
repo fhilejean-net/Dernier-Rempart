@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, MAT, addCrenellations, addFlag, addTorch, markShadows } from './materials';
 import { baileyTowerHeight, baileyWallRadius } from '../../data/bailey';
+import { clampRampart, rampartDesign } from '../../data/rampart';
 
 /**
  * Outer bailey around the keep. It starts as a wooden palisade at Dungeon 2
@@ -16,6 +17,7 @@ export function rampartModel(
   cz: number,
   gateBearings?: number[],
   state: FortState = 'intact',
+  rampartLevel = 1,
 ): THREE.Group {
   const b = new GeoBuilder();
   const lvl = Math.max(1, Math.min(10, level));
@@ -35,14 +37,26 @@ export function rampartModel(
   // road can end at a real gate while still leaving the inner fort its own
   // second line of defence.
 
-  const stone = lvl >= 4;
-  const walkway = lvl >= 7;
+  // The rampart yard owns the solidity of the wall. Before it, stone appeared
+  // automatically at Donjon 4 and the player could never invest in the wall
+  // itself. Each bought level changes the material, mass and silhouette.
+  const design = rampartDesign(rampartLevel);
+  const rampart = design.level;
+  const stone = design.stone;
+  const reinforced = design.reinforced;
+  const walkway = design.walkway;
+  const fortress = design.fortress;
   // A low chunky fence, not a 44-unit dam: the references enclose the camp
   // with round posts you can see through, and the bright field shows between.
   // 1.5–2.1 H including towers and crenellations (D2). The old 62–80 unit
   // wall was 2.3 H before a single tower was added.
   // E2: walls 1.3–1.6 H. Wood starts at 1.32 H and stone tops out at 1.59 H.
-  const wallH = stone ? 42 + Math.min(4, lvl) : 42 + lvl * 0.6;
+  // Stone must never be shorter than the pointed wood towers of level 2:
+  // buying the first masonry course has to read as a gain, not a downgrade.
+  const wallH = stone ? 45 + Math.min(4, lvl) : 42 + lvl * 0.6;
+  const wallD = (stone ? 13 : 7) + design.depthBonus;
+  // Every level must read from the game camera: darker iron, more mass, more
+  // towers. The five names are on the yard label.
   const stoneBase = MAT.stone.clone();
   stoneBase.color.setHex(0xc6baa4);
   stoneBase.roughness = 0.92;
@@ -97,8 +111,24 @@ export function rampartModel(
       const h = wallH + (segment % 5 === 0 ? 3 : segment % 3 === 0 ? -2 : 0);
       b.box(chord + 4, 2, stone ? 18 : 15, earthMat, [x, 1, z], [0, -a - Math.PI / 2, 0]);
       if (stone) {
-        b.box(chord, h, 13, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
-        b.box(chord + 2, 2.4, 16, cap, [x, h + 1, z], [0, -a - Math.PI / 2, 0]);
+        b.box(chord, h, wallD, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
+        b.box(chord + 2, 2.4, wallD + 3, cap, [x, h + 1, z], [0, -a - Math.PI / 2, 0]);
+        // Level 4 adds a real walkway on the inner face; level 5 hangs
+        // machicolations over the field. Both must sit OUTSIDE the wall
+        // volume, or the wall hides them: the old boxes were centred on the
+        // segment and stayed invisible inside 13–20 units of masonry.
+        if (walkway) {
+          const wx = Math.cos(a + Math.PI / 2);
+          const wz = Math.sin(a + Math.PI / 2);
+          const inner = wallD / 2 + 1.6;
+          b.box(chord * 0.98, 1.8, 4.4, MAT.woodDark, [x - Math.cos(a) * inner, h + 2.2, z - Math.sin(a) * inner], [0, -a - Math.PI / 2, 0]);
+          if (fortress && segment % 2 === 0) {
+            const outer = wallD / 2 + 1.6;
+            for (const off of [-0.28, 0, 0.28]) {
+              b.box(4.2, 3.2, 5, MAT.stoneDark, [x + Math.cos(a) * outer + wx * chord * off, h - 3.4, z + Math.sin(a) * outer + wz * chord * off], [0, -a - Math.PI / 2, 0]);
+            }
+          }
+        }
         if (segment % 4 === 0) {
           const tx = Math.cos(a + Math.PI / 2);
           const tz = Math.sin(a + Math.PI / 2);
@@ -109,13 +139,20 @@ export function rampartModel(
       } else {
         // A solid low palisade with continuous rails: the old posts were built
         // per coarse segment and left real gaps where two segments met.
-        b.box(chord * 0.99, h, 7, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
+        b.box(chord * 0.99, h, wallD, material, [x, h / 2, z], [0, -a - Math.PI / 2, 0]);
         b.box(chord, 3.2, 2.8, cap, [x, h * 0.36, z], [0, -a - Math.PI / 2, 0]);
         b.box(chord, 3.2, 2.8, cap, [x, h * 0.7, z], [0, -a - Math.PI / 2, 0]);
+        // Level 2: stone footings, a third rail and pointed log tips. The wall
+        // stops looking like a fence and starts looking like a barrier.
+        if (reinforced) {
+          b.box(chord + 2, 5, 12, MAT.stoneDark, [x, 2.5, z], [0, -a - Math.PI / 2, 0]);
+          b.box(chord, 2.6, 3.4, cap, [x, h * 0.9, z], [0, -a - Math.PI / 2, 0]);
+        }
         if (segment % 3 === 0) {
-          const postH = h * 1.12;
-          b.cylinder(3.8, 4.6, postH, material, [x, postH / 2, z], 7);
-          b.sphere(4.8, material, [x, postH, z], [1, 0.5, 1]);
+          const postH = h * (reinforced ? 1.14 : 1.12);
+          b.cylinder(3.8, reinforced ? 5.2 : 4.6, postH, material, [x, postH / 2, z], 7);
+          if (reinforced) b.cone(4.4, 5, capWood, [x, postH + 2, z], 6);
+          else b.sphere(4.8, material, [x, postH, z], [1, 0.5, 1]);
         }
       }
       // Cloth banners on the inner face add colour and scale to the long wall.
@@ -128,13 +165,18 @@ export function rampartModel(
       // C1 — the wall keeps a real silhouette change, not a tint: half the
       // towers fall at critical, all of them at ruin.
       if (segment % 26 === 7 && state !== 'ruin' && !(state === 'critical' && segment % 52 === 7)) {
-        const towerH = h + (stone ? 4 : 3);
+        // Stone towers are taller than the pointed wood posts of level 2, so
+        // buying the first stone course never reads as a downgrade.
+        const towerH = h + (stone ? 8 : 3);
         // Total silhouette: shaft + cap/crenellations (or the thatch cone).
         towerHeights.push(baileyTowerHeight(lvl, h - wallH));
-        b.cylinder(7, 9, towerH, material, [x, towerH / 2, z], 10);
-        b.cylinder(10, 8, 3, cap, [x, towerH + 1, z], 10);
+        const towerR = 9 + (rampart - 1) * 0.5;
+        b.cylinder(7 + (rampart - 1) * 0.3, towerR, towerH, material, [x, towerH / 2, z], 10);
+        b.cylinder(towerR + 1, towerR - 1, 3, cap, [x, towerH + 1, z], 10);
         if (stone) {
-          addCrenellations(b, x, towerH + 3, z, 20, 5, cap, 3);
+          addCrenellations(b, x, towerH + 3, z, 20 + (rampart - 1), 5, cap, 3);
+          // A forged crest, not a spire: the height cap belongs to the keep.
+          if (fortress) b.box(6, 2.2, 6, MAT.ironDark, [x, towerH + 4, z]);
         } else {
           b.cone(9, 9, thatchDark, [x, towerH + 5, z], 8);
           b.cylinder(0.5, 0.8, 4, MAT.ironDark, [x, towerH + 10, z], 5);
@@ -175,7 +217,7 @@ export function rampartModel(
       b.box(pierW + 4, 2.6, pierD + 4, cap, [x, gateH + 4.4, z], [0, -gate - Math.PI / 2, 0]);
       if (stone) {
         addCrenellations(b, x, gateH + 6, z, pierW + 2, pierD + 2, cap, 3);
-        if (lvl >= 7) b.cone(pierW * 0.52, 7, MAT.tile, [x, gateH + 10, z], 8);
+        if (walkway) b.cone(pierW * 0.52, 7, fortress ? MAT.ironDark : MAT.tile, [x, gateH + 10, z], 8);
       } else {
         b.cone(pierW * 0.5, 7, thatchDark, [x, gateH + 10, z], 8);
       }
@@ -207,11 +249,12 @@ export function rampartModel(
   const bx = cx + Math.cos(ba) * radius;
   const bz = cz + Math.sin(ba) * radius;
   const bastionH = wallH + 4;
-  b.cylinder(13, 16, bastionH, material, [bx, bastionH / 2, bz], 12);
-  b.cylinder(17, 13, 4, cap, [bx, bastionH + 2, bz], 12);
-  addCrenellations(b, bx, bastionH + 6, bz, 31, 7, cap, 5);
-  if (lvl >= 5) {
-    b.cone(18, 8, MAT.tile, [bx, bastionH + 9, bz], 10);
+  const bastionR = 16 + (rampart - 1) * 0.6;
+  b.cylinder(13 + (rampart - 1) * 0.6, bastionR, bastionH, material, [bx, bastionH / 2, bz], 12);
+  b.cylinder(bastionR + 1, bastionR - 3, 4, cap, [bx, bastionH + 2, bz], 12);
+  addCrenellations(b, bx, bastionH + 6, bz, 31 + (rampart - 1), 7, cap, 5);
+  if (walkway) {
+    b.cone(18, 6, fortress ? MAT.ironDark : MAT.tile, [bx, bastionH + 10, bz], 10);
   }
 
   if (lvl >= 5) {
@@ -251,6 +294,7 @@ export function rampartModel(
     group.add(bank);
     group.add(moat);
     group.userData.towerHeights = towerHeights;
+    group.userData.rampart = rampart;
     return group;
   }
 
@@ -264,5 +308,72 @@ export function rampartModel(
   const group = b.build();
   markShadows(group);
   group.userData.towerHeights = towerHeights;
+  group.userData.rampart = rampart;
+  return group;
+}
+
+/**
+ * The rampart yard: a builder's camp set against the wall.
+ *
+ * It is the visible place where the city barriers are improved, so the model
+ * shows the material of the current level: logs, dressed stone blocks, a
+ * scaffold, a ladder and a sample of the wall being built. Its own height
+ * stays around 1.6 H, well under the wall towers it serves.
+ */
+export function rampartYardModel(level: number): THREE.Group {
+  const lv = clampRampart(level);
+  const b = new GeoBuilder();
+  // Gravel pad, so the yard reads as a work site on the grass. The whole site
+  // stays inside 2.2 H of footprint: it must not outgrow the keep it serves.
+  b.cylinder(34, 38, 2.4, MAT.dirt, [0, 1.2, 0], 12);
+  b.cylinder(31, 34, 1, MAT.stoneDark, [0, 2.5, 0], 12);
+  // Four scaffold posts with cross braces and a plank deck.
+  for (const [x, z] of [
+    [-23, -20],
+    [23, -20],
+    [-23, 20],
+    [23, 20],
+  ] as const) {
+    b.box(4.6, 34, 4.6, MAT.woodDark, [x, 19, z]);
+    b.box(3, 26, 3, MAT.wood, [x, 17, z], [0, 0.3, 0.3]);
+  }
+  b.box(52, 3.2, 7, MAT.wood, [0, 34, -20]);
+  b.box(52, 3.2, 7, MAT.wood, [0, 34, 20]);
+  b.box(7, 3.2, 44, MAT.wood, [-23, 34, 0]);
+  b.box(7, 3.2, 44, MAT.wood, [23, 34, 0]);
+  // Ladder up the north side.
+  for (const x of [-4, 4]) b.box(2.2, 32, 2.2, MAT.wood, [x, 17, -23], [0.18, 0, 0]);
+  for (let i = 0; i < 8; i++) b.box(11, 1.5, 1.5, MAT.wood, [0, 5 + i * 3.8, -23 - i * 0.45], [0.18, 0, 0]);
+  // Material pile: stacked logs for the wooden levels, cut stone afterwards.
+  if (lv >= 3) {
+    for (let i = 0; i < 6; i++) {
+      const x = -12 + (i % 3) * 10;
+      const z = 4 + Math.floor(i / 3) * 9;
+      b.box(10, 6, 8, MAT.stone, [x + 22, 6 + Math.floor(i / 3) * 5, z - 16], [0, 0.1 * i, 0]);
+    }
+    b.box(15, 5, 10, MAT.stoneLight, [-13, 6, 13]);
+  } else {
+    for (let i = 0; i < 9; i++) {
+      const row = Math.floor(i / 3);
+      b.cylinder(2.4, 2.6, 22, MAT.wood, [-14 + (i % 3) * 8, 4 + row * 4.4, 13], 7);
+    }
+  }
+  // A sample of the current wall: palisade stub, or masonry with a merlon.
+  if (lv >= 3) {
+    b.box(24, 18 + lv * 2, 9, MAT.stone, [14, 13 + lv, -2], [0, 0.2, 0]);
+    b.box(26, 2.6, 12, MAT.stoneLight, [14, 23 + lv * 2, -2], [0, 0.2, 0]);
+    for (const x of [-8, 0, 8]) b.box(5, 5, 8, MAT.stoneLight, [14 + x, 26 + lv * 2.4, -2], [0, 0.2, 0]);
+  } else {
+    for (let i = 0; i < 4; i++) b.cylinder(2.6, 3.2, 18 + lv * 3, MAT.wood, [5 + i * 6, (18 + lv * 3) / 2, -4], 7);
+    b.box(27, 2.6, 2.6, MAT.woodDark, [12, 11 + lv * 2.4, -4], [0, 0.2, 0]);
+  }
+  // A cart wheel and a barrel give the camp a human scale.
+  b.cylinder(7, 7, 2.4, MAT.woodDark, [28, 9, 14], 12);
+  b.cylinder(7, 7, 2.4, MAT.wood, [28, 9, 17], 12);
+  b.cylinder(4.4, 4, 10, MAT.woodDark, [-30, 7, 14], 8);
+  addFlag(b, -27, -23, 44, lv >= 3 ? MAT.clothBlue : MAT.clothRed);
+  const group = b.build();
+  markShadows(group);
+  group.userData.rampartLevel = lv;
   return group;
 }

@@ -615,7 +615,9 @@ export class Scenery {
       // stringers underneath, a post-and-rail guard on both sides, and stone
       // abutments at the banks. Three materials → three draw calls.
       const bridge = new GeoBuilder();
-      const span = bridgeLane.width + 16;
+      // Wider than the earth shoulder: the road reaches the deck at an angle
+      // (the lane wanders), so a 40-unit ribbon projects ~47 units sideways.
+      const span = bridgeLane.width + 32;
       const deckLength = BRIDGE_HALF * 2;
       const dirX = Math.cos(angle);
       const dirZ = Math.sin(angle);

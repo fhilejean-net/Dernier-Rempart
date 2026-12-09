@@ -46,6 +46,8 @@ export interface SlotDef {
    * rotation of the ad.
    */
   guard?: boolean;
+  /** The rampart yard: one site, always open, upgrades the city wall. */
+  rampart?: boolean;
 }
 
 export interface BuildingState {
@@ -229,6 +231,8 @@ export interface SaveData {
   maxWave: number;
   currentWave: number;
   dungeon: number;
+  /** City barrier level, bought at the rampart yard (1..5). */
+  rampart: number;
   buildings: Record<string, BuildingState>;
   /** Construction costs paid but not completed yet, refunded if the game reloads. */
   pendingBuilds: { slotId: string; cost: number }[];
@@ -267,6 +271,8 @@ export interface RuntimeHero {
   skillCd: Record<string, number>;
   buffs: Record<string, { time: number; power: number }>;
   anim: number;
+  /** Counts auto-attacks; the view restarts the attack clip on every change. */
+  swing: number;
   moving: boolean;
   hitFlash: number;
   downCount: number;

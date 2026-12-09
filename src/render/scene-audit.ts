@@ -179,6 +179,9 @@ export const SCALE_LIMITS: Record<string, { min: number; max: number; foot?: num
   'building:fountain': { min: 1.4, max: 1.8, foot: 2.3 },
   'building:statue': { min: 1.6, max: 2.0, foot: 2.1 },
   donjon: { min: 3.3, max: 4.6, foot: 5.0 },
+  // The builder's yard is a work site, not a plot: it stays below the wall's
+  // 2 H silhouette and never outgrows the keep it serves.
+  'rampart-yard': { min: 1.2, max: 2.4, foot: 2.4 },
   // E6/E7: the field zones keep the same architectural scale as the village.
   'zone:training': { min: 0.2, max: 2.2, foot: 8.2 },
   'zone:pit': { min: 0.2, max: 2.2, foot: 10.2 },

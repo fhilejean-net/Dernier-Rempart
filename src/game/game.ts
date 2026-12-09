@@ -23,6 +23,7 @@ import { CHAPTERS, chapterOf } from '../data/chapters';
 import { HEROES } from '../data/heroes';
 import { ENEMIES, enemyScale } from '../data/enemies';
 import { approachLanes, distanceToLanes, GATE_GUARD_KIND, gateAngles, gateGuardPoints, gateRadius } from '../data/lanes';
+import { RAMPART_YARD_RADIUS, clampRampart, rampartHpMult, rampartName, rampartUpgradeCost } from '../data/rampart';
 import { castSkill, updateSkillEffects } from './skills';
 import { pick, t } from '../data/i18n';
 import { audio } from '../core/audio';
@@ -221,8 +222,7 @@ export class Game {
     this.zones = createFieldZones(this);
     this.placeHeroAtGate();
     this.refundPendingBuilds();
-    this.donjonMax = dungeonHp(save.dungeon) * (1 + (save.prestige.bonuses.vigor ?? 0) * 0.1);
-    this.donjonHp = this.donjonMax;
+    this.refreshDonjonMax(true);
     this.rebuildGround();
     this.applySettings();
     const calm = this.wave === 1 && !this.firstBuildDone;
@@ -240,6 +240,20 @@ export class Game {
    */
   gateSpawnY(): number {
     return this.keepY + Math.max(96, donjonFootprint(this.save.dungeon) / 2 + 72);
+  }
+
+  /**
+   * One owner for the Donjon pool: Donjon level × prestige × bought ramparts.
+   * A rampart level adds 4 % max HP; the current damage is kept, and the new
+   * stone only adds the difference, it never heals the keep for free.
+   */
+  private refreshDonjonMax(fill = false): void {
+    const vigor = 1 + (this.save.prestige.bonuses.vigor ?? 0) * 0.1;
+    const next = Math.round(dungeonHp(this.save.dungeon) * vigor * rampartHpMult(this.save.rampart));
+    const gain = Math.max(0, next - this.donjonMax);
+    this.donjonMax = next;
+    if (fill) this.donjonHp = next;
+    else this.donjonHp = Math.min(next, this.donjonHp + gain);
   }
 
   /** Hero starts (and respawns) just outside the south gate. */
@@ -272,6 +286,7 @@ export class Game {
       skillCd: {},
       buffs: {},
       anim: 0,
+      swing: 0,
       moving: false,
       hitFlash: 0,
       downCount: 0,
@@ -289,6 +304,9 @@ export class Game {
     const half = size / 2;
     this.keepX = half + size * 0.07;
     this.keepY = half - size * 0.025;
+    // Keep paid construction that is running when the Donjon replots the
+    // bailey: the plot moves, the task must not vanish with the old slot.
+    const tasks = new Map(this.slots.map((slot) => [slot.id, slot.task] as const));
     this.slots = [];
     // Normalized slot coordinates map to this radius around the keep. The
     // courtyard follows the Donjon footprint, so a taller keep pushes the
@@ -324,7 +342,7 @@ export class Game {
         x: px,
         y: py,
         building: this.save.buildings[def.id] ?? null,
-        task: null,
+        task: tasks.get(def.id) ?? null,
         pulse: Math.random() * Math.PI * 2,
         touched: 0,
         dwell: 0,
@@ -338,8 +356,9 @@ export class Game {
     // out, so no guard circle overlaps a normal one.
     let guardIndex = 0;
     for (const guard of gateGuardPoints(size, this.keepX, this.keepY, this.save.dungeon, this.slots.map((s) => ({ x: s.x, y: s.y })))) {
+      const guardId = `gate${guardIndex++}`;
       this.slots.push({
-        id: `gate${guardIndex++}`,
+        id: guardId,
         nx: 0,
         ny: 0,
         unlock: 1,
@@ -347,8 +366,11 @@ export class Game {
         guard: true,
         x: guard.x,
         y: guard.y,
-        building: null,
-        task: null,
+        // A gate tower is a real investment: keep it when the Donjon level
+        // replots the bailey. The old fixed `null` erased every guard tower
+        // on upgrade, which is why the player had to rebuild them each time.
+        building: this.save.buildings[guardId] ?? null,
+        task: tasks.get(guardId) ?? null,
         pulse: Math.random() * Math.PI * 2,
         touched: 0,
         dwell: 0,
@@ -356,6 +378,27 @@ export class Game {
         armed: true,
       });
     }
+    // The rampart yard: one fixed site against the wall, beside the main gate.
+    // It is not part of the three-circle rotation: the city wall must always
+    // have a visible place to be improved.
+    const yard = this.rampartYardPoint(lanes);
+    this.slots.push({
+      id: 'rampart',
+      nx: 0,
+      ny: 0,
+      unlock: 1,
+      kind: 'wall',
+      rampart: true,
+      x: yard.x,
+      y: yard.y,
+      building: null,
+      task: tasks.get('rampart') ?? null,
+      pulse: Math.random() * Math.PI * 2,
+      touched: 0,
+      dwell: 0,
+      buildProgress: 0,
+      armed: true,
+    });
     // F1e: a 2 H-wide corridor from the keep to every gate must stay free for
     // the whole campaign, so no plot may sit on a gate approach.
     this.clearGateApproaches(lanes, court);
@@ -363,9 +406,90 @@ export class Game {
     this.relaxSlots(maxRadius, court, lanes);
     // Relaxation can push a ring back into a corridor: clear them again.
     this.clearGateApproaches(lanes, court);
+    // The gate clearance can also push a guard tower back onto the yard. Every
+    // other plot is settled now, so pick the yard's final spot last (visible
+    // rings never overlap).
+    this.settleYard(lanes);
     this.firstBuildDone = !!this.save.flags.firstBuild || Object.keys(this.save.buildings ?? {}).length > 0;
     this.refreshVisibleSlots();
     this.repositionZones();
+  }
+
+  /**
+   * One site against the wall, clear of the roads, the gate corridor and the
+   * other build circles. It scans a little around the main gate and keeps the
+   * spot with the most room, so every chapter has its builder's yard.
+   */
+  private rampartYardPoint(lanes: ReturnType<typeof approachLanes>): { x: number; y: number } {
+    const gate = gateRadius(this.worldSize, this.save.dungeon);
+    const base = gateAngles(lanes)[0] ?? 0;
+    let best = { x: this.keepX + Math.cos(base + 0.3) * (gate - 135), y: this.keepY + Math.sin(base + 0.3) * (gate - 135) };
+    let bestScore = -Infinity;
+    // Stay close to the wall: the yard is a work site against the rampart, not
+    // a second market in the middle of the village.
+    for (const radius of [gate - 95, gate - 125, gate - 155, gate - 185, gate - 215]) {
+      for (const offset of [0.3, -0.3, 0.24, -0.24, 0.38, -0.38, 0.18, -0.18, 0.46, -0.46, 0.6, -0.6]) {
+        const angle = base + offset;
+        const x = this.keepX + Math.cos(angle) * radius;
+        const y = this.keepY + Math.sin(angle) * radius;
+        if (distanceToLanes(x, y, lanes) < 82) continue;
+        let clear = Infinity;
+        for (const slot of this.slots) {
+          if (slot.rampart) continue;
+          clear = Math.min(clear, Math.hypot(x - slot.x, y - slot.y) - (this.slotRadius(slot) + RAMPART_YARD_RADIUS));
+        }
+        // The gate corridor is 2 H wide; keep the yard's full circle beside it.
+        const lateral = Math.abs((x - this.keepX) * -Math.sin(base) + (y - this.keepY) * Math.cos(base));
+        clear = Math.min(clear, lateral - (RAMPART_YARD_RADIUS + HERO_HEIGHT * 2));
+        // A real overlap is never a trade-off: only a positive clearance can
+        // win, even if it sits farther from the wall.
+        const score = clear < 0
+          ? clear * 8 - Math.abs(offset) * 18 - (gate - radius) * 0.2
+          : Math.min(clear, 160) - Math.abs(offset) * 18 - (gate - radius) * 1.2;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { x, y };
+        }
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Final placement of the yard, after every other plot has stopped moving.
+   * The ordinary relax pass runs before the gate clearance, so a guard tower
+   * pushed clear of a doorway could land on the yard. Re-scanning here keeps
+   * the two rings apart without touching the plots again.
+   */
+  private settleYard(lanes: ReturnType<typeof approachLanes>): void {
+    const yard = this.slots.find((slot) => slot.rampart);
+    if (!yard) return;
+    const spot = this.rampartYardPoint(lanes);
+    yard.x = spot.x;
+    yard.y = spot.y;
+    // The scan grid is discrete: a circle can end a fraction of a unit inside
+    // a neighbour. Nudge the yard out of any placed ring, then let it settle.
+    const neighbours = this.slots.filter((slot) => slot !== yard && this.isSlotPlaced(slot));
+    for (let pass = 0; pass < 10; pass++) {
+      let moved = false;
+      for (const slot of neighbours) {
+        const min = this.slotRadius(slot) + RAMPART_YARD_RADIUS + 2;
+        let dx = yard.x - slot.x;
+        let dy = yard.y - slot.y;
+        let d = Math.hypot(dx, dy);
+        if (d >= min) continue;
+        if (d < 0.01) {
+          dx = 1;
+          dy = 0;
+          d = 1;
+        }
+        const need = min - d;
+        yard.x += (dx / d) * need;
+        yard.y += (dy / d) * need;
+        moved = true;
+      }
+      if (!moved) break;
+    }
   }
 
   /**
@@ -395,7 +519,8 @@ export class Game {
    * barracks after wave 2) instead of showing 31 rings at once.
    */
   /** E2: a build circle is sized to its plot's footprint, plus a margin. */
-  slotRadius(slot: Pick<SlotRuntime, 'kind'>): number {
+  slotRadius(slot: Pick<SlotRuntime, 'kind' | 'rampart'>): number {
+    if (slot.rampart) return RAMPART_YARD_RADIUS;
     return slot.kind === 'free' ? BALANCE.buildRadius : buildRadiusFor(slot.kind);
   }
 
@@ -433,7 +558,7 @@ export class Game {
         }
       }
       for (const slot of active) {
-        if (slot.guard) continue;
+        if (slot.guard || slot.rampart) continue;
         const dx = slot.x - this.keepX;
         const dy = slot.y - this.keepY;
         const d = Math.hypot(dx, dy) || 1;
@@ -445,7 +570,7 @@ export class Game {
     }
     // Any circle pushed back onto a road is nudged outwards, as before.
     for (const slot of active) {
-      if (slot.guard) continue;
+      if (slot.guard || slot.rampart) continue;
       for (let attempt = 0; attempt < 10 && distanceToLanes(slot.x, slot.y, lanes) < 72; attempt++) {
         const dx = slot.x - this.keepX;
         const dy = slot.y - this.keepY;
@@ -466,7 +591,9 @@ export class Game {
     const gate = gateRadius(this.worldSize, this.save.dungeon);
     const angles = gateAngles(lanes);
     for (const slot of this.slots) {
-      if (!this.isSlotPlaced(slot)) continue;
+      // The yard is pinned against the wall and settled separately: pushing it
+      // here would drag it back onto a road.
+      if (!this.isSlotPlaced(slot) || slot.rampart) continue;
       for (const angle of angles) {
         const ux = Math.cos(angle);
         const uy = Math.sin(angle);
@@ -478,7 +605,10 @@ export class Game {
         const need = this.slotRadius(slot) + HERO_HEIGHT * 2;
         if (Math.abs(lateral) >= need) continue;
         const side = lateral >= 0 ? 1 : -1;
-        const push = need - Math.abs(lateral) + 2;
+        // Guards are meant to stand beside the door: a full sideways push would
+        // drop one onto the rampart yard. A short nudge clears the 2 H mouth
+        // without sending the ring across the bailey.
+        const push = slot.guard ? Math.min(need - Math.abs(lateral) + 2, 24) : need - Math.abs(lateral) + 2;
         slot.x += -uy * side * push;
         slot.y += ux * side * push;
       }
@@ -492,8 +622,9 @@ export class Game {
 
   isSlotUnlocked(slot: SlotRuntime): boolean {
     // A gate guard is always offered: it defends the walls and never competes
-    // with the three cheapest circles the ad reveals.
-    if (slot.guard) return true;
+    // with the three cheapest circles the ad reveals. The rampart yard is a
+    // permanent fixture of the city for the same reason.
+    if (slot.guard || slot.rampart) return true;
     if (slot.unlock > this.save.dungeon) return false;
     if (slot.id === 's2' && this.save.stats.waves < 1) return false;
     if (slot.id === 's3' && this.save.stats.waves < 2) return false;
@@ -508,9 +639,9 @@ export class Game {
   refreshVisibleSlots(): void {
     const candidates: { slot: SlotRuntime; cost: number }[] = [];
     for (const slot of this.slots) {
-      // Gate guards stay unlocked on their own; keep the rotating three
-      // circles for farms, mines and the rest of the bailey.
-      if (slot.guard) continue;
+      // Gate guards and the rampart yard stay unlocked on their own; keep the
+      // rotating three circles for farms, mines and the rest of the bailey.
+      if (slot.guard || slot.rampart) continue;
       if (slot.task) {
         // A site under construction keeps its ring: leaving must never erase
         // the one action the player already paid for.
@@ -559,6 +690,11 @@ export class Game {
   /** Cost and effect of the action offered by a plot, if any. */
   circleAction(slot: SlotRuntime): { type: BuildingType; upgrade: boolean; repair: boolean; cost: number } | null {
     if (slot.task) return null;
+    if (slot.rampart) {
+      const cost = rampartUpgradeCost(this.save.rampart, this.save.dungeon);
+      if (cost <= 0) return null;
+      return { type: 'wall', upgrade: true, repair: false, cost };
+    }
     const b = slot.building;
     if (b && b.hp <= 0) {
       // A ruin is rebuilt at half price and keeps its tier (C2).
@@ -1048,7 +1184,7 @@ export class Game {
     const slot = this.radialSlot;
     this.radialSlot = null;
     this.host.showBuildMenu(null);
-    if (!slot) return;
+    if (!slot || slot.rampart) return;
     const dist = Math.hypot(this.hero.x - slot.x, this.hero.y - slot.y);
     if (dist > 90) return;
     this.startBuildTask(slot, type, 0, false);
@@ -1083,6 +1219,7 @@ export class Game {
   }
 
   startBuildTask(slot: SlotRuntime, type: BuildingType, branch: number, upgrade: boolean): boolean {
+    if (slot.rampart) return false;
     const def = BUILDINGS[type];
     if (!def) return false;
     const existing = slot.building;
@@ -1119,6 +1256,24 @@ export class Game {
   completeBuildTask(slot: SlotRuntime): void {
     const task = slot.task;
     if (!task) return;
+    if (slot.rampart) {
+      slot.task = null;
+      slot.buildProgress = 0;
+      this.save.rampart = clampRampart(this.save.rampart + 1);
+      this.refreshDonjonMax(false);
+      const name = pick(rampartName(this.save.rampart));
+      spawnText(this, slot.x, slot.y - 48, `${name} !`, '#ffe58a', 20);
+      this.burst(slot.x, slot.y - 16, '#d9c9a8', 24);
+      audio.play('upgrade');
+      this.vibrate([10, 18, 22]);
+      this.shake = Math.max(this.shake, 3);
+      this.save.flags.upgrades = Number(this.save.flags.upgrades ?? 0) + 1;
+      addQuestProgress(this.save, 'upgrades', 1);
+      this.saveNow();
+      this.host.syncHud();
+      this.host.refreshAll();
+      return;
+    }
     const def = BUILDINGS[task.type];
     const wasRepair = !!slot.building && slot.building.hp <= 0;
     const prevTier = slot.building?.tier ?? 0;
@@ -1889,6 +2044,7 @@ export class Game {
     }
     for (const slot of this.slots) {
       if (!this.isSlotUnlocked(slot)) continue;
+      if (slot.rampart) continue;
       const b = slot.building;
       if (!b) {
         if (slot.kind !== 'free' && slot.kind) {
@@ -1934,8 +2090,7 @@ export class Game {
   }
 
   afterDungeonUpgrade(): void {
-    this.donjonMax = dungeonHp(this.save.dungeon) * (1 + (this.save.prestige.bonuses.vigor ?? 0) * 0.1);
-    this.donjonHp = this.donjonMax;
+    this.refreshDonjonMax(true);
     this.initSlots();
     this.rebuildGround(true);
     this.refreshDerived();
@@ -1946,11 +2101,13 @@ export class Game {
   afterPrestige(): void {
     this.save.buildings = {};
     this.save.pendingBuilds = [];
+    // A new realm starts with empty plots: no paid task may follow the old
+    // slots through `initSlots`.
+    this.slots = [];
     this.wave = Math.max(1, this.save.currentWave);
     this.plan = generateWave(this.wave);
     this.initSlots();
-    this.donjonMax = dungeonHp(this.save.dungeon);
-    this.donjonHp = this.donjonMax;
+    this.refreshDonjonMax(true);
     this.refreshDerived();
     this.hero = this.makeHero();
     this.rebuildGround(true);
@@ -1966,6 +2123,7 @@ export function dungeonUpgradeCost(level: number): number {
 }
 
 export function slotDisplayName(slot: SlotRuntime): string {
+  if (slot.rampart) return rampartName(1).fr;
   if (slot.building) {
     const def = BUILDINGS[slot.building.type];
     return def.names.fr[Math.min(def.names.fr.length - 1, slot.building.tier - 1)];

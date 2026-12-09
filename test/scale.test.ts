@@ -100,6 +100,20 @@ describe('E2 — hiérarchie des tailles', () => {
     }
   });
 
+  it('aucun bâtiment n’est plus large que le corps du Donjon niveau 1', () => {
+    // The live keep body measures 2.56 H across (the 4.3 H terrace is larger).
+    // Every plot must stay narrower than that silhouette, not just than the
+    // terrace: this is the repeated "buildings look bigger than the central
+    // dungeon" complaint locked into the table.
+    const liveKeepBodyH = 2.56;
+    for (const type of TYPES) {
+      expect(BUILDING_FOOT_H[type], `${type} : ${BUILDING_FOOT_H[type].toFixed(2)} H de large`).toBeLessThanOrEqual(2.35);
+      expect(BUILDING_FOOT_H[type], `${type} doit rester sous le corps du Donjon`).toBeLessThan(liveKeepBodyH);
+      const foot = BUILDING_FOOT_H[type] * HERO_HEIGHT;
+      expect(foot).toBeLessThan(donjonFootprint(1));
+    }
+  });
+
   it('au Donjon 10, ≥ 45 % de la surface intérieure reste libre avec toutes les parcelles bâties', () => {
     const { game } = makeGame();
     game.save.dungeon = 10;

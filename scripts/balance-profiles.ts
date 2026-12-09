@@ -427,7 +427,9 @@ export async function runProfile(profile: ProfileId, hours = 3, stepSeconds = 0.
     let best: SlotRuntime | null = null;
     let bestScore = -Infinity;
     for (const slot of game.slots) {
-      if (!game.isSlotUnlocked(slot) || slot.task) continue;
+      // Keep the balance bot on the village economy; the rampart yard is an
+      // optional wall sink and would starve the defensive plots.
+      if (slot.rampart || !game.isSlotUnlocked(slot) || slot.task) continue;
       const action = game.circleAction(slot);
       if (!action || save.coins < action.cost) continue;
       const defence = action.type === 'archers' || action.type === 'barracks' || action.type === 'mage' || action.type === 'siege';

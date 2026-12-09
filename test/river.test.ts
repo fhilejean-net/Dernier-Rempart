@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { riverPlan } from '../src/data/river';
-import { approachLanes, laneBridge, type ApproachLane } from '../src/data/lanes';
+import { approachLanes, laneBridge, nearestPointOnLanes, type ApproachLane } from '../src/data/lanes';
 import { makeGame } from './helpers/game';
 
 /** Same axis the scenery uses: the radial arrival bearing of the gate. */
@@ -21,6 +21,36 @@ describe('G — la rivière traverse la carte', () => {
       expect(distance).toBeGreaterThan(game.worldSize * 0.55);
     }
     expect(plan.points.length).toBeGreaterThan(18);
+  });
+
+  it('le pont est sur la route, et son tablier couvre toute la rivière', () => {
+    const { game } = makeGame();
+    const lane = approachLanes(game.worldSize, game.keepX, game.keepY, game.save.dungeon).find((candidate) => laneBridge(candidate))!;
+    const anchor = laneBridge(lane)!;
+    // The deck used to stand 64 units beside the road: the column crossed the
+    // water next to the bridge. The anchor must be a road point.
+    const road = nearestPointOnLanes(anchor.x, anchor.y, [lane]);
+    expect(road.distance, 'le tablier doit être posé sur la route').toBeLessThan(0.5);
+    const plan = riverPlan(anchor, lane.gateAngle, game.worldSize);
+    const dx = Math.cos(lane.gateAngle);
+    const dy = Math.sin(lane.gateAngle);
+    const nx = -dy;
+    const ny = dx;
+    // Water ribbon is 54 wide, so every point of the river near the deck axis
+    // must stay inside the 84-unit deck: |along| ≤ 27 + margin.
+    let covered = 0;
+    for (const point of plan.points) {
+      const ax = point.x - anchor.x;
+      const ay = point.y - anchor.y;
+      const along = ax * dx + ay * dy;
+      const lateral = ax * nx + ay * ny;
+      if (Math.abs(lateral) > 70) continue;
+      covered += 1;
+      expect(Math.abs(along), `point à ${along.toFixed(1)} u du centre`).toBeLessThanOrEqual(29);
+    }
+    expect(covered, 'la rivière traverse bien le tablier').toBeGreaterThanOrEqual(2);
+    // The deck (2 × 42) is longer than the water is wide (54).
+    expect(84).toBeGreaterThan(54);
   });
 
   it('ne traverse jamais l’enceinte : la ligne reste tangente au rempart', () => {

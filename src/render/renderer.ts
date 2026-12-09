@@ -22,7 +22,8 @@ import type { BuildingType } from '../types';
 import { EnemyViews, HeroView } from './three/actors';
 import { iconFor } from '../ui/icons';
 import { Scenery } from './three/scenery';
-import { rampartModel, type FortState } from './three/ramparts';
+import { rampartModel, rampartYardModel, type FortState } from './three/ramparts';
+import { rampartDescription, rampartName } from '../data/rampart';
 import { approachLanes, gateAngles, gateRadius } from '../data/lanes';
 import { SUN_OFFSET, fitShadowBox, lightSpacePoint, shadowTexelSize, visibleGroundBox } from './shadow-fit';
 import { planCanvas, samePlan, type CanvasPlan } from './canvas-size';
@@ -1404,7 +1405,9 @@ export class Renderer {
 
   private syncRamparts(g: Game): void {
     const fort = this.fortStateFor(g);
-    const key = `${g.save.dungeon}|${g.worldSize}|${g.keepX.toFixed(1)}|${g.keepY.toFixed(1)}|${fort}`;
+    // The bought rampart level is part of the key: a wall upgrade must rebuild
+    // the stone on the same frame, not at the next Donjon level.
+    const key = `${g.save.dungeon}|${g.save.rampart}|${g.worldSize}|${g.keepX.toFixed(1)}|${g.keepY.toFixed(1)}|${fort}`;
     if (key === this.rampartKey && this.ramparts) return;
     if (this.ramparts) {
       this.scene.remove(this.ramparts);
@@ -1412,7 +1415,7 @@ export class Renderer {
     }
     this.rampartKey = key;
     const lanesForGates = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
-    const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY, gateAngles(lanesForGates), fort);
+    const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY, gateAngles(lanesForGates), fort, g.save.rampart);
     // Enemy camps sit at the mouth of every invasion road, so the player can
     // read where a wave comes from before the first banner appears.
     const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
@@ -1888,7 +1891,9 @@ export class Renderer {
     for (const slot of g.slots) {
       seen.add(slot.id);
       let view = this.slotViews.get(slot.id);
-      const key = this.slotKey(slot);
+      // The yard shows the current wall material, so its own level is in the
+      // key: buying stone replaces the scaffold pile on the next frame.
+      const key = slot.rampart ? `rampart|${g.save.rampart}` : this.slotKey(slot);
       if (!view) {
         view = { group: null, ring: null, ghost: null, key: '' };
         this.slotViews.set(slot.id, view);
@@ -1902,7 +1907,15 @@ export class Renderer {
         view.group = null;
         view.ghost = null;
         view.key = key;
-        if (slot.building) {
+        if (slot.rampart) {
+          const group = rampartYardModel(g.save.rampart);
+          group.position.set(slot.x, 0, slot.y);
+          group.rotation.y = 0.08;
+          group.userData.scaleAudit = 'rampart-yard';
+          this.makeOccludable(group);
+          this.scene.add(group);
+          view.group = group;
+        } else if (slot.building) {
           const state = damageState(slot.building.hp, slot.building.maxHp);
           const group = kitBuilding(slot.building.type, slot.building.tier, slot.building.branch, state === 'intact');
           group.position.set(slot.x, 0, slot.y);
@@ -1912,7 +1925,7 @@ export class Renderer {
           this.makeOccludable(group);
           this.scene.add(group);
           view.group = group;
-        } else if (g.isSlotUnlocked(slot)) {
+        } else if (g.isSlotUnlocked(slot) && !slot.rampart) {
           if (slot.kind !== 'free') {
             const ghost = kitGhost(slot.kind);
             ghost.position.set(slot.x, 0, slot.y);
@@ -2138,6 +2151,12 @@ export class Renderer {
       if (slot.task) {
         const percent = Math.round(slot.task.progress * 100);
         html = `<strong>${percent}%</strong><i class="slot-progress"><b style="width:${percent}%"></b></i>`;
+      } else if (slot.rampart) {
+        const level = g.save.rampart;
+        const name = pick(rampartName(level));
+        const cost = action ? `<i class="coin-ico">◉</i> ${esc(fmt(action.cost))}` : esc(t('common.max'));
+        html = `<strong>${iconFor('🧱')} ${esc(name)}</strong><span class="slot-cost">${cost}</span>`;
+        title = pick(rampartDescription(level));
       } else if (slot.building) {
         const b = slot.building;
         const def = BUILDINGS[b.type];

@@ -35,6 +35,51 @@ describe('B1 — les tours ne grandissent pas avec le Donjon', () => {
     }
   });
 
+  it('une construction payée survit à l’amélioration du Donjon', () => {
+    const { game } = makeGame();
+    game.save.dungeon = 1;
+    game.save.coins = 1000;
+    game.initSlots();
+    const slot = game.slots.find((s) => s.id === 's1')!;
+    expect(game.startBuildTask(slot, 'archers', 0, false), 'la tâche doit démarrer').toBe(true);
+    game.save.dungeon = 10;
+    game.afterDungeonUpgrade();
+    const rebuilt = game.slots.find((s) => s.id === 's1');
+    expect(rebuilt?.task, 'la tâche payée ne doit pas disparaître').toBeTruthy();
+    expect(rebuilt!.task!.type).toBe('archers');
+  });
+
+  it('afterDungeonUpgrade conserve aussi les tours des portes', () => {
+    const { game } = makeGame();
+    game.save.dungeon = 1;
+    game.initSlots();
+    const gate = game.slots.find((s) => s.guard);
+    expect(gate, 'un poste de garde doit exister').toBeTruthy();
+    const body = {
+      type: 'archers' as const,
+      tier: 3,
+      branch: 0,
+      hp: 100,
+      maxHp: 100,
+      cooldown: 0,
+      prodTimer: 0,
+      flash: 0,
+      soldiers: 0,
+      soldierHp: 0,
+      soldierMaxHp: 0,
+      buffTimer: 0,
+    };
+    gate!.building = body;
+    game.save.buildings[gate!.id] = body;
+    const id = gate!.id;
+    game.save.dungeon = 10;
+    game.afterDungeonUpgrade();
+    const rebuilt = game.slots.find((s) => s.id === id);
+    expect(rebuilt, 'le poste de garde garde son identifiant').toBeTruthy();
+    expect(rebuilt!.building?.type, 'la tour de porte reste construite').toBe('archers');
+    expect(rebuilt!.building?.tier).toBe(3);
+  });
+
   it('afterDungeonUpgrade conserve les tours déjà construites', () => {
     const { game } = makeGame();
     game.save.dungeon = 1;

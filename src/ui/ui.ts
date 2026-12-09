@@ -9,6 +9,7 @@ import { ENEMIES } from '../data/enemies';
 import { HEROES, SKILLS } from '../data/heroes';
 import { pick, setLang, t } from '../data/i18n';
 import { RELICS } from '../data/relics';
+import { RAMPART_MAX, rampartDescription, rampartHpMult, rampartName } from '../data/rampart';
 import { audio } from '../core/audio';
 import { exportCode, importCode, persistSave, resetSaveData } from '../core/save';
 import {
@@ -497,6 +498,7 @@ export class UI implements GameHost {
   private infoModal(): string {
     const slot = this.infoSlot;
     if (!slot) return '';
+    if (slot.rampart) return this.rampartInfoModal(slot);
     const b = slot.building;
     const type = b?.type ?? (slot.kind === 'free' ? null : slot.kind);
     if (!type) return '';
@@ -523,6 +525,30 @@ export class UI implements GameHost {
         <p class="muted">${esc(pick(def.desc))}</p>
         <div class="reward-rows">${rows.join('')}</div>
         <p class="info-hint">${esc(t('info.hint'))}</p>
+        <button class="btn ghost" data-action="close">${t('common.close')}</button>
+      </div>
+    </div></div>`;
+  }
+
+  /** The builders' yard: wall level, solidity and the next price. */
+  private rampartInfoModal(slot: SlotRuntime): string {
+    const g = this.game;
+    if (!g) return '';
+    const level = g.save.rampart;
+    const action = g.circleAction(slot);
+    const max = level >= RAMPART_MAX;
+    const rows = [
+      `<div><span>${pick({ fr: 'Niveau des remparts', en: 'Rampart level' })}</span><strong>${level} / ${RAMPART_MAX}</strong></div>`,
+      `<div><span>${pick({ fr: 'Solidité du Donjon', en: 'Dungeon toughness' })}</span><strong>+${Math.round((rampartHpMult(level) - 1) * 100)} %</strong></div>`,
+      `<div><span>${pick({ fr: 'Muraille', en: 'Wall' })}</span><strong>${esc(pick(rampartName(level)))}</strong></div>`,
+      `<div><span>${max ? pick({ fr: 'Niveau', en: 'Level' }) : pick({ fr: 'Amélioration', en: 'Upgrade' })}</span><strong>${max ? t('common.max') : `${icon('coin', 'ui-ico tiny')} ${fmt(action?.cost ?? 0)}`}</strong></div>`,
+    ];
+    return `<div class="overlay" data-overlay="1"><div class="sheet small info-sheet" role="dialog" aria-modal="true">
+      <div class="sheet-head"><div><h2>🧱 ${pick({ fr: 'Chantier des remparts', en: 'Rampart Yard' })}</h2><small>${pick(rampartName(level))} · ${pick({ fr: 'défense', en: 'defence' })}</small></div><button class="icon-btn close" data-action="close">${icon('close')}</button></div>
+      <div class="sheet-body">
+        <p class="muted">${esc(pick(rampartDescription(level)))}</p>
+        <div class="reward-rows">${rows.join('')}</div>
+        <p class="info-hint">${esc(pick({ fr: 'Approche-toi du chantier et reste immobile pour payer l’amélioration.', en: 'Stand still in the yard to pay for the upgrade.' }))}</p>
         <button class="btn ghost" data-action="close">${t('common.close')}</button>
       </div>
     </div></div>`;

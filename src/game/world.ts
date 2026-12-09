@@ -357,6 +357,7 @@ export function updateHero(g: Game, dt: number): void {
   const rate = h.rate * (1 + heroBuff(g, 'rate')) * (1 + 0.18 * g.cardPower('rate')) * (g.frenzy > 0 ? 1.45 : 1);
   h.attackCd = 1 / Math.max(0.2, rate);
   h.anim = 0.22;
+  h.swing += 1;
   if (g.derived.id === 'knight') {
     // Melee arc hits up to 3 nearby enemies.
     const hits = candidates.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y)).slice(0, 3);

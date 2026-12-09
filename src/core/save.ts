@@ -4,6 +4,7 @@ import { BUILDINGS } from '../data/buildings';
 import { HEROES } from '../data/heroes';
 import { makeDailyQuests } from '../game/progress';
 import { BUS_DEFAULT_VOLUMES } from '../audio/manifest';
+import { clampRampart } from '../data/rampart';
 
 /** G9: a hand-edited or old save may hold anything; clamp to 0..1. */
 function volumeOrDefault(value: unknown, fallback: number): number {
@@ -64,6 +65,7 @@ export function createSave(): SaveData {
     maxWave: 1,
     currentWave: 1,
     dungeon: 1,
+    rampart: 1,
     buildings: {},
     pendingBuilds: [],
     hero: freshHero(),
@@ -176,6 +178,7 @@ export function normalizeSave(raw: unknown): SaveData {
   save.coins = Math.max(0, Number(save.coins) || 0);
   save.crowns = Math.max(0, Number(save.crowns) || 0);
   save.dungeon = Math.max(1, Math.min(10, Math.floor(Number(save.dungeon) || 1)));
+  save.rampart = clampRampart(save.rampart);
   save.maxWave = Math.max(1, Math.floor(Number(save.maxWave) || 1));
   save.currentWave = Math.max(1, Math.floor(Number(save.currentWave) || 1));
   if (!save.quests.items?.length) save.quests = makeDailyQuests(dailySeed(), save.maxWave);

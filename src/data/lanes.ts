@@ -297,13 +297,17 @@ export function gateGuardPoints(
 }
 
 /**
- * Bridge anchor for the bridge road, 120 units outside its gate on the
- * arrival axis.
+ * Bridge anchor for the bridge road, about 120 units outside its gate.
  *
- * It used to sit 55 % along the merged west road, where the road runs
- * tangentially around the bailey: a river perpendicular to the deck then ran
- * straight at the castle and crossed the wall. On the gate axis the road is
- * radial, so the same deck crosses a river that stays outside the wall.
+ * The deck must sit ON the road, not beside it. The old anchor was a pure
+ * radial point: the road wanders 64 units sideways there, so the deck stood
+ * on the grass and the horde crossed the water next to it. The anchor is now
+ * the road point nearest to that radial mark, so the deck and the bridge cut
+ * line up with the column that walks over them.
+ *
+ * The river itself stays perpendicular to the arrival axis: the deck is across
+ * the water, and the water line stays outside the bailey even when the road
+ * arrives at a steep angle.
  */
 export function laneBridge(lane: ApproachLane): LanePoint | null {
   if (lane.camp !== 'bridge') return null;
@@ -312,7 +316,25 @@ export function laneBridge(lane: ApproachLane): LanePoint | null {
   const gate = lane.points[Math.max(0, lane.points.length - 2)];
   if (!gate) return null;
   const offset = 120;
-  return { x: gate.x + Math.cos(lane.gateAngle) * offset, y: gate.y + Math.sin(lane.gateAngle) * offset };
+  const mark = { x: gate.x + Math.cos(lane.gateAngle) * offset, y: gate.y + Math.sin(lane.gateAngle) * offset };
+  let best = { x: lane.points[0].x, y: lane.points[0].y };
+  let bestDistance = Infinity;
+  for (let i = 0; i < lane.points.length - 1; i++) {
+    const a = lane.points[i];
+    const b = lane.points[i + 1];
+    const vx = b.x - a.x;
+    const vy = b.y - a.y;
+    const len = vx * vx + vy * vy;
+    const t = len > 0 ? Math.max(0, Math.min(1, ((mark.x - a.x) * vx + (mark.y - a.y) * vy) / len)) : 0;
+    const px = a.x + vx * t;
+    const py = a.y + vy * t;
+    const distance = Math.hypot(mark.x - px, mark.y - py);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = { x: px, y: py };
+    }
+  }
+  return best;
 }
 
 /** Distance from a point to a segment, used to keep props off the roads. */
