@@ -388,7 +388,7 @@ import('three').then((three) => {
       game.wave = 1;
       game.firstBuildDone = false;
       game.initSlots();
-      face(game.keepX, game.keepY + 96);
+      face(game.keepX, game.gateSpawnY());
       break;
     case 'village5':
       village(5);

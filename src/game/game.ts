@@ -16,7 +16,7 @@ import type {
   Soldier,
   WavePlan,
 } from '../types';
-import { BALANCE, HERO_HEIGHT, clamp, courtRadius, dungeonCost, dungeonForTier, dungeonHp, dungeonName, fmt, prepSecondsFor, tierCap } from '../data/balance';
+import { BALANCE, HERO_HEIGHT, clamp, courtRadius, donjonFootprint, dungeonCost, dungeonForTier, dungeonHp, dungeonName, fmt, prepSecondsFor, tierCap } from '../data/balance';
 import { BUILDINGS, buildingStats, canUpgrade, nextTierCost, SLOTS } from '../data/buildings';
 import { buildRadiusFor } from '../data/building-scale';
 import { CHAPTERS, chapterOf } from '../data/chapters';
@@ -231,10 +231,21 @@ export class Game {
     this.refreshHud();
   }
 
+  /**
+   * South-gate spawn, clear of the Donjon's terrace.
+   *
+   * The terrace grows with the Donjon (4.3 H wide at level 1). A fixed 96 u
+   * offset put the king 23 u from the plinth: he spawned in its shadow, and
+   * the shadow measurement could no longer read his own outline.
+   */
+  gateSpawnY(): number {
+    return this.keepY + Math.max(96, donjonFootprint(this.save.dungeon) / 2 + 72);
+  }
+
   /** Hero starts (and respawns) just outside the south gate. */
   placeHeroAtGate(): void {
     this.hero.x = this.keepX;
-    this.hero.y = this.keepY + 96;
+    this.hero.y = this.gateSpawnY();
   }
 
   makeHero(): RuntimeHero {
@@ -242,7 +253,7 @@ export class Game {
     return {
       id: d.id,
       x: this.keepX,
-      y: this.keepY + 96,
+      y: this.gateSpawnY(),
       vx: 0,
       vy: 0,
       dir: 1,
@@ -925,7 +936,7 @@ export class Game {
     this.donjonHp = this.donjonMax;
     this.hero.hp = this.hero.maxHp;
     this.hero.x = this.keepX;
-    this.hero.y = this.keepY + 96;
+    this.hero.y = this.gateSpawnY();
     this.enemies.length = 0;
     this.spawnQueue = [];
     this.projectiles.length = 0;
@@ -989,7 +1000,7 @@ export class Game {
     if (first) {
       this.hero.hp = this.hero.maxHp;
       this.hero.x = this.keepX;
-      this.hero.y = this.keepY + 96;
+      this.hero.y = this.gateSpawnY();
     }
     this.downTimer = 0;
     this.activeSlot = null;
@@ -1547,7 +1558,7 @@ export class Game {
     // A single corrupted frame must not poison the camera or spatial hash forever.
     if (!Number.isFinite(this.hero.x) || !Number.isFinite(this.hero.y)) {
       this.hero.x = this.keepX;
-      this.hero.y = this.keepY + 96;
+      this.hero.y = this.gateSpawnY();
     }
     if (!Number.isFinite(this.hero.hp)) this.hero.hp = this.hero.maxHp;
     if (!Number.isFinite(this.donjonHp)) this.donjonHp = this.donjonMax;
