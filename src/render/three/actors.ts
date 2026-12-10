@@ -1057,36 +1057,15 @@ export class EnemyViews {
   private time = 0;
   private modelsReady = false;
   private wolfGeometry: THREE.BufferGeometry | null = null;
+  private wolfMaterial: THREE.Material | null = null;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.modelsReady = !!ASSETS.human;
     if (!this.modelsReady) return;
-    // Far crowd: one instanced silhouette per archetype. Each art gets its
-    // own colour, height and boss parts, so the horde behind the skinned
-    // budget reads as goblins, skeletons and wraiths, not one red stamp.
-    for (const art of Object.keys(TINT_OF)) {
-      if (art === 'wolf') continue;
-      const def = ART_DEF.get(art);
-      const geometry = enemySilhouette(
-        art,
-        new THREE.Color(def?.color ?? '#b4553f').getHex(),
-        new THREE.Color(def?.accent ?? '#e0bd79').getHex(),
-        !!def?.boss,
-      );
-      const im = new THREE.InstancedMesh(geometry, CROWD_MATERIAL, 180);
-      im.count = 0;
-      // Zero-scale every slot: an unwritten slot must never render (or be
-      // measured) as a 1 m ghost at the origin for one frame.
-      const hide = new THREE.Matrix4().makeScale(0, 0, 0);
-      for (let slot = 0; slot < 180; slot++) im.setMatrixAt(slot, hide);
-      im.frustumCulled = false;
-      im.castShadow = false;
-      im.receiveShadow = true;
-      im.userData.scaleAudit = `enemy:${art}`;
-      this.scene.add(im);
-      this.far.set(art, { mesh: im, capacity: 180 });
-    }
+    // Far silhouettes are built on first use, one per archetype present in
+    // the wave. Building all twenty at boot cost 19 draw calls even with no
+    // enemy on the field; the mechanisms budget gate measured 159 calls.
     // Wolves keep their own quad-ruped mesh: a humanoid body cannot pass for a
     // wolf, and the pack already ships one CC0 wolf.
     const wolf = ASSETS.actors.get('wolf');
@@ -1111,15 +1090,47 @@ export class EnemyViews {
         geometry.scale(scale, scale, scale);
         geometry.translate(0, -box.min.y * scale, 0);
         this.wolfGeometry = geometry;
-        const im = new THREE.InstancedMesh(geometry, material ?? STEEL_DARK, 60);
-        im.count = 0;
-        im.frustumCulled = false;
-        im.castShadow = false;
-        im.userData.scaleAudit = 'enemy:wolf';
-        this.scene.add(im);
-        this.far.set('wolf', { mesh: im, capacity: 60 });
+        this.wolfMaterial = material ?? STEEL_DARK;
       }
     }
+  }
+
+  /** One instanced mesh per archetype, created when that art first appears. */
+  private farFor(art: string): FarEntry | null {
+    const existing = this.far.get(art);
+    if (existing) return existing;
+    let geometry: THREE.BufferGeometry;
+    let material: THREE.Material = CROWD_MATERIAL;
+    let capacity = 180;
+    if (art === 'wolf') {
+      if (!this.wolfGeometry) return null;
+      geometry = this.wolfGeometry;
+      material = this.wolfMaterial ?? STEEL_DARK;
+      capacity = 60;
+    } else {
+      const def = ART_DEF.get(art);
+      if (!def) return null;
+      geometry = enemySilhouette(
+        art,
+        new THREE.Color(def.color).getHex(),
+        new THREE.Color(def.accent).getHex(),
+        !!def.boss,
+      );
+    }
+    const im = new THREE.InstancedMesh(geometry, material, capacity);
+    im.count = 0;
+    // Zero-scale every slot: an unwritten slot must never render (or be
+    // measured) as a 1 m ghost at the origin for one frame.
+    const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let slot = 0; slot < capacity; slot++) im.setMatrixAt(slot, hide);
+    im.frustumCulled = false;
+    im.castShadow = false;
+    im.receiveShadow = true;
+    im.userData.scaleAudit = `enemy:${art}`;
+    this.scene.add(im);
+    const entry: FarEntry = { mesh: im, capacity };
+    this.far.set(art, entry);
+    return entry;
   }
 
   private fighterFor(enemy: Enemy): Fighter | null {
@@ -1292,10 +1303,9 @@ export class EnemyViews {
     for (const enemy of alive) {
       if (near.has(enemy)) continue;
       const art = enemy.def.art === 'wolf' ? 'wolf' : enemy.def.art;
-      const crowd = this.far.get(art) ?? this.far.get('bandit');
+      const crowd = this.farFor(art);
       if (!crowd) continue;
-      const key = [...this.far.entries()].find(([, entry]) => entry.mesh === crowd.mesh)?.[0] ?? art;
-      const index = counts.get(key) ?? 0;
+      const index = counts.get(art) ?? 0;
       if (index >= crowd.capacity) continue;
       // Flyers keep the same altitude band as their detailed rig, or a far
       // griffin/wraith walks on the grass until it enters the near set.
@@ -1315,10 +1325,14 @@ export class EnemyViews {
       this.dummy.scale.setScalar(height * spawn);
       this.dummy.updateMatrix();
       crowd.mesh.setMatrixAt(index, this.dummy.matrix);
-      counts.set(key, index + 1);
+      counts.set(art, index + 1);
     }
     for (const [art, crowd] of this.far) {
-      crowd.mesh.count = counts.get(art) ?? 0;
+      const count = counts.get(art) ?? 0;
+      crowd.mesh.count = count;
+      // A zero-count InstancedMesh still reaches the draw path on some
+      // browsers; hide it until its art is back on the field.
+      crowd.mesh.visible = count > 0;
       crowd.mesh.instanceMatrix.needsUpdate = true;
     }
   }

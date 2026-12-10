@@ -193,6 +193,54 @@ export function collapse(holder: THREE.Group): void {
   }
 }
 
+/**
+ * Merge a procedural holder into one vertex-coloured mesh.
+ *
+ * `collapse` groups by material: the garden used ten materials and the torch
+ * five, so each plot cost one draw call per colour even though it is a single
+ * small prop. Baking each part's colour into the `color` attribute lets the
+ * whole holder share one material. The garden becomes one call, the torch body
+ * one call plus one for its emissive flames.
+ */
+function bakeColored(holder: THREE.Group, material: THREE.Material): THREE.Mesh | null {
+  holder.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(holder.matrixWorld).invert();
+  const meshes: THREE.Mesh[] = [];
+  const sources = new Set<THREE.BufferGeometry>();
+  holder.traverse((child) => {
+    if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+      meshes.push(child);
+      sources.add(child.geometry);
+    }
+  });
+  if (!meshes.length) return null;
+  const parts: THREE.BufferGeometry[] = [];
+  const white = new THREE.Color(0xffffff);
+  for (const mesh of meshes) {
+    const source = mesh.material as THREE.MeshStandardMaterial;
+    const geometry = prepareForMerge(mesh.geometry, new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
+    const tint = source.color ?? white;
+    const count = geometry.getAttribute('position').count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] = tint.r;
+      colors[i * 3 + 1] = tint.g;
+      colors[i * 3 + 2] = tint.b;
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    parts.push(geometry);
+  }
+  const merged = mergeGeometries(parts, false);
+  if (!merged) return null;
+  holder.clear();
+  const mesh = new THREE.Mesh(merged, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  holder.add(mesh);
+  for (const geometry of sources) geometry.dispose();
+  return mesh;
+}
+
 function marking(group: THREE.Group): THREE.Group {
   group.traverse((child) => {
     if (child instanceof THREE.Mesh) {
@@ -556,6 +604,16 @@ const TORCH_MAT = {
   gold: new THREE.MeshStandardMaterial({ color: 0xd6a743, roughness: 0.4, metalness: 0.25 }),
 };
 
+/** One baked material for a whole garden or torch body (vertex colours). */
+const PLOT_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.04 });
+/** The torch flame: one baked mesh, still emissive. */
+const FLAME_MAT = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  emissive: 0xff7a26,
+  emissiveIntensity: 1.7,
+  roughness: 0.6,
+});
+
 function addPlotPart(
   holder: THREE.Group,
   geometry: THREE.BufferGeometry,
@@ -587,7 +645,8 @@ function torchBuilding(tier: number): THREE.Group {
   const t = Math.max(1, Math.min(5, tier));
   const growth = GROWTH[t - 1] ?? 1;
   const b = new THREE.Group();
-  bodyHolder.add(b);
+  const flames = new THREE.Group();
+  bodyHolder.add(b, flames);
   // Stone apron → plinth → tapering column, all inside the 29 u footprint.
   addPlotPart(b, new THREE.CylinderGeometry(14, 15, 1.6, 18), TORCH_MAT.stone, 0, 0.8, 0);
   addPlotPart(b, new THREE.CylinderGeometry(6, 8, 7, 10), TORCH_MAT.stone, 0, 4.4, 0);
@@ -602,18 +661,21 @@ function torchBuilding(tier: number): THREE.Group {
   addPlotPart(b, new THREE.TorusGeometry(6.4, 0.5, 4, 12), TORCH_MAT.iron, 0, rim + 2.1, 0, Math.PI / 2, 0, 0);
   addPlotPart(b, new THREE.CylinderGeometry(4.8, 5.4, 2.2, 8), TORCH_MAT.wood, 0, rim + 3.1, 0);
   // Three flame tongues: orange base, yellow core, pale tip.
-  addPlotPart(b, new THREE.ConeGeometry(5, 11, 9), TORCH_MAT.fire, 0, rim + 9.6, 0, 0, 0, 0.06);
-  addPlotPart(b, new THREE.ConeGeometry(2.8, 7.4, 8), TORCH_MAT.core, 0.8, rim + 12, 0, 0, 0, -0.1);
-  addPlotPart(b, new THREE.ConeGeometry(1.4, 4.6, 6), TORCH_MAT.core, -0.6, rim + 14, 0.5);
+  addPlotPart(flames, new THREE.ConeGeometry(5, 11, 9), TORCH_MAT.fire, 0, rim + 9.6, 0, 0, 0, 0.06);
+  addPlotPart(flames, new THREE.ConeGeometry(2.8, 7.4, 8), TORCH_MAT.core, 0.8, rim + 12, 0, 0, 0, -0.1);
+  addPlotPart(flames, new THREE.ConeGeometry(1.4, 4.6, 6), TORCH_MAT.core, -0.6, rim + 14, 0.5);
   if (t >= 3) {
     for (const side of [-1, 1]) {
       addPlotPart(b, new THREE.CylinderGeometry(0.8, 1.2, 7, 6), TORCH_MAT.iron, side * 8, rim - 1, 0);
-      addPlotPart(b, new THREE.ConeGeometry(1.5, 4.6, 6), TORCH_MAT.fire, side * 8, rim + 2.5, 0);
+      addPlotPart(flames, new THREE.ConeGeometry(1.5, 4.6, 6), TORCH_MAT.fire, side * 8, rim + 2.5, 0);
     }
   }
   if (t >= 4) addPlotPart(b, new THREE.TorusGeometry(7.1, 0.45, 4, 14), TORCH_MAT.gold, 0, rim + 1, 0, Math.PI / 2, 0, 0);
-  if (t === 5) addPlotPart(b, new THREE.SphereGeometry(1.5, 8, 6), TORCH_MAT.core, 0, rim + 17, 0);
-  collapse(bodyHolder);
+  if (t === 5) addPlotPart(flames, new THREE.SphereGeometry(1.5, 8, 6), TORCH_MAT.core, 0, rim + 17, 0);
+  const torchBody = bakeColored(b, PLOT_MAT);
+  if (!torchBody) collapse(b);
+  const torchFlame = bakeColored(flames, FLAME_MAT);
+  if (!torchFlame) collapse(flames);
   normalise(root, HEIGHT.torch * growth, FOOT.torch, t, bodyHolder, undefined);
   root.userData.damage = { detail: detailHolder, body: bodyHolder };
   root.userData.animated = animatedHolder;
@@ -674,8 +736,10 @@ function gardenBuilding(tier: number): THREE.Group {
   const petals = [GARDEN_MAT.pink, GARDEN_MAT.gold, GARDEN_MAT.cream, GARDEN_MAT.violet];
   const stemGeo = new THREE.CylinderGeometry(0.24, 0.34, 9, 5);
   const leafGeo = new THREE.SphereGeometry(0.7, 5, 4);
-  const petalGeo = new THREE.SphereGeometry(1.1, 6, 4);
-  const heartGeo = new THREE.SphereGeometry(0.58, 6, 5);
+  // Flat petals, not 48-triangle spheres: two gardens at tier 5 are on the
+  // field at once, and the mechanisms gate caps the whole scene at 300 k.
+  const petalGeo = new THREE.CircleGeometry(1.1, 6);
+  const heartGeo = new THREE.CircleGeometry(0.58, 6);
   for (let i = 0; i < total; i++) {
     const angle = i * 2.39996 + t * 0.6;
     const radius = 9 + Math.sqrt((i + 1) / total) * 21;
@@ -686,9 +750,9 @@ function gardenBuilding(tier: number): THREE.Group {
     addPlotPart(b, leafGeo, GARDEN_MAT.stem, x + 0.9, 4, z, 0, 0, -0.5, 1, 0.28, 0.5);
     for (let p = 0; p < 5; p++) {
       const pa = (p / 5) * Math.PI * 2;
-      addPlotPart(b, petalGeo, petals[(i + p) % petals.length], x + Math.cos(pa) * 1.6, 10.2, z + Math.sin(pa) * 1.6, 0, -pa, 0, 1.35, 0.34, 0.72);
+      addPlotPart(b, petalGeo, petals[(i + p) % petals.length], x + Math.cos(pa) * 1.6, 10.2, z + Math.sin(pa) * 1.6, -Math.PI / 2, 0, 0, 1.35, 0.72, 1);
     }
-    addPlotPart(b, heartGeo, TORCH_MAT.gold, x, 10.6, z);
+    addPlotPart(b, heartGeo, TORCH_MAT.gold, x, 10.6, z, -Math.PI / 2, 0, 0);
   }
 
   // Higher tiers add a small tree, a lantern and a gold ring.
@@ -705,7 +769,8 @@ function gardenBuilding(tier: number): THREE.Group {
   }
   if (t === 5) addPlotPart(b, new THREE.TorusGeometry(7.2, 0.45, 4, 16), TORCH_MAT.gold, 0, 13.2, 0, Math.PI / 2, 0, 0);
 
-  collapse(bodyHolder);
+  const bed = bakeColored(b, PLOT_MAT);
+  if (!bed) collapse(b);
   normalise(root, HEIGHT.garden * growth, FOOT.garden, t, bodyHolder, undefined);
   root.userData.damage = { detail: detailHolder, body: bodyHolder };
   root.userData.animated = animatedHolder;
