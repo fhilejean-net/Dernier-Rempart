@@ -33,6 +33,17 @@ test('A3 — le titre charge, Continuer reprend la sauvegarde, Nouvelle partie d
 
   await page.goto('/?title=1');
   await waitReady(page);
+  // Behind the title the world is paused: this is the exact save Continuer
+  // must resume, before one simulated frame can pay production or loot.
+  // Measuring coins only after the click made the bound depend on how many
+  // frames the runner drew in between: a slow CI frame legitimately paid
+  // 14 coins of production and broke a "+10" bound that was never a rule.
+  const loaded = await page.evaluate(() => {
+    const g = (window as unknown as { __drGame: { paused: boolean; save: { coins: number } } }).__drGame;
+    return { paused: g.paused, coins: g.save.coins };
+  });
+  expect(loaded.paused).toBe(true);
+  expect(loaded.coins).toBe(stored.coins);
   await expect(page.locator('.title-name')).toHaveText('Dernier Rempart');
   const continueButton = page.locator('[data-title="continue"]');
   await expect(continueButton).toBeVisible();
@@ -43,12 +54,12 @@ test('A3 — le titre charge, Continuer reprend la sauvegarde, Nouvelle partie d
     g.paused = true;
     return { coins: g.save.coins, wave: g.save.currentWave, createdAt: g.save.createdAt };
   });
-  // Exact identity, not a fresh save: same creation stamp and same wave. A
-  // coin can be picked up in the first live frame, so coins are bounded.
+  // Exact identity, not a fresh save: same creation stamp and same wave. The
+  // exact coin balance was checked above, while the world was still paused;
+  // after Continue the live economy may only add to it, never reset it.
   expect(resumed.createdAt).toBe(stored.createdAt);
   expect(resumed.wave).toBe(stored.wave);
-  expect(resumed.coins).toBeGreaterThanOrEqual(stored.coins);
-  expect(resumed.coins).toBeLessThan(stored.coins + 10);
+  expect(resumed.coins).toBeGreaterThanOrEqual(loaded.coins);
 
   // A new game must never wipe the save without an explicit confirmation.
   await page.goto('/?title=1');
