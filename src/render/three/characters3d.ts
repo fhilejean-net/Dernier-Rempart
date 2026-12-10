@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Enemy } from '../../types';
 import { GeoBuilder, MAT } from './materials';
 
@@ -29,7 +30,7 @@ function makeBlobTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-function enemyBuilder(art: string, color: number, accent: number, boss: boolean): GeoBuilder {
+export function enemyBuilder(art: string, color: number, accent: number, boss: boolean): GeoBuilder {
   const b = new GeoBuilder();
   const skin = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
   const cloth = new THREE.MeshStandardMaterial({
@@ -189,14 +190,23 @@ function enemyBuilder(art: string, color: number, accent: number, boss: boolean)
       b.box(3, 13, 3, dark, [0, 8, -5]);
       b.box(2, 2, 10, skin, [0, 17, -14], [0.4, 0, 0]);
       break;
-    case 'wraith':
-      b.cylinder(8, 2, 26, new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.5, emissive: color, emissiveIntensity: 0.6 }), [0, 18, 0], 8);
+    case 'wraith': {
+      // A tattered cloak, not a white capsule: the far silhouette needs
+      // shoulders, raised sleeves and a ragged hem to read as a ghost.
+      const cloak = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+      b.cylinder(8, 2.5, 24, cloak, [0, 18, 0], 8);
+      for (const [x, y, h] of [[-4.6, 4, 9], [0, 3, 12], [4.6, 4, 8]]) {
+        b.add(new THREE.ConeGeometry(2.6, h, 5), cloak, [x, y, 0], [Math.PI, 0, 0]);
+      }
+      b.box(15, 3, 7, dark, [0, 29, 0]);
+      for (const side of [-1, 1]) b.box(3, 12, 3, dark, [side * 9.5, 23, 1], [0, 0, side * 0.55]);
       b.sphere(5.5, dark, [0, 34, 0]);
-      b.box(2, 2, 1.2, eyes, [-2, 35, 5]);
-      b.box(2, 2, 1.2, eyes, [2, 35, 5]);
+      b.add(new THREE.ConeGeometry(7, 9, 7), dark, [0, 37.5, -0.5]);
+      b.sphere(1.8, eyes, [-2, 35.2, 5.2]);
+      b.sphere(1.8, eyes, [2, 35.2, 5.2]);
       b.box(4, 2, 2, cloth, [0, 31, 3]);
-      for (const side of [-1, 1]) b.box(2, 9, 2, dark, [side * 8, 11, 0], [0, 0, side * 0.2]);
       break;
+    }
     case 'dragon':
       b.box(20, 14, 30, skin, [0, 22, 0]);
       b.box(14, 10, 16, skin, [0, 28, 18], [0.25, 0, 0]);
@@ -224,7 +234,17 @@ function enemyBuilder(art: string, color: number, accent: number, boss: boolean)
       humanoid(46, true, false);
       b.box(3.5, 18, 3.5, wood, [12, 24, 2], [0, 0, 0.15]);
       b.box(5, 5, 5, skin, [12, 34, 2]);
-      if (art === 'yeti') b.sphere(13, new THREE.MeshStandardMaterial({ color: 0xd6d8cf, roughness: 1 }), [0, 22, 0], [1.1, 1.1, 0.85]);
+      if (art === 'yeti') {
+        // A snowball with a head reads as a boulder. Horns, long furred arms
+        // and wide hands make the far yeti a creature at a glance.
+        const fur = new THREE.MeshStandardMaterial({ color: 0xe4e6df, roughness: 1 });
+        b.sphere(13, fur, [0, 22, 0], [1.15, 1.15, 0.9]);
+        for (const side of [-1, 1]) {
+          b.add(new THREE.ConeGeometry(2.2, 9, 5), bone, [side * 8, 70, 0], [0, 0, -side * 0.55]);
+          b.box(4, 18, 5, fur, [side * 15, 25, 1], [0, 0, side * 0.3]);
+          b.sphere(4, fur, [side * 17, 16, 2]);
+        }
+      }
       break;
     case 'lich':
     case 'necromancer':
@@ -275,6 +295,64 @@ function enemyBuilder(art: string, color: number, accent: number, boss: boolean)
       }
   }
   return b;
+}
+
+/**
+ * One flat-shaded, vertex-coloured mesh for the distant horde.
+ *
+ * The old far crowd reused the human body's atlas material on a merged
+ * silhouette that had primitive UVs: almost every fragment sampled the empty
+ * black corner of the atlas, which is why most enemies arrived as a coarse
+ * black shape. Painting each primitive's colour into the vertices removes the
+ * texture from the equation. Each archetype keeps its own silhouette (wolves,
+ * spiders, toads, winged beasts, siege engines, humanoids), so a far bandit
+ * no longer looks like a far troll.
+ */
+export function enemySilhouette(art: string, color: number, accent: number, boss: boolean): THREE.BufferGeometry {
+  const group = enemyBuilder(art, color, accent, boss).build(false, false);
+  group.updateMatrixWorld(true);
+  const parts: THREE.BufferGeometry[] = [];
+  group.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const source = child.geometry;
+    const geometry = source.index ? source.toNonIndexed() : source.clone();
+    geometry.applyMatrix4(child.matrixWorld);
+    const vertices = geometry.getAttribute('position').count;
+    if (!geometry.getAttribute('uv')) {
+      geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2));
+    }
+    const material = (Array.isArray(child.material) ? child.material[0] : child.material) as THREE.MeshStandardMaterial;
+    const tint = material.color ?? new THREE.Color(0xffffff);
+    const colors = new Float32Array(vertices * 3);
+    for (let i = 0; i < vertices; i++) {
+      colors[i * 3] = tint.r;
+      colors[i * 3 + 1] = tint.g;
+      colors[i * 3 + 2] = tint.b;
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    // Only the streams the shared material reads may survive the merge.
+    for (const name of Object.keys(geometry.attributes)) {
+      if (!['position', 'normal', 'uv', 'color'].includes(name)) geometry.deleteAttribute(name);
+    }
+    parts.push(geometry);
+  });
+  const merged = mergeGeometries(parts, false);
+  const geometry = merged ?? new THREE.BoxGeometry(0.6, 1, 0.4);
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox;
+  if (box) {
+    const height = Math.max(0.001, box.max.y - box.min.y);
+    const k = 1 / height;
+    geometry.scale(k, k, k);
+    geometry.computeBoundingBox();
+    const fitted = geometry.boundingBox!;
+    // Feet on y = 0, body centred on the origin: every archetype is then one
+    // unit tall and the caller supplies the real world height.
+    geometry.translate(-(fitted.min.x + fitted.max.x) / 2, -fitted.min.y, -(fitted.min.z + fitted.max.z) / 2);
+  }
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
 }
 
 export class EnemyViews {

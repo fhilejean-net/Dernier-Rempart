@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Enemy, RuntimeHero, SaveData } from '../../types';
 import { BALANCE } from '../../data/balance';
+import { ENEMIES } from '../../data/enemies';
 import { attackNeedsRestart } from '../../data/hero-anim';
 import { groupSize } from '../scene-audit';
 import { ASSETS, tintedMaterial } from './assets';
 import { floatAttribute } from './merge';
 import { MAT, markShadows } from './materials';
+import { enemySilhouette } from './characters3d';
 import { buildCuirass, buildPauldron } from './armor';
 import { exerciseAt } from './training-poses';
 
@@ -33,14 +34,33 @@ const ENEMY_HEIGHT = HERO_HEIGHT;
 const ART_HEIGHT: Record<string, number> = {
   wolf: 0.55,
   loup: 0.55,
+  spider: 0.62,
+  toad: 0.58,
+  wraith: 1.05,
+  griffin: 1.0,
   brute: 1.3,
   ogre: 1.3,
   troll: 1.3,
+  yeti: 1.2,
   golem: 1.4,
+  ram: 0.9,
+  catapult: 1.0,
   chief: 1.8,
   king: 1.8,
   dragon: 2.1,
 };
+
+/** Arts with no humanoid rig: drawn as a detailed low-poly creature instead. */
+const BEAST_ART = new Set(['spider', 'toad', 'wraith', 'griffin', 'dragon', 'ram', 'catapult']);
+
+/**
+ * Enemy definition by ART name. `ENEMIES` is keyed by id (`gobelin`, `araignee`,
+ * `spectre`, …), while every silhouette is keyed by art (`goblin`, `spider`,
+ * `wraith`, …). Looking a definition up with the art name used to miss for 13
+ * of the 20 archetypes, so far goblins were red bandits and far bosses lost
+ * their crown and size.
+ */
+const ART_DEF = new Map(Object.values(ENEMIES).map((def) => [def.art, def]));
 const SKINNED_BUDGET = 18;
 
 const CLIP = {
@@ -72,6 +92,17 @@ const CLOTH_BLUE = new THREE.MeshStandardMaterial({ color: 0x2c4f86, roughness: 
 const CLOTH_RED = new THREE.MeshStandardMaterial({ color: 0x9c2f33, roughness: 0.95, side: THREE.DoubleSide });
 const DARK = new THREE.MeshStandardMaterial({ color: 0x1d1c22, roughness: 0.9 });
 const BONE = new THREE.MeshStandardMaterial({ color: 0xd8cdb4, roughness: 0.85 });
+const WOOD = new THREE.MeshStandardMaterial({ color: 0x4a3726, roughness: 0.9 });
+const CLOTH_PURPLE = new THREE.MeshStandardMaterial({ color: 0x4d3767, roughness: 0.92, side: THREE.DoubleSide });
+const SKIN_GOBLIN = new THREE.MeshStandardMaterial({ color: 0x8fae6a, roughness: 0.85 });
+const FROST = new THREE.MeshStandardMaterial({ color: 0x9ff0e0, emissive: 0x2f9c8a, emissiveIntensity: 0.9, roughness: 0.35 });
+const NECRO = new THREE.MeshStandardMaterial({ color: 0x8ef7cf, emissive: 0x2c6b54, emissiveIntensity: 0.9, roughness: 0.4 });
+/**
+ * One material for every distant silhouette and every low-poly beast: the
+ * colour lives in the vertices, so no fragment samples the human atlas with a
+ * primitive UV (the cause of the black far crowd).
+ */
+const CROWD_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.04 });
 
 const HERO_CAPE = new THREE.MeshStandardMaterial({ color: 0x9c2f33, roughness: 0.95, side: THREE.DoubleSide });
 const capeMaterials = new Map<number, THREE.MeshStandardMaterial>();
@@ -678,6 +709,68 @@ function enemyGear(art: string, boss: boolean): { hood: THREE.Group; weapon: THR
     const jaw = mesh(new THREE.BoxGeometry(0.12, 0.05, 0.1), BONE);
     jaw.position.set(0, -0.08, 0.03);
     hood.add(jaw);
+    for (const side of [-1, 1]) {
+      const socket = mesh(new THREE.SphereGeometry(0.028, 7, 6), DARK);
+      socket.position.set(side * 0.045, 0.01, 0.095);
+      hood.add(socket);
+    }
+    if (art === 'lich') {
+      // A crown of frost shards: the lich must not read as the necromancer.
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const spike = mesh(new THREE.ConeGeometry(0.022, 0.11, 4), GOLD);
+        spike.position.set(Math.cos(a) * 0.1, 0.12, Math.sin(a) * 0.1);
+        hood.add(spike);
+      }
+    } else if (art === 'necromancer') {
+      const hat = mesh(new THREE.ConeGeometry(0.15, 0.3, 8), CLOTH_PURPLE);
+      hat.position.y = 0.2;
+      hood.add(hat);
+      const brim = mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.018, 12), DARK);
+      brim.position.y = 0.07;
+      hood.add(brim);
+    }
+  } else if (art === 'goblin') {
+    // Huge sideways ears, the one silhouette that says "goblin" at a glance.
+    for (const side of [-1, 1]) {
+      const ear = mesh(new THREE.ConeGeometry(0.035, 0.23, 5), SKIN_GOBLIN);
+      ear.position.set(side * 0.12, 0.045, 0);
+      ear.rotation.z = side * -1.15;
+      hood.add(ear);
+    }
+    const nose = mesh(new THREE.ConeGeometry(0.026, 0.09, 6), SKIN_GOBLIN);
+    nose.position.set(0, -0.015, 0.11);
+    nose.rotation.x = Math.PI / 2;
+    hood.add(nose);
+  } else if (art === 'orc' || art === 'troll' || art === 'ogre' || art === 'yeti') {
+    // Tusks and a heavy brow separate the brutes from the hooded bandits.
+    for (const side of [-1, 1]) {
+      const tusk = mesh(new THREE.ConeGeometry(0.018, 0.09, 5), BONE);
+      tusk.position.set(side * 0.05, -0.075, 0.075);
+      tusk.rotation.z = side * 0.22;
+      hood.add(tusk);
+    }
+    const brow = mesh(new THREE.BoxGeometry(0.15, 0.025, 0.045), DARK);
+    brow.position.set(0, 0.045, 0.085);
+    hood.add(brow);
+    if (art === 'orc') {
+      const helm = mesh(new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), STEEL_DARK);
+      helm.position.y = 0.045;
+      hood.add(helm);
+      const spike = mesh(new THREE.ConeGeometry(0.022, 0.1, 5), STEEL);
+      spike.position.y = 0.17;
+      hood.add(spike);
+    }
+  } else if (art === 'blackknight') {
+    const helm = mesh(new THREE.SphereGeometry(0.13, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.62), STEEL_DARK);
+    helm.position.y = 0.035;
+    hood.add(helm);
+    const visor = mesh(new THREE.BoxGeometry(0.16, 0.075, 0.03), DARK);
+    visor.position.set(0, -0.025, 0.11);
+    hood.add(visor);
+    const crest = mesh(new THREE.BoxGeometry(0.02, 0.075, 0.18), CLOTH_RED);
+    crest.position.y = 0.14;
+    hood.add(crest);
   } else {
     const cap = mesh(new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), HOOD);
     cap.position.y = 0.05;
@@ -698,22 +791,77 @@ function enemyGear(art: string, boss: boolean): { hood: THREE.Group; weapon: THR
     }
   }
   const body = new THREE.Group();
-  const tunic = mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.46, 9), tunicFor(art));
-  tunic.scale.z = 0.72;
-  tunic.position.y = -0.02;
-  body.add(tunic);
-  const belt = mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.045, 9), LEATHER);
-  belt.scale.z = 0.76;
-  belt.position.y = -0.24;
-  body.add(belt);
+  if (skeletal) {
+    const ribs = mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.42, 9), BONE);
+    ribs.scale.z = 0.66;
+    ribs.position.y = -0.02;
+    body.add(ribs);
+    for (let i = 0; i < 3; i++) {
+      const rib = mesh(new THREE.TorusGeometry(0.16, 0.012, 4, 10), BONE);
+      rib.rotation.x = Math.PI / 2;
+      rib.scale.z = 0.68;
+      rib.position.y = 0.12 - i * 0.08;
+      body.add(rib);
+    }
+  } else {
+    const tunic = mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.46, 9), tunicFor(art));
+    tunic.scale.z = 0.72;
+    tunic.position.y = -0.02;
+    body.add(tunic);
+    const belt = mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.045, 9), LEATHER);
+    belt.scale.z = 0.76;
+    belt.position.y = -0.24;
+    body.add(belt);
+  }
+  if (boss) {
+    const cape = mesh(new THREE.PlaneGeometry(0.38, 0.66), art === 'lich' ? CLOTH_PURPLE : CLOTH_RED);
+    cape.position.set(0, -0.24, -0.16);
+    cape.rotation.y = Math.PI;
+    body.add(cape);
+  }
   const weapon = new THREE.Group();
-  if (art === 'orc' || art === 'troll' || art === 'ogre' || art === 'chief' || art === 'warlord') {
+  if (art === 'pillard' || art === 'goblin') {
+    // Reach weapon: the raider and the goblin archer both poke from farther
+    // out than the bandit's dagger.
+    const shaft = mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.66, 6), LEATHER);
+    shaft.position.y = 0.26;
+    weapon.add(shaft);
+    const tip = mesh(new THREE.ConeGeometry(0.035, 0.11, 4), STEEL);
+    tip.position.y = 0.62;
+    weapon.add(tip);
+    if (art === 'goblin') {
+      const bow = mesh(new THREE.TorusGeometry(0.18, 0.012, 4, 14, Math.PI), WOOD);
+      bow.position.set(-0.04, 0.22, -0.03);
+      bow.rotation.z = Math.PI / 2;
+      weapon.add(bow);
+    }
+  } else if (art === 'orc' || art === 'chief' || art === 'warlord') {
     const shaft = mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.7, 6), LEATHER);
     shaft.position.y = 0.28;
     weapon.add(shaft);
     const head = mesh(new THREE.BoxGeometry(0.2, 0.16, 0.03), STEEL_DARK);
     head.position.set(0.07, 0.6, 0);
     weapon.add(head);
+  } else if (art === 'troll' || art === 'ogre' || art === 'yeti') {
+    const shaft = mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.62, 6), WOOD);
+    shaft.position.y = 0.24;
+    weapon.add(shaft);
+    const club = mesh(new THREE.SphereGeometry(0.095, 8, 6), WOOD);
+    club.position.y = 0.58;
+    weapon.add(club);
+    for (const side of [-1, 1]) {
+      const spike = mesh(new THREE.ConeGeometry(0.02, 0.07, 4), STEEL_DARK);
+      spike.position.set(side * 0.08, 0.6, 0);
+      spike.rotation.z = side * -0.8;
+      weapon.add(spike);
+    }
+  } else if (art === 'necromancer' || art === 'lich') {
+    const staff = mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.72, 6), WOOD);
+    staff.position.y = 0.3;
+    weapon.add(staff);
+    const orb = mesh(new THREE.SphereGeometry(0.055, 10, 8), art === 'lich' ? FROST : NECRO);
+    orb.position.y = 0.7;
+    weapon.add(orb);
   } else {
     const blade = mesh(new THREE.BoxGeometry(0.03, 0.45, 0.008), STEEL_DARK);
     blade.position.y = 0.3;
@@ -866,29 +1014,6 @@ function bakePose(model: 'male', clipName: string, time: number): THREE.BufferGe
   return geometry;
 }
 
-/**
- * Distant horde impostor. Baking the skinned GLB into an InstancedMesh kept
- * exploding into coloured shards (quantized skinning does not survive the
- * bake), so the far crowd is a clean low-poly silhouette instead: torso, head,
- * shoulders and legs merged into one geometry, 1.81 units tall, tinted per
- * archetype. At gameplay distance it reads as a soldier without a single
- * corrupted triangle.
- */
-function crowdSilhouette(): THREE.BufferGeometry {
-  const torso = new THREE.CylinderGeometry(0.28, 0.4, 1.02, 7, 1);
-  torso.translate(0, 0.94, 0);
-  const legs = new THREE.CylinderGeometry(0.2, 0.25, 0.52, 6, 1);
-  legs.translate(0, 0.26, 0);
-  const shoulders = new THREE.SphereGeometry(0.38, 8, 6);
-  shoulders.scale(1, 0.62, 0.85);
-  shoulders.translate(0, 1.42, 0);
-  const head = new THREE.SphereGeometry(0.18, 8, 6);
-  head.translate(0, 1.63, 0);
-  const merged = mergeGeometries([torso, legs, shoulders, head], false) as THREE.BufferGeometry;
-  merged.computeBoundingBox();
-  return merged;
-}
-
 let crowdGeometry: THREE.BufferGeometry | null = null;
 export function bakeCrowd(_model: string): { geometry: THREE.BufferGeometry; material: THREE.Material; height: number } | null {
   crowdGeometry ??= bakePose('male', CLIP.walk, 0.5);
@@ -913,6 +1038,8 @@ interface Fighter {
   enemyId: number;
   released: boolean;
   wolf: boolean;
+  /** No humanoid rig: the whole model bobs instead of playing skeletal clips. */
+  simple: boolean;
   /** Scale of the rig at creation, before the mist emergence ramp. */
   baseScale: number;
 }
@@ -935,14 +1062,19 @@ export class EnemyViews {
     this.scene = scene;
     this.modelsReady = !!ASSETS.human;
     if (!this.modelsReady) return;
-    // Far crowd: one instanced baked walk pose per archetype tint. Six tints
-    // cover the bestiary, so the whole horde behind the skinned budget costs
-    // six draw calls.
-    for (const [art, tint] of Object.entries(TINT_OF)) {
+    // Far crowd: one instanced silhouette per archetype. Each art gets its
+    // own colour, height and boss parts, so the horde behind the skinned
+    // budget reads as goblins, skeletons and wraiths, not one red stamp.
+    for (const art of Object.keys(TINT_OF)) {
       if (art === 'wolf') continue;
-      const geometry = crowdSilhouette();
-      const material = bodyMaterial(tint);
-      const im = new THREE.InstancedMesh(geometry, material, 180);
+      const def = ART_DEF.get(art);
+      const geometry = enemySilhouette(
+        art,
+        new THREE.Color(def?.color ?? '#b4553f').getHex(),
+        new THREE.Color(def?.accent ?? '#e0bd79').getHex(),
+        !!def?.boss,
+      );
+      const im = new THREE.InstancedMesh(geometry, CROWD_MATERIAL, 180);
       im.count = 0;
       // Zero-scale every slot: an unwritten slot must never render (or be
       // measured) as a 1 m ghost at the origin for one frame.
@@ -993,14 +1125,34 @@ export class EnemyViews {
   private fighterFor(enemy: Enemy): Fighter | null {
     if (!ASSETS.human) return null;
     if (enemy.def.art === 'wolf') return null; // wolves stay in the instanced pack
-    const root = SkeletonUtils.clone(ASSETS.human.scene) as THREE.Group;
-    dressEnemy(root, enemy.def.art, !!enemy.def.boss);
+    const art = enemy.def.art;
+    const simple = BEAST_ART.has(art);
+    let root: THREE.Group;
+    if (simple) {
+      // A spider that walks on two legs, or a catapult with a hood, was the
+      // old far crowd and the old near crowd alike. These arts get their real
+      // body: one vertex-coloured low-poly mesh with the archetype's shape.
+      root = new THREE.Group();
+      const def = enemy.def;
+      const geometry = enemySilhouette(art, new THREE.Color(def.color).getHex(), new THREE.Color(def.accent).getHex(), !!def.boss);
+      const body = new THREE.Mesh(geometry, CROWD_MATERIAL);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      body.frustumCulled = false;
+      root.add(body);
+      const height = ART_HEIGHT[art] ?? 1;
+      root.scale.setScalar(ENEMY_HEIGHT * (enemy.boss ? Math.max(1.8, height) : height));
+      root.userData.scaleAudit = `enemy:${art}`;
+    } else {
+      root = SkeletonUtils.clone(ASSETS.human.scene) as THREE.Group;
+      dressEnemy(root, art, !!enemy.def.boss);
+    }
     if (enemy.elite) root.scale.multiplyScalar(1.12);
     const mixer = new THREE.AnimationMixer(root);
     const fighter: Fighter = {
       root,
       mixer,
-      actions: buildClips(mixer),
+      actions: simple ? { actions: {} } : buildClips(mixer),
       current: { key: null, action: null },
       pos: new THREE.Vector3(),
       lastX: Number.NaN,
@@ -1012,6 +1164,7 @@ export class EnemyViews {
       enemyId: -1,
       released: false,
       wolf: false,
+      simple,
       baseScale: root.scale.x,
     };
     play(fighter.actions, fighter.current, 'idle', 0.001);
@@ -1045,13 +1198,17 @@ export class EnemyViews {
     }
   }
 
-  update(enemies: Enemy[], dt: number): void {
+  update(enemies: Enemy[], dt: number, focus: { x: number; y: number }): void {
     this.time += dt;
     if (!this.modelsReady) return;
     const now = this.time;
     const alive = enemies.filter((enemy) => enemy.alive);
-    // Nearest first: the skinned budget follows the hero's camera.
-    alive.sort((a, b) => a.x * a.x + a.y * a.y - (b.x * b.x + b.y * b.y));
+    // Nearest first: the skinned budget follows the hero, not the map origin.
+    // Sorting against (0, 0) put the detailed rigs in the far corner of the
+    // bailey while the monsters in front of the player stayed silhouettes.
+    alive.sort(
+      (a, b) => (a.x - focus.x) ** 2 + (a.y - focus.y) ** 2 - ((b.x - focus.x) ** 2 + (b.y - focus.y) ** 2),
+    );
     const near = new Set<Enemy>(alive.filter((e) => e.def.art !== 'wolf').slice(0, SKINNED_BUDGET));
     const assigned = new Set<Fighter>();
 
@@ -1075,12 +1232,25 @@ export class EnemyViews {
       fighter.root.position.set(enemy.x, 0, enemy.y);
       fighter.root.rotation.y = enemy.facing;
       fighter.root.rotation.z = 0;
-      this.chooseClip(fighter, enemy, now);
+      if (fighter.simple) {
+        // No skeleton: a low gait bob and a wing sway keep the creature alive.
+        const gait = Math.sin(now * 7 + enemy.id);
+        if (enemy.def.flying) {
+          fighter.root.position.y = 18 + gait * 1.2;
+          fighter.root.rotation.z = Math.sin(now * 2.1 + enemy.id) * 0.06;
+        } else {
+          fighter.root.position.y = Math.abs(gait) * 1.6;
+        }
+      } else {
+        this.chooseClip(fighter, enemy, now);
+      }
       fighter.mixer.update(dt);
       // G — spawn emergence: the body grows out of the camp mist instead of
       // appearing at full height in a single frame.
       const spawn = enemy.spawnT && enemy.spawnT > 0 ? 0.05 + 0.95 * (1 - Math.min(1, enemy.spawnT / BALANCE.spawnEmergeSeconds)) : 1;
-      if (enemy.boss) {
+      if (fighter.simple) {
+        fighter.root.scale.setScalar(fighter.baseScale * spawn);
+      } else if (enemy.boss) {
         // A boss reads at a glance: 1.8 H, never the 2.9 H mountain of the
         // old 1.45 multiplier applied on top of an already scaled rig.
         const art = enemy.def.art;
@@ -1102,6 +1272,12 @@ export class EnemyViews {
         fighter.dying = now;
         play(fighter.actions, fighter.current, 'death', 0.1, true);
       }
+      if (fighter.simple) {
+        // No skeleton to play Death01: tip the whole creature over instead of
+        // letting it stand for 1.4 s and vanish.
+        const p = Math.min(1, (now - fighter.dying) / 0.55);
+        fighter.root.rotation.z = p * Math.PI * 0.5;
+      }
       fighter.mixer.update(dt);
       if (now - fighter.dying > 1.4) {
         fighter.released = true;
@@ -1121,17 +1297,22 @@ export class EnemyViews {
       const key = [...this.far.entries()].find(([, entry]) => entry.mesh === crowd.mesh)?.[0] ?? art;
       const index = counts.get(key) ?? 0;
       if (index >= crowd.capacity) continue;
+      // Flyers keep the same altitude band as their detailed rig, or a far
+      // griffin/wraith walks on the grass until it enters the near set.
+      const fly = enemy.def.flying ? 18 : 0;
       if (art === 'wolf' && this.wolfGeometry) {
         // The wolf has no humanoid rig: bake its mesh once, bob it in place.
         this.dummy.position.set(enemy.x, Math.abs(Math.sin(now * 8 + enemy.id)) * 1.2, enemy.y);
       } else {
-        this.dummy.position.set(enemy.x, Math.abs(Math.sin(now * 8 + enemy.id)) * 0.8, enemy.y);
+        this.dummy.position.set(enemy.x, fly + Math.abs(Math.sin(now * 8 + enemy.id)) * 0.8, enemy.y);
       }
       this.dummy.rotation.set(0, enemy.facing, 0);
       // The wolf geometry was baked to 0.55 H above; humans are baked at their
       // native 1.81 m and need the hero-height conversion.
       const spawn = enemy.spawnT && enemy.spawnT > 0 ? 0.05 + 0.95 * (1 - Math.min(1, enemy.spawnT / BALANCE.spawnEmergeSeconds)) : 1;
-      this.dummy.scale.setScalar((art === 'wolf' ? 1 : ENEMY_HEIGHT / 1.81) * spawn);
+      const artHeight = ART_HEIGHT[art] ?? 1;
+      const height = art === 'wolf' ? 1 : ENEMY_HEIGHT * (enemy.boss ? Math.max(1.8, artHeight) : artHeight);
+      this.dummy.scale.setScalar(height * spawn);
       this.dummy.updateMatrix();
       crowd.mesh.setMatrixAt(index, this.dummy.matrix);
       counts.set(key, index + 1);

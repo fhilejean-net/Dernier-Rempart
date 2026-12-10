@@ -1254,62 +1254,95 @@ export class Scenery {
     this.props.add(inst);
   }
 
-  /** Flat clover/wildflower heads, one draw call, no stems to mangle. */
+  /**
+   * Wildflower clumps: a real stem, two leaves and five round petals around a
+   * heart. The old version was a flat six-sided disc lying 0.7 u above the
+   * grass, which the game camera reduced to a coloured speck: it never read as
+   * a flower. Two instanced meshes (stems, blossoms) keep the whole meadow at
+   * two draw calls.
+   */
   private buildFlowers(size: number, dungeon: number, chapter: number): void {
     if (chapter === 5) return;
-    const flower = new GeoBuilder();
-    const petal = new THREE.CircleGeometry(1.15, 6);
+    const stems = new GeoBuilder();
+    // A three-sided stem and two flat triangular leaves: the flower needs a
+    // stalk to read from the tilted camera, but not a 236-triangle blossom
+    // (the village budget gate is 300 k triangles for the whole scene).
+    stems.cylinder(0.12, 0.18, 3.2, MAT.leavesDark, [0, 1.6, 0], 3);
+    const leaf = new THREE.CircleGeometry(0.5, 3);
+    stems.add(leaf, MAT.leavesDark, [0.45, 1.7, 0], [-Math.PI / 2 + 0.45, 0.3, 0], [1, 0.7, 1]);
+    stems.add(leaf, MAT.leavesDark, [-0.4, 2.2, 0.05], [-Math.PI / 2 - 0.35, -0.2, 0], [0.9, 0.6, 1]);
+    const stemMesh = stems.build(false, false).children[0] as THREE.Mesh | undefined;
+
+    const blossom = new GeoBuilder();
+    const petal = new THREE.CircleGeometry(0.95, 6);
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      flower.add(petal, MAT.ghost, [Math.cos(a) * 1.9, 0, Math.sin(a) * 1.9], [-Math.PI / 2, 0, 0]);
+      blossom.add(petal, MAT.ghost, [Math.cos(a) * 1.05, 0.02, Math.sin(a) * 1.05], [-Math.PI / 2, 0, 0], [1.35, 0.7, 1]);
     }
-    flower.add(new THREE.CircleGeometry(1.1, 6), MAT.ghost, [0, 0.03, 0], [-Math.PI / 2, 0, 0]);
-    const merged = flower.build(false, false);
-    const mesh = merged.children[0] as THREE.Mesh | undefined;
-    if (!mesh) return;
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
+    blossom.add(new THREE.CircleGeometry(0.5, 6), MAT.ghost, [0, 0.04, 0], [-Math.PI / 2, 0, 0]);
+    const bloomMesh = blossom.build(false, false).children[0] as THREE.Mesh | undefined;
+    if (!stemMesh || !bloomMesh) return;
+
+    const petalMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide });
     const rand = hash(size * 5 + dungeon * 13 + chapter * 29);
     const lanes = approachLanes(size, this.keepX, this.keepY, this.dungeon);
     const centers: { x: number; z: number }[] = [];
     let guard = 0;
-    while (centers.length < 54 && guard < 3000) {
+    while (centers.length < 64 && guard < 4000) {
       guard++;
-      const x = 70 + rand() * (size - 140);
-      const z = 70 + rand() * (size - 140);
-      if (Math.hypot(x - this.keepX, z - this.keepY) < 108) continue;
-      if (distanceToLanes(x, z, lanes) < 40) continue;
+      const x = 60 + rand() * (size - 120);
+      const z = 60 + rand() * (size - 120);
+      if (Math.hypot(x - this.keepX, z - this.keepY) < 92) continue;
+      if (distanceToLanes(x, z, lanes) < 36) continue;
       centers.push({ x, z });
     }
-    const places: { x: number; z: number; rot: number; scale: number; color: number }[] = [];
-    const colors = chapter === 2 ? [0xe6d68a, 0xd9a8bc, 0xc7bde0] : [0xe6c94e, 0xdfa6b8, 0xe8d9a8, 0xb8a6df];
+    const places: { x: number; z: number; rot: number; scale: number; tilt: number; color: number }[] = [];
+    const colors = chapter === 2 ? [0xffe38a, 0xffb3c9, 0xd8c9ff, 0xfff1d0] : [0xffd84a, 0xff9ec2, 0xf2e8c9, 0xc9a7ff, 0xff8a72];
     for (const c of centers) {
-      const count = 3 + Math.floor(rand() * 5);
+      const count = 4 + Math.floor(rand() * 5);
       for (let i = 0; i < count; i++) {
         places.push({
-          x: c.x + (rand() - 0.5) * 42,
-          z: c.z + (rand() - 0.5) * 34,
+          x: c.x + (rand() - 0.5) * 38,
+          z: c.z + (rand() - 0.5) * 32,
           rot: rand() * Math.PI * 2,
-          scale: 0.55 + rand() * 0.6,
+          scale: 0.65 + rand() * 0.55,
+          tilt: (rand() - 0.5) * 0.28,
           color: colors[Math.floor(rand() * colors.length)],
         });
       }
     }
-    const inst = new THREE.InstancedMesh(mesh.geometry, material, Math.max(1, places.length));
-    inst.frustumCulled = false;
+
+    const stemInst = new THREE.InstancedMesh(stemMesh.geometry, MAT.leavesDark, Math.max(1, places.length));
+    const bloomInst = new THREE.InstancedMesh(bloomMesh.geometry, petalMaterial, Math.max(1, places.length));
+    for (const inst of [stemInst, bloomInst]) {
+      inst.frustumCulled = false;
+      inst.castShadow = false;
+      this.props.add(inst);
+    }
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
     const color = new THREE.Color();
     places.forEach((f, i) => {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.rot);
-      m.compose(new THREE.Vector3(f.x, 0.7, f.z), q, new THREE.Vector3(f.scale, f.scale, f.scale));
-      inst.setMatrixAt(i, m);
+      // Stem rooted in the grass.
+      e.set(0, f.rot, 0);
+      q.setFromEuler(e);
+      m.compose(new THREE.Vector3(f.x, 0, f.z), q, new THREE.Vector3(f.scale, f.scale, f.scale));
+      stemInst.setMatrixAt(i, m);
+      // Blossom on top, tilted toward the sun.
+      const height = (3.2 + 0.12) * f.scale;
+      e.set(f.tilt, f.rot, f.tilt * 0.5);
+      q.setFromEuler(e);
+      m.compose(new THREE.Vector3(f.x, height, f.z), q, new THREE.Vector3(f.scale, f.scale, f.scale));
+      bloomInst.setMatrixAt(i, m);
       color.setHex(f.color);
-      inst.setColorAt(i, color);
+      bloomInst.setColorAt(i, color);
     });
-    inst.count = places.length;
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    this.props.add(inst);
+    for (const inst of [stemInst, bloomInst]) {
+      inst.count = places.length;
+      inst.instanceMatrix.needsUpdate = true;
+    }
+    if (bloomInst.instanceColor) bloomInst.instanceColor.needsUpdate = true;
   }
 
   /** Called after assets finish loading so a first frame is never blocked. */

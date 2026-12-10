@@ -62,12 +62,12 @@ describe('I2 — apparition hors du champ de vision', () => {
     expect(maxVisibleGroundRadius()).toBeGreaterThan(1600);
   });
 
-  it('chaque route commence au-delà du rayon visible + 15 %', () => {
+  it('chaque route commence au-delà du rayon visible + 25 %', () => {
     const worldSize = 1600;
     const dungeon = 1;
     const ring = spawnRingDistance(gateRadius(worldSize, dungeon));
     const depth = spawnDepthFor(worldSize, gateRadius(worldSize, dungeon));
-    expect(ring).toBeGreaterThan(maxVisibleGroundRadius() * 1.15);
+    expect(ring).toBeGreaterThan(maxVisibleGroundRadius() * 1.25);
     expect(depth).toBe(ring - gateRadius(worldSize, dungeon));
     for (const point of spawnPoints(worldSize, dungeon)) {
       const fromKeep = Math.hypot(point.x - KEEP.x, point.y - KEEP.y);
@@ -117,7 +117,7 @@ describe('I2 — apparition hors du champ de vision', () => {
 
   it('à partir de la vague 2 : au moins 25 s entre l’apparition et la porte, boost compris', () => {
     // The real walk, not the 1× upper bound: an enemy outside the field marches
-    // at 2.5× and eases back 600 u before the edge. Integrating the boost along
+    // at 2.5× and eases back 360 u before the edge. Integrating the boost along
     // the road is what the player actually waits. Waves 2+ keep the I2.4
     // guarantee; wave 1 is the deliberate exception below.
     const radius = visibleGroundRadius(1280, 720, 1);

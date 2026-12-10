@@ -13,7 +13,7 @@ import { visibleGroundBox } from '../render/shadow-fit';
  *  1. for every supported viewport and every zoom stop, project the camera
  *     frustum on the ground and take the *furthest* visible ground point from
  *     the camera (`visibleGroundRadius`);
- *  2. the spawn ring sits 15 % beyond that radius, measured from the keep,
+ *  2. the spawn ring sits 25 % beyond that radius, measured from the keep,
  *     plus the bailey radius (the hero can stand at the wall, which moves the
  *     camera that far toward the spawn);
  *  3. the terrain is extended to the ring, so an enemy at the ring stands on
@@ -76,8 +76,13 @@ export function maxVisibleGroundRadius(): number {
   return radius;
 }
 
-/** 15 % margin, so a spawn is never on the very edge of the frustum. */
-export const SPAWN_MARGIN = 1.15;
+/**
+ * 25 % margin, so a spawn is never on the very edge of the frustum and the
+ * enemy has room to build up speed before it can be seen. The old 15 % left
+ * only a short runway on a phone; the model appeared while it was still
+ * starting to move.
+ */
+export const SPAWN_MARGIN = 1.25;
 
 /**
  * Distance from the keep where every road must start, in world units.
@@ -110,19 +115,23 @@ export function terrainHalfExtent(baileyRadius: number): number {
  *
  * Boosting right up to the edge made the walk from the ring 22.7 s on the
  * shortest road — under the 25 s the brief asks for — and a 1× walk instead
- * cost the economy a whole hour of Donjon 5. The lead buys the time back at
- * the end of the road, where the player is looking, without touching the
- * rhythm inside the field.
+ * cost the economy a whole hour of Donjon 5. A 360 u lead keeps the charge
+ * going until the enemy is just outside the visible circle: the player sees a
+ * monster that is already running, not one that starts to walk when it
+ * appears. The walk from the ring stays above 25 s on every road (measured on
+ * the 1280×720 reference camera).
  */
-export const SPAWN_BOOST_LEAD = 600;
+export const SPAWN_BOOST_LEAD = 360;
 
 /**
  * Speed multiplier while an enemy is outside the field of view.
  *
  * The approach must feel the same as before even though the enemy starts much
- * further away, so it marches at 2.5× until `lead` units past the edge of the
- * screen and eases back to 1× over 160 units — a deceleration, never an
- * acceleration, so the player cannot read it as a speed-up.
+ * further away, so it marches at 2.5× over the long off-screen road and eases
+ * back to 1× over 160 units before the edge — a deceleration, never an
+ * acceleration, so the player cannot read it as a speed-up. `lead` moves the
+ * end of the boost; the game uses 360, so the charge continues until the last
+ * 320 units outside the visible circle.
  */
 export function offscreenSpeedBoost(distanceToCamera: number, visibleRadius: number, lead = 0): number {
   const start = visibleRadius - 40 + lead;

@@ -26,9 +26,11 @@ const H = 34;
 
 /** Local torch: two materials only, so the zone stays inside its draw budget. */
 function torch(b: GeoBuilder, x: number, z: number, ground = 0): void {
-  b.cylinder(1.4, 1.8, 13, MAT.woodDark, [x, ground + 6.5, z], 6);
-  b.sphere(2.2, MAT.fire, [x, ground + 14, z], [1, 1.8, 1]);
-  b.add(new THREE.TorusGeometry(3.4, 0.6, 4, 8), MAT.ironDark, [x, ground + 11.5, z], [Math.PI / 2, 0, 0]);
+  b.cylinder(1.1, 1.5, 18, MAT.woodDark, [x, ground + 9, z], 6);
+  b.cylinder(2.4, 1.6, 2.8, MAT.ironDark, [x, ground + 19.2, z], 8);
+  b.add(new THREE.TorusGeometry(2.5, 0.35, 4, 9), MAT.ironDark, [x, ground + 20.6, z], [Math.PI / 2, 0, 0]);
+  b.add(new THREE.ConeGeometry(2.1, 6.8, 8), MAT.fire, [x, ground + 25, z], [0, 0, 0.08]);
+  b.add(new THREE.ConeGeometry(1.0, 4.2, 6), MAT.fire, [x + 0.3, ground + 26.4, z], [0, 0, -0.12]);
 }
 
 /** Banner without gold finial: keeps the zone palette to seven materials. */

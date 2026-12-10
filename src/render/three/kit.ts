@@ -320,6 +320,11 @@ function addTierDetails(holder: THREE.Group, type: BuildingType, tier: number, b
  * without touching the standing structure.
  */
 export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeIntact = false): THREE.Group {
+  // The kit has no brazier part: `flag_blue` made the "torch" plot a second
+  // banner pole. The procedural brazier (stone plinth, iron basket, burning
+  // logs) is fitted to the same height/footprint table as every other plot.
+  if (type === 'torch') return torchBuilding(tier);
+  if (type === 'garden') return gardenBuilding(tier);
   const root = new THREE.Group();
   const bodyHolder = new THREE.Group();
   const detailHolder = new THREE.Group();
@@ -361,7 +366,7 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
     buttress.rotation.y = Math.PI / 4;
     detailHolder.add(buttress);
   }
-  if (tier >= 3 && type !== 'flag' && type !== 'torch' && type !== 'garden') {
+  if (tier >= 3 && type !== 'flag') {
     // Home A, not Home B: the B model ships a decorative tree whose foliage
     // texture is an alpha mask, and merging it into a plot turned into a
     // black-and-white confetti bush at gameplay distance.
@@ -541,7 +546,190 @@ export function kitBuilding(type: BuildingType, tier: number, branch = 0, mergeI
   return marking(root);
 }
 
+/** Shared torch palette: no textures, so the building needs no DOM at import. */
+const TORCH_MAT = {
+  stone: new THREE.MeshStandardMaterial({ color: 0x7d766b, roughness: 0.92 }),
+  iron: new THREE.MeshStandardMaterial({ color: 0x353b40, roughness: 0.55, metalness: 0.35 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.95 }),
+  fire: new THREE.MeshStandardMaterial({ color: 0xff7a26, emissive: 0xff5a10, emissiveIntensity: 2.2, roughness: 0.6 }),
+  core: new THREE.MeshStandardMaterial({ color: 0xffe28a, emissive: 0xffb340, emissiveIntensity: 2.4, roughness: 0.45 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xd6a743, roughness: 0.4, metalness: 0.25 }),
+};
+
+function addPlotPart(
+  holder: THREE.Group,
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+  sx = 1,
+  sy = 1,
+  sz = 1,
+): void {
+  const part = new THREE.Mesh(geometry, material);
+  part.position.set(x, y, z);
+  part.rotation.set(rx, ry, rz);
+  part.scale.set(sx, sy, sz);
+  holder.add(part);
+}
+
+/** Compact great brazier, fitted to the torch plot's 1.2 H × 0.95 H budget. */
+function torchBuilding(tier: number): THREE.Group {
+  const root = new THREE.Group();
+  const bodyHolder = new THREE.Group();
+  const detailHolder = new THREE.Group();
+  const animatedHolder = new THREE.Group();
+  root.add(bodyHolder, detailHolder, animatedHolder);
+  const t = Math.max(1, Math.min(5, tier));
+  const growth = GROWTH[t - 1] ?? 1;
+  const b = new THREE.Group();
+  bodyHolder.add(b);
+  // Stone apron → plinth → tapering column, all inside the 29 u footprint.
+  addPlotPart(b, new THREE.CylinderGeometry(14, 15, 1.6, 18), TORCH_MAT.stone, 0, 0.8, 0);
+  addPlotPart(b, new THREE.CylinderGeometry(6, 8, 7, 10), TORCH_MAT.stone, 0, 4.4, 0);
+  const column = 20 + t * 1.8;
+  addPlotPart(b, new THREE.CylinderGeometry(2.2, 3.2, column, 8), TORCH_MAT.stone, 0, 7 + column / 2, 0);
+  for (let i = 0; i < 2 + t; i++) {
+    addPlotPart(b, new THREE.TorusGeometry(3.1, 0.4, 4, 10), TORCH_MAT.iron, 0, 10 + i * (column / (2 + t)), 0, Math.PI / 2, 0, 0);
+  }
+  const rim = 9 + column;
+  // Flared iron basket and the log bundle inside it.
+  addPlotPart(b, new THREE.CylinderGeometry(6.2, 3.4, 4.4, 10), TORCH_MAT.iron, 0, rim, 0);
+  addPlotPart(b, new THREE.TorusGeometry(6.4, 0.5, 4, 12), TORCH_MAT.iron, 0, rim + 2.1, 0, Math.PI / 2, 0, 0);
+  addPlotPart(b, new THREE.CylinderGeometry(4.8, 5.4, 2.2, 8), TORCH_MAT.wood, 0, rim + 3.1, 0);
+  // Three flame tongues: orange base, yellow core, pale tip.
+  addPlotPart(b, new THREE.ConeGeometry(5, 11, 9), TORCH_MAT.fire, 0, rim + 9.6, 0, 0, 0, 0.06);
+  addPlotPart(b, new THREE.ConeGeometry(2.8, 7.4, 8), TORCH_MAT.core, 0.8, rim + 12, 0, 0, 0, -0.1);
+  addPlotPart(b, new THREE.ConeGeometry(1.4, 4.6, 6), TORCH_MAT.core, -0.6, rim + 14, 0.5);
+  if (t >= 3) {
+    for (const side of [-1, 1]) {
+      addPlotPart(b, new THREE.CylinderGeometry(0.8, 1.2, 7, 6), TORCH_MAT.iron, side * 8, rim - 1, 0);
+      addPlotPart(b, new THREE.ConeGeometry(1.5, 4.6, 6), TORCH_MAT.fire, side * 8, rim + 2.5, 0);
+    }
+  }
+  if (t >= 4) addPlotPart(b, new THREE.TorusGeometry(7.1, 0.45, 4, 14), TORCH_MAT.gold, 0, rim + 1, 0, Math.PI / 2, 0, 0);
+  if (t === 5) addPlotPart(b, new THREE.SphereGeometry(1.5, 8, 6), TORCH_MAT.core, 0, rim + 17, 0);
+  collapse(bodyHolder);
+  normalise(root, HEIGHT.torch * growth, FOOT.torch, t, bodyHolder, undefined);
+  root.userData.damage = { detail: detailHolder, body: bodyHolder };
+  root.userData.animated = animatedHolder;
+  return marking(root);
+}
+
+/** Flower-bed palette: soil, green stems and four blossom colours. */
+const GARDEN_MAT = {
+  soil: new THREE.MeshStandardMaterial({ color: 0x4b3726, roughness: 1 }),
+  stem: new THREE.MeshStandardMaterial({ color: 0x3f7a3a, roughness: 0.9 }),
+  leaf: new THREE.MeshStandardMaterial({ color: 0x4f8f45, roughness: 0.92 }),
+  pink: new THREE.MeshStandardMaterial({ color: 0xff8fb3, roughness: 0.72 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xffd45a, roughness: 0.68 }),
+  cream: new THREE.MeshStandardMaterial({ color: 0xf3e9cf, roughness: 0.75 }),
+  violet: new THREE.MeshStandardMaterial({ color: 0xb693e8, roughness: 0.72 }),
+  water: new THREE.MeshStandardMaterial({ color: 0x3f8fa8, roughness: 0.2, metalness: 0.1 }),
+};
+
+/**
+ * The "flower bed" plot is a real bed: stone kerb, dark soil, a birdbath, a
+ * wooden arch and dozens of stemmed five-petal flowers. The old model was a
+ * KayKit stage with six coloured spheres on it, which never read as flowers.
+ */
+function gardenBuilding(tier: number): THREE.Group {
+  const root = new THREE.Group();
+  const bodyHolder = new THREE.Group();
+  const detailHolder = new THREE.Group();
+  const animatedHolder = new THREE.Group();
+  root.add(bodyHolder, detailHolder, animatedHolder);
+  const t = Math.max(1, Math.min(5, tier));
+  const growth = GROWTH[t - 1] ?? 1;
+  const b = new THREE.Group();
+  bodyHolder.add(b);
+
+  // Plot: stone kerb, soil, a raised rim.
+  addPlotPart(b, new THREE.CylinderGeometry(33, 34, 1.4, 24), TORCH_MAT.stone, 0, 0.7, 0);
+  addPlotPart(b, new THREE.CylinderGeometry(31, 31, 0.9, 24), GARDEN_MAT.soil, 0, 1.25, 0);
+  addPlotPart(b, new THREE.TorusGeometry(33, 0.8, 4, 28), TORCH_MAT.stone, 0, 1.5, 0, Math.PI / 2, 0, 0);
+
+  // Birdbath at the centre: pedestal, basin, water, gold finial.
+  addPlotPart(b, new THREE.CylinderGeometry(1.6, 2.4, 11, 8), TORCH_MAT.stone, 0, 6.2, 0);
+  addPlotPart(b, new THREE.CylinderGeometry(6, 4, 1.6, 12), TORCH_MAT.stone, 0, 12, 0);
+  addPlotPart(b, new THREE.CylinderGeometry(5, 5, 0.4, 12), GARDEN_MAT.water, 0, 13, 0);
+  addPlotPart(b, new THREE.SphereGeometry(0.8, 6, 5), TORCH_MAT.gold, 0, 13.6, 0);
+
+  // Wooden rose arch at the back; it gives the low bed a tall silhouette.
+  for (const x of [-11, 11]) addPlotPart(b, new THREE.BoxGeometry(1.6, 30, 1.6), TORCH_MAT.wood, x, 15, -24);
+  addPlotPart(b, new THREE.BoxGeometry(24, 1.6, 1.6), TORCH_MAT.wood, 0, 29, -24);
+  for (const x of [-11, 11]) {
+    for (const y of [6, 12, 18, 24]) {
+      addPlotPart(b, new THREE.SphereGeometry(1.5, 5, 4), GARDEN_MAT.leaf, x + 1.2, y, -24.4, 0, 0, 0, 1, 0.8, 1);
+      addPlotPart(b, new THREE.SphereGeometry(0.55, 5, 4), GARDEN_MAT.pink, x + 1.8, y + 0.7, -24.9);
+    }
+  }
+
+  // Stemmed flowers in a golden-angle spiral around the birdbath.
+  const total = 22 + t * 5;
+  const petals = [GARDEN_MAT.pink, GARDEN_MAT.gold, GARDEN_MAT.cream, GARDEN_MAT.violet];
+  const stemGeo = new THREE.CylinderGeometry(0.24, 0.34, 9, 5);
+  const leafGeo = new THREE.SphereGeometry(0.7, 5, 4);
+  const petalGeo = new THREE.SphereGeometry(1.1, 6, 4);
+  const heartGeo = new THREE.SphereGeometry(0.58, 6, 5);
+  for (let i = 0; i < total; i++) {
+    const angle = i * 2.39996 + t * 0.6;
+    const radius = 9 + Math.sqrt((i + 1) / total) * 21;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    if (z < -15 && Math.abs(x) < 16) continue;
+    addPlotPart(b, stemGeo, GARDEN_MAT.stem, x, 5.5, z);
+    addPlotPart(b, leafGeo, GARDEN_MAT.stem, x + 0.9, 4, z, 0, 0, -0.5, 1, 0.28, 0.5);
+    for (let p = 0; p < 5; p++) {
+      const pa = (p / 5) * Math.PI * 2;
+      addPlotPart(b, petalGeo, petals[(i + p) % petals.length], x + Math.cos(pa) * 1.6, 10.2, z + Math.sin(pa) * 1.6, 0, -pa, 0, 1.35, 0.34, 0.72);
+    }
+    addPlotPart(b, heartGeo, TORCH_MAT.gold, x, 10.6, z);
+  }
+
+  // Higher tiers add a small tree, a lantern and a gold ring.
+  if (t >= 3) {
+    addPlotPart(b, new THREE.CylinderGeometry(0.9, 1.4, 16, 6), TORCH_MAT.wood, -20, 8, 14);
+    addPlotPart(b, new THREE.SphereGeometry(8, 8, 6), GARDEN_MAT.leaf, -20, 19, 14, 0, 0, 0, 1, 0.85, 1);
+    addPlotPart(b, new THREE.SphereGeometry(6, 8, 6), GARDEN_MAT.leaf, -16, 24, 11, 0, 0, 0, 1, 0.8, 1);
+    addPlotPart(b, new THREE.SphereGeometry(5, 8, 6), GARDEN_MAT.leaf, -24, 22, 17, 0, 0, 0, 1, 0.8, 1);
+  }
+  if (t >= 4) {
+    addPlotPart(b, new THREE.CylinderGeometry(0.6, 1.2, 18, 6), TORCH_MAT.iron, 20, 9, 12);
+    addPlotPart(b, new THREE.CylinderGeometry(2.2, 1.4, 2.4, 8), TORCH_MAT.iron, 20, 18.6, 12);
+    addPlotPart(b, new THREE.SphereGeometry(1.1, 8, 6), TORCH_MAT.core, 20, 20.6, 12, 0, 0, 0, 1, 1.4, 1);
+  }
+  if (t === 5) addPlotPart(b, new THREE.TorusGeometry(7.2, 0.45, 4, 16), TORCH_MAT.gold, 0, 13.2, 0, Math.PI / 2, 0, 0);
+
+  collapse(bodyHolder);
+  normalise(root, HEIGHT.garden * growth, FOOT.garden, t, bodyHolder, undefined);
+  root.userData.damage = { detail: detailHolder, body: bodyHolder };
+  root.userData.animated = animatedHolder;
+  return marking(root);
+}
+
 export function kitGhost(type: BuildingType): THREE.Group {
+  if (type === 'torch' || type === 'garden') {
+    const ghost = type === 'torch' ? torchBuilding(1) : gardenBuilding(1);
+    ghost.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.material = new THREE.MeshStandardMaterial({
+        color: 0xbfe0d4,
+        transparent: true,
+        opacity: 0.19,
+        roughness: 0.7,
+        metalness: 0,
+        depthWrite: false,
+      });
+      child.castShadow = false;
+      child.receiveShadow = false;
+    });
+    return ghost;
+  }
   const ghost = new THREE.Group();
   const body = place(MODEL[type] ?? 'building_home_A_blue', (HEIGHT[type] ?? 44) * 0.85);
   if (body) {

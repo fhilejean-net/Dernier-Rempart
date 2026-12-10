@@ -319,9 +319,18 @@ export function addFlag(b: GeoBuilder, x: number, z: number, h: number, cloth: T
 }
 
 export function addTorch(b: GeoBuilder, x: number, z: number, ground = 0): void {
-  b.cylinder(1.4, 1.8, 13, MAT.woodDark, [x, ground + 6.5, z], 6);
-  b.sphere(2.2, MAT.fire, [x, ground + 14, z], [1, 1.8, 1]);
-  b.add(new THREE.TorusGeometry(3.4, 0.6, 4, 8), MAT.ironDark, [x, ground + 11.5, z], [Math.PI / 2, 0, 0]);
+  // A torch is a stake, an iron basket and a bundle of burning pitch. The old
+  // version was a stick with one orange egg on top, which read as a lamppost
+  // (or a mushroom) from the game camera.
+  b.cylinder(1.1, 1.5, 19, MAT.woodDark, [x, ground + 9.5, z], 6);
+  b.add(new THREE.TorusGeometry(1.9, 0.35, 4, 9), MAT.ironDark, [x, ground + 15.4, z], [Math.PI / 2, 0, 0]);
+  b.cylinder(2.6, 1.7, 3.2, MAT.ironDark, [x, ground + 20.2, z], 8);
+  b.add(new THREE.TorusGeometry(2.7, 0.4, 4, 10), MAT.ironDark, [x, ground + 21.7, z], [Math.PI / 2, 0, 0]);
+  b.cylinder(2.1, 2.3, 2.2, MAT.woodDark, [x, ground + 22.5, z], 7);
+  // Three flame tongues: a wide orange base, a yellow core, a pale tip.
+  b.add(new THREE.ConeGeometry(2.2, 7.4, 8), MAT.fire, [x, ground + 27, z], [0, 0, 0.08]);
+  b.add(new THREE.ConeGeometry(1.25, 5.2, 7), MAT.window, [x + 0.25, ground + 28.4, z], [0, 0, -0.1]);
+  b.add(new THREE.ConeGeometry(0.62, 3.2, 6), MAT.gold, [x - 0.15, ground + 30.1, z]);
 }
 
 export function addCrenellations(

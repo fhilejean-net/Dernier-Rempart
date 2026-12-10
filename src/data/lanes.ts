@@ -45,7 +45,7 @@ export function gateRadius(worldSize: number, dungeon = 1): number {
  * ultra-wide screen zoomed out can see: silhouettes popped into existence in
  * the frame. The distance now comes from the real frustum of every supported
  * viewport (see `data/spawn-visibility`), so a spawn is always off-screen by
- * construction — 15 % beyond the furthest visible ground.
+ * construction — 25 % beyond the furthest visible ground.
  */
 export function spawnDepth(worldSize: number, dungeon = 1): number {
   return spawnDepthFor(worldSize, gateRadius(worldSize, dungeon));

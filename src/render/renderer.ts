@@ -2656,7 +2656,7 @@ export class Renderer {
       : undefined;
     this.heroView.update(g.hero, g.save, this.visualFrozen ? 0 : dt, g.frenzy, drill);
     this.updateGuide(g);
-    this.enemies.update(g.enemies, dt);
+    this.enemies.update(g.enemies, dt, g.hero);
     this.updateCoins(g);
     this.updateSoldiers(g);
     this.updateProjectiles(g);
