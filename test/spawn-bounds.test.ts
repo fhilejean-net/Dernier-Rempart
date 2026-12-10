@@ -22,6 +22,9 @@ describe('I2 — le point d’apparition survit à une frame de simulation', () 
 
   it('après une frame, aucun ennemi n’a été ramené vers le village', () => {
     const { game } = makeGame();
+    // Wave 2+ musters at the far camp; the opening scouts use the tree line on
+    // purpose (they step out of the forest the king can no longer enter).
+    game.wave = 2;
     const gate = gateRadius(game.worldSize, game.save.dungeon);
     const ring = spawnRingDistance(gate);
     game.enemies.length = 0;

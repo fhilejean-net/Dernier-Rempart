@@ -8,6 +8,7 @@ import { CHAPTERS, chapterOf } from '../data/chapters';
 import { ENEMIES } from '../data/enemies';
 import { HEROES, SKILLS } from '../data/heroes';
 import { pick, setLang, t } from '../data/i18n';
+import { CARD_KIND_LABEL } from '../data/level-cards';
 import { RELICS } from '../data/relics';
 import { RAMPART_MAX, rampartDescription, rampartHpMult, rampartName } from '../data/rampart';
 import { audio } from '../core/audio';
@@ -1236,6 +1237,7 @@ export class UI implements GameHost {
       .map(
         (card, i) => `<button class="level-card" data-card="${card.id}" style="--i:${i}">
           <span class="level-card-ico">${icon(card.icon as never, 'ui-ico')}</span>
+          <span class="level-card-kind" data-kind="${card.kind}">${esc(pick(CARD_KIND_LABEL[card.kind]) as string)}</span>
           <span class="level-card-name">${esc(pick(card.name) as string)}</span>
           <span class="level-card-desc">${esc(pick(card.desc) as string)}</span>
           <span class="level-card-key">${i + 1}</span>

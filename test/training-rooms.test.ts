@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { approachLanes } from '../src/data/lanes';
+import { FOREST_DEPTH, forestInnerRadius } from '../src/data/forest';
 import { PIT_PORTAL_HALF, pitEntryPoint, pitLocalPoint } from '../src/data/pit';
 import { endPitRound, startPitRound, TRAINING_ROOMS_MAX, trainingRooms, upgradeTraining } from '../src/game/field-zones';
 import { trainingHallHalf } from '../src/data/training-hall';
@@ -99,15 +100,28 @@ describe('G — les pièces du terrain se gagnent dans la fosse', () => {
 });
 
 describe('G — l’apparition des vagues est cachée', () => {
-  it('les nouveaux ennemis naissent derrière leur camp et émergent de la brume', () => {
+  it('la vague 1 sort de la forêt, les colonnes suivantes de leur camp', () => {
     const { game } = makeGame();
     const start = approachLanes(game.worldSize, game.keepX, game.keepY, game.save.dungeon)[0].points[0];
+    game.wave = 1;
     game.spawnEnemy('bandit', 0, false);
-    const enemy = game.enemies[game.enemies.length - 1];
-    expect(enemy.spawnT ?? 0).toBeGreaterThan(0);
-    // Behind the lane start (outward from the gate), never in front of the camp.
-    const spawnDistance = Math.hypot(enemy.x - game.keepX, enemy.y - game.keepY);
+    const scout = game.enemies[game.enemies.length - 1];
+    expect(scout.spawnT ?? 0).toBeGreaterThan(0);
+    // The opening scout steps out at the inner tree line: inside the belt, so
+    // the trees hide its arrival, but far beyond the wall and the meadow.
+    const world = { worldSize: game.worldSize, keepX: game.keepX, keepY: game.keepY, dungeon: game.save.dungeon };
+    const inner = forestInnerRadius(world);
+    const fromCentre = Math.hypot(scout.x - game.worldSize / 2, scout.y - game.worldSize / 2);
+    // The scout starts deep in the outer belt (FOREST_DEPTH - 40), not on the
+    // open meadow: the belt is what hides the arrival.
+    expect(fromCentre).toBeLessThan(inner + FOREST_DEPTH);
+    expect(fromCentre).toBeGreaterThan(inner + 200);
+    // A later column still musters behind its camp (outward from the road start).
+    game.wave = 2;
+    game.spawnEnemy('bandit', 0, false);
+    const column = game.enemies[game.enemies.length - 1];
+    const columnDistance = Math.hypot(column.x - game.keepX, column.y - game.keepY);
     const laneDistance = Math.hypot(start.x - game.keepX, start.y - game.keepY);
-    expect(spawnDistance).toBeGreaterThan(laneDistance + 40);
+    expect(columnDistance).toBeGreaterThan(laneDistance + 40);
   });
 });

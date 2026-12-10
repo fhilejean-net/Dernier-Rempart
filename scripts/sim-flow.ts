@@ -107,7 +107,7 @@ const host: GameHost = {
     summaryTimes.push(t);
   },
   showCards: (cards: LevelCard[], pick: (id: CardId) => void) => {
-    const order: CardId[] = ['damage', 'lightning', 'rate', 'aura', 'magnet'];
+    const order: CardId[] = ['damage', 'rate', 'crit', 'lightning', 'cleave', 'aura', 'execution', 'frost', 'armor', 'regen', 'lifesteal', 'ward', 'thorns', 'killHeal', 'magnet', 'greed', 'scholar', 'range', 'dash', 'frenzy', 'speed'];
     const choice = order.find((id) => cards.some((c) => c.id === id)) ?? cards[0].id;
     cardsPicked.push({ t, id: choice });
     pick(choice);

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { prepareForMerge } from './merge';
 import { GeoBuilder, MAT, addPine, addRock, addRoundTree } from './materials';
-import { approachLanes, distanceToLanes, gateRadius, laneBridge, pointToSegment, type ApproachLane } from '../../data/lanes';
+import { approachLanes, distanceToLanes, gateRadius, laneBridge, laneTangentAt, pointToSegment, type ApproachLane } from '../../data/lanes';
 import { FOREST_TREE_CLEAR, forestInnerRadius, forestLanes, forestOuterRadius } from '../../data/forest';
 import { terrainHalfExtent } from '../../data/spawn-visibility';
 import { riverPlan } from '../../data/river';
@@ -455,7 +455,20 @@ export class Scenery {
     // river. The river/deck geometry itself is built further below.
     const bridgeLane = lanes.find((lane) => laneBridge(lane));
     const bridgeAnchor = bridgeLane ? laneBridge(bridgeLane) : null;
-    const BRIDGE_HALF = 42;
+    // The deck runs along the road, and its length follows the skew between
+    // that road and the river. A deck built on the gate radial met the road at
+    // a corner: the sand stopped at the water and started again beside the far
+    // end of the bridge.
+    const deckAngle = bridgeLane && bridgeAnchor ? laneTangentAt(bridgeLane, bridgeAnchor) : 0;
+    // A deck is a line, not an arrow: a tangent that points back to the spawn
+    // is the same bridge as one that points at the gate. Fold the bearing into
+    // [0, 90°] before sizing the deck against the water.
+    const deckRaw =
+      bridgeLane && bridgeAnchor
+        ? Math.abs(Math.atan2(Math.sin(deckAngle - bridgeLane.gateAngle), Math.cos(deckAngle - bridgeLane.gateAngle)))
+        : 0;
+    const deckSkew = deckRaw > Math.PI / 2 ? Math.PI - deckRaw : deckRaw;
+    const BRIDGE_HALF = Math.min(64, Math.max(44, 44 / Math.max(0.7, Math.cos(deckSkew))));
     // Two roads share the final radial stretch (the west column merges into
     // the north one). Both ribbons must be cut at the bridge, or the second
     // one paints sand over the water under the deck.
@@ -497,9 +510,14 @@ export class Scenery {
         }
         return from;
       };
+      // `before` runs spawn → gate: it must stop `gap` units SHORT of the
+      // anchor (walk backwards, toward the spawn). `after` restarts `gap`
+      // units past it, toward the gate. The old directions were swapped:
+      // both ribbons reached across the water and painted sand over the river
+      // under the deck.
       return {
-        before: [...points.slice(0, index + 1), walk(1)],
-        after: [walk(-1), ...points.slice(index + 1)],
+        before: [...points.slice(0, index), walk(-1)],
+        after: [walk(1), ...points.slice(index + 1)],
       };
     };
     for (const lane of lanes) {
@@ -564,13 +582,10 @@ export class Scenery {
     // walking on grass.
     const anchor = bridgeAnchor;
     if (bridgeLane && anchor) {
-      // The arrival axis is radial at the gate, so the deck is radial and the
-      // river perpendicular to it stays tangent to the bailey instead of
-      // cutting through the wall (the old 55 %-of-the-road anchor made the
-      // water run straight at the castle).
+      // The river stays perpendicular to the gate axis (it must not cut the
+      // bailey), while the deck follows the road that crosses it. The two
+      // lines meet under the planks at the skew `deckSkew`.
       const angle = bridgeLane.gateAngle;
-      const nx = -Math.sin(angle);
-      const ny = Math.cos(angle);
       // G — the river crosses the whole map and ends in a pond at each
       // border. The old ribbon stopped dead 460 units out, in the open
       // meadow; it now runs to the fog and the tree line, so no cut edge can
@@ -578,7 +593,11 @@ export class Scenery {
       const plan = riverPlan(anchor, angle, size);
       const riverPoints = plan.points;
       this.riverPoints = riverPoints;
-      const bankMat2 = groundLayer(new THREE.MeshStandardMaterial({ color: 0x6f5a3f, roughness: 1 }), 7);
+      // No depth bias on the banks either: the old -14 offset let the 78-wide
+      // earth ribbon swallow the road-flush deck planks and painted the whole
+      // channel brown. The bank sits at 0.2, the water at 0.3 and the deck at
+      // 0.8; the height order is enough.
+      const bankMat2 = new THREE.MeshStandardMaterial({ color: 0x6f5a3f, roughness: 1 });
       const waterMat = new THREE.MeshStandardMaterial({ color: 0x336a76, roughness: 0.2, metalness: 0.12 });
       // Banks first, wider than the water, so the ribbon has soft shoulders.
       const bank2 = new THREE.Mesh(this.roadGeometry(riverPoints, 78, 0.2), bankMat2);
@@ -608,45 +627,61 @@ export class Scenery {
         }
         g.add(reeds.build(false, true));
       }
-      const river = new THREE.Mesh(this.roadGeometry(riverPoints, 54, 0.3), groundLayer(waterMat, 8));
+      // No ground-layer depth bias on the water: its -16 polygon offset pulled
+      // the river in front of the road-flush bridge deck and swallowed every
+      // plank over the channel. The water already sits above the bank (0.3 vs
+      // 0.2), so it needs no bias of its own.
+      const river = new THREE.Mesh(this.roadGeometry(riverPoints, 54, 0.3), waterMat);
       river.receiveShadow = true;
       g.add(river);
       // E8 — a readable timber bridge: individual deck planks, two long
       // stringers underneath, a post-and-rail guard on both sides, and stone
       // abutments at the banks. Three materials → three draw calls.
       const bridge = new GeoBuilder();
-      // Wider than the earth shoulder: the road reaches the deck at an angle
-      // (the lane wanders), so a 40-unit ribbon projects ~47 units sideways.
-      const span = bridgeLane.width + 32;
+      // The deck now runs along the road, so it only needs to be a little
+      // wider than the track itself. The old 72-unit slab read as a platform.
+      const span = bridgeLane.width + 16;
       const deckLength = BRIDGE_HALF * 2;
-      const dirX = Math.cos(angle);
-      const dirZ = Math.sin(angle);
-      const plankCount = 13;
+      // A warm, light timber: the shared wood texture in full shade is the
+      // same blue-grey as the water, and the deck vanished into the river.
+      const deckMat = MAT.wood.clone();
+      deckMat.color.setHex(0xffe0b4);
+      const deckX = Math.cos(deckAngle);
+      const deckZ = Math.sin(deckAngle);
+      // Cross axis of the deck, used by the stringers and the rails.
+      const crossX = -deckZ;
+      const crossZ = deckX;
+      const plankCount = Math.max(13, Math.round(deckLength / 7));
       for (let i = 0; i < plankCount; i++) {
         const along = (i / (plankCount - 1) - 0.5) * (deckLength - 4);
-        bridge.box(5.6, 2.2, span, MAT.wood, [anchor.x + dirX * along, 2.4, anchor.y + dirZ * along], [0, -angle, 0]);
+        // Road-flush deck. At the old y 3.1 the horde walked UNDER the planks:
+        // only their heads showed above the timber. The deck top is 0.8 here,
+        // just above the water (0.3) and level with the road surface.
+        bridge.box(5.6, 0.7, span, deckMat, [anchor.x + deckX * along, 0.45, anchor.y + deckZ * along], [0, -deckAngle, 0]);
       }
       for (const side of [-1, 1]) {
         // Stringers run the whole span; they are what makes the deck read as
-        // a bridge rather than a raft of floating boards.
-        bridge.box(deckLength, 3.4, 3.2, MAT.woodDark, [anchor.x + nx * side * (span * 0.34), 1.0, anchor.y + ny * side * (span * 0.34)], [0, -angle, 0]);
-        // Top rail + posts on both edges.
-        bridge.box(deckLength + 2, 2.2, 2.8, MAT.woodDark, [anchor.x + nx * side * (span / 2), 8.6, anchor.y + ny * side * (span / 2)], [0, -angle, 0]);
-        bridge.box(deckLength + 2, 1.6, 2.2, MAT.woodDark, [anchor.x + nx * side * (span / 2), 4.6, anchor.y + ny * side * (span / 2)], [0, -angle, 0]);
+        // a bridge rather than a raft of floating boards. They sit UNDER the
+        // planks now, not above the walkers.
+        bridge.box(deckLength, 0.9, 3.2, MAT.woodDark, [anchor.x + crossX * side * (span * 0.34), 0.05, anchor.y + crossZ * side * (span * 0.34)], [0, -deckAngle, 0]);
+        // Top rail + posts on both edges, lowered with the deck.
+        bridge.box(deckLength + 2, 2.2, 2.8, MAT.woodDark, [anchor.x + crossX * side * (span / 2), 8.4, anchor.y + crossZ * side * (span / 2)], [0, -deckAngle, 0]);
+        bridge.box(deckLength + 2, 1.6, 2.2, MAT.woodDark, [anchor.x + crossX * side * (span / 2), 4.4, anchor.y + crossZ * side * (span / 2)], [0, -deckAngle, 0]);
         for (let p = -4; p <= 4; p++) {
-          bridge.box(2.2, 8, 2.2, MAT.woodDark, [anchor.x + dirX * p * 10 + nx * side * (span / 2), 4.4, anchor.y + dirZ * p * 10 + ny * side * (span / 2)], [0, -angle, 0]);
+          bridge.box(2.2, 8, 2.2, MAT.woodDark, [anchor.x + deckX * p * 10 + crossX * side * (span / 2), 4.4, anchor.y + deckZ * p * 10 + crossZ * side * (span / 2)], [0, -deckAngle, 0]);
         }
       }
-      // Culée: a stone block under each end, wider than the deck, plus a low
-      // wing wall so the bank does not look cut by a knife.
+      // Culée: a low stone block under each end, wider than the deck, plus a
+      // wing wall so the bank does not look cut by a knife. Kept under the
+      // deck top so it cannot hide a walker at the bridge mouth.
       for (const end of [-1, 1]) {
-        const ax = anchor.x + dirX * end * (BRIDGE_HALF - 3);
-        const az = anchor.y + dirZ * end * (BRIDGE_HALF - 3);
-        bridge.box(12, 8, span + 10, MAT.stone, [ax, 3.2, az], [0, -angle, 0]);
-        bridge.box(4, 5, span + 14, MAT.stoneDark, [ax + dirX * end * 7, 2.2, az + dirZ * end * 7], [0, -angle, 0]);
+        const ax = anchor.x + deckX * end * (BRIDGE_HALF - 3);
+        const az = anchor.y + deckZ * end * (BRIDGE_HALF - 3);
+        bridge.box(10, 0.8, span + 6, MAT.stone, [ax, 0.3, az], [0, -deckAngle, 0]);
+        bridge.box(4, 0.6, span + 10, MAT.stoneDark, [ax + deckX * end * 6, 0.3, az + deckZ * end * 6], [0, -deckAngle, 0]);
       }
       g.add(bridge.build());
-      this.bridgeAnchor = { x: anchor.x, y: anchor.y, angle };
+      this.bridgeAnchor = { x: anchor.x, y: anchor.y, angle: deckAngle };
     }
 
     // No camp roads across the bailey: four spurs meeting at the keep drew a
@@ -723,24 +758,10 @@ export class Scenery {
       g.add(snow);
     }
 
-    // A single, distant ridge closes the horizon. The old mid-distance domes
-    // read as giant green balls behind the trees; the real tree line now sits
-    // in front (see `buildForest`) and only this far ridge peeks above it.
-    const farMat = new THREE.MeshStandardMaterial({ color: chapter === 5 ? 0xc6d4d8 : 0x6e9379, roughness: 1, flatShading: true });
-    const farHills = new GeoBuilder();
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * Math.PI * 2 + 0.1;
-      const r = size * 0.95 + (i % 3) * 90;
-      const h = 120 + (i % 4) * 44;
-      farHills.add(
-        new THREE.SphereGeometry(1, 10, 7),
-        farMat,
-        [size / 2 + Math.cos(a) * r, -h * 0.34, size / 2 + Math.sin(a) * r],
-        [0, a, 0],
-        [260, h, 210],
-      );
-    }
-    g.add(farHills.build(false, false));
+    // No far hills: the smooth domes read as green balls, and angular peaks
+    // read as loose polygons. The tree belt already closes the horizon, and
+    // the fog dissolves the rest.
+
   }
 
   /** CircleGeometry UVs run 0..1 over the disc; scale them to world units. */
@@ -1124,9 +1145,9 @@ export class Scenery {
         );
       }
     };
-    // Three planted rows, tight at the front so the edge reads as a wall of
+    // Two planted rows, tight at the front so the edge reads as a wall of
     // trunks and canopies instead of a dotted line, and sparser behind it
-    // where the far rows are only seen through the first line.
+    // where the far row is only seen through the first line.
     const rows: { offset: number; step: number; scale: number }[] = [
       { offset: -6, step: 64, scale: 0.95 },
       { offset: 52, step: 96, scale: 1.05 },
@@ -1148,23 +1169,9 @@ export class Scenery {
         else broadleaf(x, z, scale, rand() * 6.28);
       }
     }
-    // A canopy-only back row: cheap depth behind the trunks, no extra cost on
-    // the ground and no gaps of bare green between the trees.
-    const backCount = Math.max(40, Math.round((Math.PI * 2 * outer) / 130));
-    for (let i = 0; i < backCount; i++) {
-      const angle = (i / backCount) * Math.PI * 2 + (rand() - 0.5) * 0.05;
-      const radius = outer + (rand() - 0.5) * 34;
-      const x = center + Math.cos(angle) * radius;
-      const z = centerZ + Math.sin(angle) * radius;
-      if (clearOf(x, z)) continue;
-      const s = 1.05 + rand() * 0.3;
-      leafDark.add(
-        new THREE.ConeGeometry((15 + rand() * 5) * s, (46 + rand() * 18) * s, 6),
-        MAT.leavesDark,
-        [x, (48 + rand() * 12) * s, z],
-        [0, rand() * 6.28, 0],
-      );
-    }
+    // No canopy-only back row: with the dark floor gone, its trunks-less cones
+    // floated past the terrain edge and read as the same ugly green spikes the
+    // hills left behind. Two rooted rows plus the thicket are the tree line.
     // Thicket along the inner edge: hides the trunk line and gives the forest
     // a soft, irregular border instead of a fence of bare poles.
     const bushCount = 160;
@@ -1184,46 +1191,10 @@ export class Scenery {
         [w, h, w * 0.8],
       );
     }
-    // A dark, irregular forest floor under the whole belt. Bright meadow grass
-    // between the trunks was what made the first tree line read as a park; one
-    // ring mesh (one draw call) ties the rows into a single mass.
-    const segs = 128;
-    const floorY = 0.18;
-    const floorPos: number[] = [];
-    const floorIdx: number[] = [];
-    for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      const ri = (inner + 4) * (0.94 + rand() * 0.12);
-      const ro = (outer + 40) * (0.95 + rand() * 0.1);
-      floorPos.push(center + Math.cos(a) * ri, floorY, centerZ + Math.sin(a) * ri);
-      floorPos.push(center + Math.cos(a) * ro, floorY, centerZ + Math.sin(a) * ro);
-    }
-    for (let i = 0; i < segs; i++) {
-      const j = (i + 1) % segs;
-      const a = i * 2;
-      const b = i * 2 + 1;
-      const c = j * 2;
-      const d = j * 2 + 1;
-      floorIdx.push(a, c, b, b, c, d);
-    }
-    const floorGeo = new THREE.BufferGeometry();
-    floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(floorPos, 3));
-    floorGeo.setIndex(floorIdx);
-    floorGeo.computeVertexNormals();
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: chapter === 5 ? 0xc9d8dd : chapter === 4 ? 0x6b5733 : 0x2f4a2c,
-      roughness: 1,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -6,
-    });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.receiveShadow = true;
-    floor.renderOrder = -1;
-    this.props.add(floor);
-    // The trunks, leaves, thicket and rocks went into the props builder, which
-    // the caller merges; only the floor above is a mesh of its own.
+    // No dark floor ring under the belt. Its wavy outer edge drew a jagged
+    // green mound above the trees, which is exactly the silhouette the player
+    // kept reporting. The three tree rows and the thicket close the horizon on
+    // their own; the meadow stays continuous under them.
   }
 
   /**

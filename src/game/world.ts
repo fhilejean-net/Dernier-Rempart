@@ -2,12 +2,12 @@ import type { Coin, Enemy, FloatText, Particle, Projectile, Shockwave, SlotRunti
 import type { Game } from './game';
 import { BUILDINGS, SOLDIER_ENGAGE_RADIUS, buildingStats } from '../data/buildings';
 import { ENEMIES } from '../data/enemies';
-import { approachLanes, gateRadius } from '../data/lanes';
+import { approachLanes, gateRadius, laneBridge } from '../data/lanes';
 import { assistGateDirection, resolveBaileyMove } from '../data/bailey';
 import { resolveForestMove } from '../data/forest';
 import { ENEMY_INSET, SPAWN_BOOST_LEAD, offscreenSpeedBoost, terrainHalfExtent } from '../data/spawn-visibility';
 import { CHAPTERS } from '../data/chapters';
-import { laneTarget } from './lane-follow';
+import { laneClamp, laneTarget } from './lane-follow';
 import {
   BOSS_ATTACK_INTERVAL,
   BOSS_CONE_HALF_ANGLE,
@@ -226,7 +226,9 @@ export function updateHero(g: Game, dt: number): void {
   h.moving = moving;
   // Frenzy also moves faster: at 25 kills the king becomes a storm, which is
   // what makes staying in the horde instead of kiting worth doing.
-  const speedMult = (1 + g.buffPower('speed') + heroBuff(g, 'speed')) * (g.frenzy > 0 ? 1.18 : 1);
+  const speedMult =
+    (1 + g.buffPower('speed') + heroBuff(g, 'speed') + 0.06 * g.cardPower('speed')) *
+    (g.frenzy > 0 ? 1.18 : 1);
   const targetVx = axis.x * h.speed * speedMult;
   const targetVy = axis.y * h.speed * speedMult;
   // Short acceleration, quicker stop: the king has weight, but the stick
@@ -330,8 +332,16 @@ export function updateHero(g: Game, dt: number): void {
   }
 
   // Regen and environmental healing.
-  const regen = h.regen * (1 + g.buffPower('damage') * 0);
+  const regen = h.regen + 1.2 * g.cardPower('regen');
   if (h.hp > 0 && h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + regen * dt);
+  // Ward cards rebuild a shield on their own clock. The shield is real: the
+  // same pool `damageHero` drains, so it absorbs enemy blows.
+  const ward = g.cardPower('ward');
+  if (ward > 0 && h.hp > 0 && g.shield <= 0 && g.shieldTimer <= 0) {
+    g.shield = 45 * ward;
+    g.shieldTimer = 12;
+    spawnShock(g, h.x, h.y, 46, '#9fe3ff', 2, 0.3);
+  }
   if (g.downTimer > 0) return;
   if (h.hp <= 0) {
     g.downHero();
@@ -341,7 +351,7 @@ export function updateHero(g: Game, dt: number): void {
   // Auto attack.
   h.attackCd -= dt;
   if (h.attackCd > 0) return;
-  const range = h.range;
+  const range = h.range * (1 + 0.12 * g.cardPower('range'));
   const candidates = g.spatial.query(h.x, h.y, range);
   if (!candidates.length) return;
   let closest: Enemy | null = null;
@@ -385,16 +395,29 @@ export function updateHero(g: Game, dt: number): void {
   if (g.tutorialStep === 2 && g.combo > 0) g.tutorialCoin();
 }
 
+/** Crit chance and multiplier, including the Hawk Eye cards. */
+function critProfile(g: Game): { chance: number; damage: number } {
+  const stacks = g.cardPower('crit');
+  return {
+    chance: Math.min(0.9, g.hero.crit + 0.1 * stacks),
+    damage: g.derived.critDamage + 0.25 * stacks,
+  };
+}
+
 export function heroDamage(g: Game, mult = 1): number {
   let dmg = g.hero.damage * mult * (1 + g.buffPower('damage') + heroBuff(g, 'damage')) * (1 + 0.25 * g.cardPower('damage')) * g.derived.skillDamage;
-  if (Math.random() < g.hero.crit) dmg *= g.derived.critDamage;
+  const crit = critProfile(g);
+  if (Math.random() < crit.chance) dmg *= crit.damage;
   return dmg;
 }
 
 function hitByHero(g: Game, e: Enemy, mult: number): void {
   let dmg = g.hero.damage * mult * (1 + g.buffPower('damage') + heroBuff(g, 'damage')) * (1 + 0.25 * g.cardPower('damage'));
-  const crit = Math.random() < g.hero.crit;
-  if (crit) dmg *= g.derived.critDamage;
+  const crit = critProfile(g);
+  const isCrit = Math.random() < crit.chance;
+  if (isCrit) dmg *= crit.damage;
+  const execution = g.cardPower('execution');
+  if (execution > 0 && e.hp < e.maxHp * 0.4) dmg *= 1 + 0.35 * execution;
   if (e.boss) dmg *= g.derived.bossMult;
   // A real shove: the enemy is pushed off its line, which buys the player a
   // step and makes each sword hit read as weight instead of a damage tick.
@@ -404,7 +427,7 @@ function hitByHero(g: Game, e: Enemy, mult: number): void {
   const push = e.boss ? 18 : e.def.behavior === 'tank' ? 34 : 64;
   e.kbx += (dx / d) * push;
   e.kby += (dy / d) * push;
-  damageEnemy(g, e, dmg, crit, 'hero');
+  damageEnemy(g, e, dmg, isCrit, 'hero');
   // Loot bursts out of the enemy on impact: the ad's constant micro-reward,
   // and the reason the purse never sits still while the player is fighting.
   if (Math.random() < 0.52) spawnCoinBurst(g, e.x, e.y, 1.2 + g.wave * 0.18, 1);
@@ -423,6 +446,29 @@ export function damageEnemy(g: Game, e: Enemy, dmg: number, crit: boolean, sourc
   let final = Math.max(1, Math.round(dmg));
   // G3 — a boss that just committed to a heavy attack is exposed.
   if ((e.vulnerable ?? 0) > 0) final = Math.round(final * BOSS_VULNERABLE_MULT);
+  // Wide Blow: the direct hit splashes onto close bodies. The splash is a
+  // 'skill' hit, so it cannot splash again (no recursion storm).
+  const cleave = g.cardPower('cleave');
+  if (source === 'hero' && cleave > 0 && !e.pit) {
+    const splash = g.spatial.query(e.x, e.y, 84).filter((other) => other !== e && other.alive).slice(0, cleave);
+    for (const other of splash) {
+      spawnShock(g, other.x, other.y, 22, '#ffd8a8', 2, 0.16);
+      damageEnemy(g, other, final * 0.35, false, 'skill');
+    }
+  }
+  // Frost Breath: the hero's own hits chill the target.
+  if (source === 'hero') {
+    const frost = g.cardPower('frost');
+    if (frost > 0) {
+      e.slowPct = Math.max(e.slowPct, Math.min(0.55, 0.25 + 0.05 * (frost - 1)));
+      e.slowT = Math.max(e.slowT, 2);
+    }
+    // Bloodthirst heals on real damage dealt, so a huge crit is a real heal.
+    const steal = g.cardPower('lifesteal');
+    if (steal > 0 && g.hero.hp > 0) {
+      g.hero.hp = Math.min(g.hero.maxHp, g.hero.hp + final * 0.03 * steal);
+    }
+  }
   e.hp -= final;
   e.hitFlash = 0.16;
   g.doDamage(final, e.x, e.y - e.radius - 6, crit, source === 'hero' ? '#fff3c4' : source === 'tower' ? '#ffd8a8' : '#cdefff');
@@ -498,7 +544,9 @@ export function damageHero(g: Game, dmg: number): void {
   if (h.hp <= 0 || g.downTimer > 0) return;
   // Dodge i-frames: the roll is a real defensive option, not just a dash.
   if (g.invuln > 0) return;
-  let remaining = dmg;
+  // Stone Skin: a flat cut on every blow, before the shield absorbs it.
+  const armor = g.cardPower('armor');
+  let remaining = armor > 0 ? dmg * Math.max(0.4, 1 - 0.08 * armor) : dmg;
   if (g.shield > 0) {
     const absorbed = Math.min(g.shield, remaining);
     g.shield -= absorbed;
@@ -506,6 +554,12 @@ export function damageHero(g: Game, dmg: number): void {
     if (absorbed > 0) spawnText(g, h.x, h.y - 48, `-${Math.round(absorbed)}`, '#9fe3ff', 13);
   }
   if (remaining <= 0) return;
+  // Iron Thorns: the pack that jumps the king takes a share of his attack.
+  const thorns = g.cardPower('thorns');
+  if (thorns > 0) {
+    const near = g.spatial.query(h.x, h.y, 118);
+    for (const enemy of near) damageEnemy(g, enemy, h.damage * 0.2 * thorns, false, 'skill');
+  }
   h.hp -= remaining;
   h.hitFlash = 0.25;
   g.shake = Math.max(g.shake, 3);
@@ -924,6 +978,10 @@ function updateEnemies(g: Game, dt: number): void {
       // walk is ~30 s (see test/spawn-visibility.test.ts, which gates the 1×
       // upper bound).
       speed *= offscreenSpeedBoost(Math.hypot(e.x - hero.x, e.y - hero.y), g.visibleRadius, SPAWN_BOOST_LEAD);
+      if (e.chargeT && e.chargeT > 0) {
+        speed *= 2;
+        e.chargeT -= dt;
+      }
       if (e.def.behavior === 'kamikaze' && dist < 190) speed *= 1.6;
       e.x += (dx / dist) * speed * dt;
       e.y += (dy / dist) * speed * dt;
@@ -933,6 +991,23 @@ function updateEnemies(g: Game, dt: number): void {
       e.kby *= 1 - dt * 6;
       e.x += e.kbx * dt;
       e.y += e.kby * dt;
+    }
+    // The road is a rail, not a suggestion: a shoved or detached walker is
+    // held inside the shoulder so it cannot march across the field. A unit
+    // that left the lane to attack a blocking building is exempt on purpose.
+    if (followingLane && e.lane >= 0 && e.lane < lanes.length) {
+      const lane = lanes[e.lane];
+      // The bridge deck is only `width + 16` wide; a 52-unit shoulder would
+      // let a shoved walker stand through the rails over the water. Hold the
+      // column to the deck half-width, but only on the deck itself: the far
+      // camp keeps its normal shoulder, or the first frame would snap a
+      // just-spawned body 24 units onto the road.
+      const bridge = laneBridge(lane);
+      const nearBridge = bridge ? Math.hypot(e.x - bridge.x, e.y - bridge.y) < 90 : false;
+      const rail = nearBridge ? 20 : lane.width * 0.5 + 22;
+      const held = laneClamp(e.x, e.y, lane.points, rail);
+      e.x = held.x;
+      e.y = held.y;
     }
     // Separation keeps hordes readable instead of one giant blob.
     const neighbors = g.spatial.query(e.x, e.y, e.radius + 18);

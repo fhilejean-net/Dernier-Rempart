@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { approachLanes, gateRadius } from '../src/data/lanes';
+import { FOREST_DEPTH, forestInnerRadius } from '../src/data/forest';
 import {
   SUPPORTED_VIEWPORTS,
   SUPPORTED_ZOOMS,
@@ -125,16 +126,23 @@ describe('I2 — apparition hors du champ de vision', () => {
     }
   });
 
-  it('vague 1 : les éclaireurs chargent, la marche reste ≥ 9 s hors champ', () => {
-    // Accroche (session du 8 décembre): the first kill must land inside 30 s
-    // when the player taps "Lancer maintenant" right after the first purchase.
-    // The ring is unchanged — the three bandits are scouts and charge it — so
-    // wave 1's in-field time drops from 27 s to ~9 s on purpose. The floor
-    // stays at 9 s, which still fails if a spawn is ever clamped back to the
-    // village edge (1 170 u gave 7 s at this pace).
-    const radius = visibleGroundRadius(1280, 720, 1);
-    for (const seconds of walkSeconds(1, radius)) {
-      expect(seconds, `${seconds.toFixed(1)} s de charge`).toBeGreaterThanOrEqual(9);
+  it('vague 1 : les éclaireurs sortent de la forêt, plus près que le camp', () => {
+    // The forest is now a hard wall: the king cannot run out to a far camp.
+    // Wave 1 is the opening exception — its scouts start deep in the outer
+    // belt, beyond the reference view, and charge the tree line, so the first
+    // kill fits the 30 s gate without a visible pop.
+
+    const worldSize = 1600;
+    const world = { worldSize, keepX: KEEP.x, keepY: KEEP.y, dungeon: 1 };
+    const inner = forestInnerRadius(world);
+    const lanes = approachLanes(worldSize, KEEP.x, KEEP.y, 1);
+    for (const lane of lanes) {
+      const entry = lane.points.find((p) => Math.hypot(p.x - worldSize / 2, p.y - worldSize / 2) <= inner + FOREST_DEPTH - 20);
+      expect(entry, 'chaque route traverse la lisière').toBeTruthy();
+      const fromCentre = Math.hypot(entry!.x - worldSize / 2, entry!.y - worldSize / 2);
+      expect(fromCentre, `${lane.id} : entrée à ${fromCentre.toFixed(0)} u`).toBeLessThan(inner + FOREST_DEPTH);
+      expect(fromCentre, `${lane.id} : entrée trop près de la lisière`).toBeGreaterThan(inner + 200);
+      expect(Math.hypot(entry!.x - KEEP.x, entry!.y - KEEP.y)).toBeGreaterThan(gateRadius(worldSize, 1) + 100);
     }
   });
 

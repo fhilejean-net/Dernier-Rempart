@@ -1,4 +1,4 @@
-import type { ApproachLane } from '../data/lanes';
+import type { ApproachLane, LanePoint } from '../data/lanes';
 
 /**
  * C3 — following an invasion road.
@@ -24,6 +24,15 @@ export interface LaneWalker {
 const PROGRESS = 18;
 /** Seconds without progress before the walker is put back on the road. */
 const STUCK_LIMIT = 1.5;
+/**
+ * How far ahead on the polyline the walker aims.
+ *
+ * Aiming at the next node let a pushed enemy walk in a straight line from
+ * wherever it landed to that node: across the inside of a bend, i.e. through
+ * the field. A longer lookahead, anchored on the projection of the body onto
+ * the road, keeps the walk on the ribbon.
+ */
+const LOOKAHEAD = 84;
 
 function projectOnSegment(x: number, y: number, a: { x: number; y: number }, b: { x: number; y: number }): { t: number; px: number; py: number } {
   const abx = b.x - a.x;
@@ -32,6 +41,54 @@ function projectOnSegment(x: number, y: number, a: { x: number; y: number }, b: 
   const t = length2 > 0.0001 ? ((x - a.x) * abx + (y - a.y) * aby) / length2 : 0;
   const clamped = Math.max(0, Math.min(1, t));
   return { t, px: a.x + abx * clamped, py: a.y + aby * clamped };
+}
+
+/** Nearest point on a polyline, with the distance to it. */
+export function nearestOnLane(x: number, y: number, points: LanePoint[]): { x: number; y: number; distance: number } {
+  let best = { x, y, distance: Infinity };
+  for (let i = 0; i < points.length - 1; i++) {
+    const projection = projectOnSegment(x, y, points[i], points[i + 1]);
+    const distance = Math.hypot(x - projection.px, y - projection.py);
+    if (distance < best.distance) best = { x: projection.px, y: projection.py, distance };
+  }
+  return best;
+}
+
+/**
+ * Keep a walker inside the road shoulder. The horde may be shoved by a hero
+ * hit, a crowd or a charge; without this rail it walks the rest of the way on
+ * a diagonal through the field.
+ */
+export function laneClamp(x: number, y: number, points: LanePoint[], limit: number): { x: number; y: number } {
+  const nearest = nearestOnLane(x, y, points);
+  if (nearest.distance <= limit || nearest.distance < 0.001) return { x, y };
+  // A body nowhere near its lane is not a shoved walker: it belongs to a
+  // summon, a debug teleport or an old save. Snapping it would teleport it
+  // across the map; leave it alone and let its own steering decide.
+  if (nearest.distance > limit * 6) return { x, y };
+  const dx = x - nearest.x;
+  const dy = y - nearest.y;
+  return {
+    x: nearest.x + (dx / nearest.distance) * limit,
+    y: nearest.y + (dy / nearest.distance) * limit,
+  };
+}
+
+/** Point `ahead` units further along the polyline from a segment index. */
+function lookaheadPoint(points: LanePoint[], step: number, start: { x: number; y: number }, ahead: number): LanePoint {
+  let left = ahead;
+  let from = start;
+  for (let i = step + 1; i < points.length; i++) {
+    const to = points[i];
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    if (length >= left) {
+      const t = left / length;
+      return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+    }
+    left -= length;
+    from = to;
+  }
+  return points[points.length - 1];
 }
 
 /**
@@ -75,15 +132,15 @@ export function laneTarget(walker: LaneWalker, lanes: ApproachLane[], dt: number
     }
   }
 
-  return { x: points[walker.laneStep].x, y: points[walker.laneStep].y };
+  // Aim along the road, from where the body actually is: the returned point
+  // is always ON the lane, so the body cannot cut a corner through the field.
+  const a = points[walker.laneStep];
+  const b = points[walker.laneStep + 1];
+  const projection = projectOnSegment(walker.x, walker.y, a, b);
+  return lookaheadPoint(points, walker.laneStep, { x: projection.px, y: projection.py }, LOOKAHEAD);
 }
 
 /** Distance from a point to a lane polyline; used by the regression test. */
 export function distanceToLane(x: number, y: number, lane: ApproachLane): number {
-  let best = Infinity;
-  for (let i = 0; i < lane.points.length - 1; i++) {
-    const projection = projectOnSegment(x, y, lane.points[i], lane.points[i + 1]);
-    best = Math.min(best, Math.hypot(x - projection.px, y - projection.py));
-  }
-  return best;
+  return nearestOnLane(x, y, lane.points).distance;
 }

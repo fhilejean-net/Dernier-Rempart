@@ -322,6 +322,8 @@ export interface Enemy {
   pit?: boolean;
   /** E8.1: seconds spent blocked by a building across the lane. */
   blockT?: number;
+  /** Opening scouts sprint out of the belt for these seconds (wave 1 only). */
+  chargeT?: number;
   /** G3: 0..2, recomputed from HP; changes speed, adds and attacks. */
   bossPhase?: number;
   /** G3: seconds left on the current red ground telegraph. */
@@ -441,13 +443,41 @@ export interface ChestDrop {
 
 export type Phase = 'menu' | 'prep' | 'wave' | 'summary' | 'reward' | 'defeat' | 'victory';
 
-export type CardId = 'damage' | 'rate' | 'lightning' | 'aura' | 'magnet';
+/**
+ * A power offered after a level-up. The catalogue lives in
+ * `data/level-cards`; the id is the key `Game.cardPower` counts.
+ */
+export type CardId =
+  | 'damage'
+  | 'rate'
+  | 'crit'
+  | 'execution'
+  | 'cleave'
+  | 'lightning'
+  | 'aura'
+  | 'frost'
+  | 'armor'
+  | 'thorns'
+  | 'regen'
+  | 'ward'
+  | 'lifesteal'
+  | 'killHeal'
+  | 'magnet'
+  | 'greed'
+  | 'scholar'
+  | 'range'
+  | 'dash'
+  | 'frenzy'
+  | 'speed';
+
+export type CardKind = 'attack' | 'defense' | 'utility';
 
 export interface LevelCard {
   id: CardId;
   name: L10n;
   desc: L10n;
   icon: string;
+  kind: CardKind;
 }
 
 export type BuffKind = 'damage' | 'coin' | 'speed' | 'magnet';

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GeoBuilder, MAT, addCrenellations, addFlag, addTorch, markShadows } from './materials';
+import { GeoBuilder, MAT, addCrenellations, addCrown, addFlag, addTorch, markShadows } from './materials';
 import { baileyTowerHeight, baileyWallRadius } from '../../data/bailey';
 import { clampRampart, rampartDesign } from '../../data/rampart';
 
@@ -177,9 +177,11 @@ export function rampartModel(
         b.cylinder(7 + (rampart - 1) * 0.3, towerR, towerH, material, [x, towerH / 2, z], 10);
         b.cylinder(towerR + 1, towerR - 1, 3, cap, [x, towerH + 1, z], 10);
         if (stone) {
-          addCrenellations(b, x, towerH + 3, z, 20 + (rampart - 1), 5, cap, 3);
+          // A ring, not a straight row: loose boxes across a round tower top
+          // floated above the masonry from the game camera.
+          addCrown(b, x, towerH + 5, z, towerR + 0.4, cap, 9, 4.4);
           // A forged crest, not a spire: the height cap belongs to the keep.
-          if (fortress) b.box(6, 2.2, 6, MAT.ironDark, [x, towerH + 4, z]);
+          if (fortress) b.box(6, 2.2, 6, MAT.ironDark, [x, towerH + 5.5, z]);
         } else {
           b.cone(9, 9, thatchDark, [x, towerH + 5, z], 8);
           b.cylinder(0.5, 0.8, 4, MAT.ironDark, [x, towerH + 10, z], 5);
@@ -219,7 +221,8 @@ export function rampartModel(
       b.box(pierW, gateH, pierD, material, [x, gateH / 2 + 3, z], [0, -gate - Math.PI / 2, 0]);
       b.box(pierW + 4, 2.6, pierD + 4, cap, [x, gateH + 4.4, z], [0, -gate - Math.PI / 2, 0]);
       if (stone) {
-        addCrenellations(b, x, gateH + 6, z, pierW + 2, pierD + 2, cap, 3);
+        // The pier keeps a clean cap. Its crenellations used to be 18-unit
+        // deep slabs laid across the top, which read as loose rectangles.
         if (walkway) b.cone(pierW * 0.52, 7, fortress ? MAT.ironDark : MAT.tile, [x, gateH + 10, z], 8);
       } else {
         b.cone(pierW * 0.5, 7, thatchDark, [x, gateH + 10, z], 8);
@@ -230,8 +233,16 @@ export function rampartModel(
     if (state !== 'ruin') {
       b.box(gateWidth * 2 + pierW, 7, pierD, material, [gx, gateH + 6.5, gz], [0, -gate - Math.PI / 2, 0]);
       b.box(gateWidth * 2 + pierW + 4, 2.4, pierD + 4, cap, [gx, gateH + 11.2, gz], [0, -gate - Math.PI / 2, 0]);
-      b.box(gateWidth * 2 + pierW - 4, 4, 5, cap, [gx, gateH + 12.8, gz], [0, -gate - Math.PI / 2, 0]);
-      addCrenellations(b, gx, gateH + 14, gz, gateWidth * 1.3, pierD + 2, cap, 4);
+      // A real parapet on both long edges of the walkway, merlons turned with
+      // the gate. The old single axis-aligned row of four deep boxes sat over
+      // the passage and read as four loose rectangles above the posts.
+      const parapetW = gateWidth * 2 + pierW + 2;
+      for (const side of [-1, 1]) {
+        const px = gx + Math.cos(gate) * side * (pierD / 2 + 1.4);
+        const pz = gz + Math.sin(gate) * side * (pierD / 2 + 1.4);
+        b.box(parapetW, 5, 3, cap, [px, gateH + 14.9, pz], [0, -gate - Math.PI / 2, 0]);
+        addCrenellations(b, px, gateH + 19.9, pz, parapetW, 3, cap, 8, gate + Math.PI / 2);
+      }
     }
     // Raised portcullis: a visible iron grid parked in the lintel, so the
     // passage below is open and the mechanism above is readable.
@@ -255,7 +266,7 @@ export function rampartModel(
   const bastionR = 16 + (rampart - 1) * 0.6;
   b.cylinder(13 + (rampart - 1) * 0.6, bastionR, bastionH, material, [bx, bastionH / 2, bz], 12);
   b.cylinder(bastionR + 1, bastionR - 3, 4, cap, [bx, bastionH + 2, bz], 12);
-  addCrenellations(b, bx, bastionH + 6, bz, 31 + (rampart - 1), 7, cap, 5);
+  addCrown(b, bx, bastionH + 6.5, bz, bastionR + 0.4, cap, 13, 4.6);
   if (walkway) {
     b.cone(18, 6, fortress ? MAT.ironDark : MAT.tile, [bx, bastionH + 10, bz], 10);
   }

@@ -1986,6 +1986,19 @@ body.tier-studio .debug-version {
   background: radial-gradient(circle at 35% 30%, #ffe9a6, #c9973a 70%);
   color: #2a1d0b;
 }
+.level-card-kind {
+  font: 700 9.5px/1 var(--ui, sans-serif);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a9bccb;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 3px 7px;
+  opacity: 0.9;
+}
+.level-card-kind[data-kind="attack"] { color: #ffb27a; }
+.level-card-kind[data-kind="defense"] { color: #8fd0ff; }
+.level-card-kind[data-kind="utility"] { color: #c8e6a0; }
 .level-card-name { font: 700 15px/1.15 var(--title, serif); letter-spacing: 0.01em; }
 .level-card-desc { font: 500 11.5px/1.35 var(--ui, sans-serif); color: #c9d6df; }
 .level-card-key {

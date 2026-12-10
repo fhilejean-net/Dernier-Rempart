@@ -1,12 +1,13 @@
-import { approachLanes, distanceToLanes, gateRadius, nearestPointOnLanes, type ApproachLane } from './lanes';
+import { approachLanes, distanceToLanes, gateRadius, type ApproachLane } from './lanes';
 
 /**
- * The forest that rings the battlefield and swallows every invasion road.
+ * The forest that rings the battlefield. Its inner tree line is the edge of the
+ * playable field.
  *
- * The horde musters far outside the camera, walks the road through this belt
- * and emerges from the trees. The player sees a real tree line instead of the
- * old smooth green domes, and the same belt is a hard boundary: the king may
- * follow a road through the forest, never step into the trees.
+ * The horde musters beyond the trees, walks the road through this belt and
+ * steps out of the forest at the inner line. The player sees a real tree line
+ * instead of the old smooth green domes, and the belt is a hard boundary: no
+ * road carries the king into the trees, and the enemy spawn stays unreachable.
  */
 export interface ForestWorld {
   worldSize: number;
@@ -27,7 +28,7 @@ export const FOREST_DEPTH = 340;
  * crosses to reach the road keeps the opening loop intact.
  */
 export const FOREST_RIM_OUTSET = 350;
-/** Half-width of the walkable clearing cut for each road, in world units. */
+/** Half-width of the clearing cut for each road, in world units. */
 export const FOREST_CORRIDOR = 48;
 /** Trees stay this far from a road centreline (corridor + shoulder). */
 export const FOREST_TREE_CLEAR = FOREST_CORRIDOR + 10;
@@ -72,22 +73,29 @@ export function forestOuterRadius(world: ForestWorld): number {
   return forestInnerRadius(world) + FOREST_DEPTH;
 }
 
-/** True when a point lies beyond the tree line, away from every road. */
-export function insideForest(x: number, y: number, world: ForestWorld): boolean {
+/**
+ * True when a point lies inside the tree mass.
+ *
+ * `roadsAreOpen` is for the scenery: the forest keeps a clearing over every
+ * road so the horde can walk out of the trees. The player never gets that
+ * exemption — `resolveForestMove` stops the king at the tree line.
+ */
+export function insideForest(x: number, y: number, world: ForestWorld, roadsAreOpen = true): boolean {
   const c = forestCenter(world);
   const distance = Math.hypot(x - c.x, y - c.y);
   if (distance <= forestInnerRadius(world)) return false;
+  if (!roadsAreOpen) return true;
   return distanceToLanes(x, y, forestLanes(world)) > FOREST_CORRIDOR;
 }
 
 /**
- * Keep a body on the village side of the tree line, except in the road
- * clearings. The radial clamp preserves the tangential part of the step (the
- * same slide as the bailey wall), so a diagonal run along the trees keeps
- * moving instead of freezing against an invisible corner.
+ * Keep the player on the meadow side of the trees.
  *
- * A body that is already deep in the forest (an old save, a debug teleport)
- * is pushed to the nearest road clearing rather than across the whole belt.
+ * The clamp is radial and keeps the tangential part of the step (the same
+ * slide as the bailey wall), so a run along the tree line keeps moving instead
+ * of freezing against an invisible corner. The road clearing is for the enemy
+ * column, not a corridor for the king: nothing on the field leads him to the
+ * spawn.
  */
 export function resolveForestMove(
   x: number,
@@ -97,30 +105,17 @@ export function resolveForestMove(
   world: ForestWorld,
   bodyRadius: number,
 ): { x: number; y: number } {
-  if (!insideForest(x, y, world)) return { x, y };
-  const center = forestCenter(world);
-  const cx = center.x;
-  const cy = center.y;
+  const c = forestCenter(world);
+  const cx = c.x;
+  const cy = c.y;
+  const distance = Math.max(0.001, Math.hypot(x - cx, y - cy));
   const inner = Math.max(40, forestInnerRadius(world) - bodyRadius);
-  const prevDistance = Math.hypot(prevX - cx, prevY - cy);
-  if (prevDistance <= inner + 0.5) {
-    const dx = x - cx;
-    const dy = y - cy;
-    const distance = Math.max(0.001, Math.hypot(dx, dy));
-    const tx = -dy / distance;
-    const ty = dx / distance;
-    const along = (x - prevX) * tx + (y - prevY) * ty;
-    const angle = Math.atan2(dy, dx) + along / inner;
-    return { x: cx + Math.cos(angle) * inner, y: cy + Math.sin(angle) * inner };
-  }
-  // Already out in the woods: hug the nearest road instead of teleporting home.
-  const nearest = nearestPointOnLanes(x, y, forestLanes(world));
-  if (nearest.distance <= FOREST_CORRIDOR) return { x, y };
-  const dx = x - nearest.x;
-  const dy = y - nearest.y;
-  const distance = Math.max(0.001, Math.hypot(dx, dy));
-  return {
-    x: nearest.x + (dx / distance) * FOREST_CORRIDOR,
-    y: nearest.y + (dy / distance) * FOREST_CORRIDOR,
-  };
+  if (distance <= inner) return { x, y };
+  const dx = x - cx;
+  const dy = y - cy;
+  const tx = -dy / distance;
+  const ty = dx / distance;
+  const along = (x - prevX) * tx + (y - prevY) * ty;
+  const angle = Math.atan2(dy, dx) + along / inner;
+  return { x: cx + Math.cos(angle) * inner, y: cy + Math.sin(angle) * inner };
 }

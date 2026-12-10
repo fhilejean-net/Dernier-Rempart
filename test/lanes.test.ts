@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { approachLanes, distanceToLanes, gateAngles, laneBridge, laneDirect, laneLength } from '../src/data/lanes';
 import { ENEMIES } from '../src/data/enemies';
-import { distanceToLane, laneTarget, type LaneWalker } from '../src/game/lane-follow';
+import { distanceToLane, laneClamp, laneTarget, type LaneWalker } from '../src/game/lane-follow';
 
 /**
  * C3 — a road is only a road if every walker reaches the gate.
@@ -175,6 +175,32 @@ describe('suivi des routes', () => {
     }
     const arrived = walkers.filter((walker) => walker.laneStep > LANES[walker.lane].points.length - 2).length;
     expect(arrived, 'toute la foule doit avoir atteint la porte').toBe(walkers.length);
+  });
+
+  it('la cible de marche reste sur la route, même après un recul', () => {
+    const lane = LANES[1];
+    for (const spot of [2, 5, 9, 14]) {
+      const walker: LaneWalker = {
+        x: lane.points[spot].x + 34,
+        y: lane.points[spot].y - 28,
+        lane: 1,
+        laneStep: spot,
+      };
+      const target = laneTarget(walker, LANES, DT);
+      expect(target, `nœud ${spot}`).toBeTruthy();
+      expect(distanceToLane(target!.x, target!.y, lane), `nœud ${spot} : la cible est sur le ruban`).toBeLessThan(1);
+    }
+  });
+
+  it('un ennemi poussé hors de la route est retenu dans l’accotement', () => {
+    const lane = LANES[2];
+    const limit = lane.width / 2 + 22;
+    const pushed = { x: lane.points[6].x + 260, y: lane.points[6].y - 40 };
+    const held = laneClamp(pushed.x, pushed.y, lane.points, limit);
+    expect(distanceToLane(held.x, held.y, lane), 'jamais plus loin que l’accotement').toBeLessThanOrEqual(limit + 0.01);
+    // A body already on the ribbon is untouched.
+    const onRoad = { x: lane.points[6].x, y: lane.points[6].y };
+    expect(laneClamp(onRoad.x, onRoad.y, lane.points, limit)).toEqual(onRoad);
   });
 
   it('un ennemi bloqué est recalé sur la route', () => {

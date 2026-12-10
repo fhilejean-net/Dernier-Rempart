@@ -324,10 +324,37 @@ export function addTorch(b: GeoBuilder, x: number, z: number, ground = 0): void 
   b.add(new THREE.TorusGeometry(3.4, 0.6, 4, 8), MAT.ironDark, [x, ground + 11.5, z], [Math.PI / 2, 0, 0]);
 }
 
-export function addCrenellations(b: GeoBuilder, x: number, y: number, z: number, width: number, depth: number, material = MAT.stone, count = 5): void {
+export function addCrenellations(
+  b: GeoBuilder,
+  x: number,
+  y: number,
+  z: number,
+  width: number,
+  depth: number,
+  material = MAT.stone,
+  count = 5,
+  rotation = 0,
+): void {
   const step = width / count;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
   for (let i = 0; i < count; i++) {
-    b.box(step * 0.55, 5, depth, material, [x - width / 2 + step * (i + 0.5), y, z]);
+    const along = -width / 2 + step * (i + 0.5);
+    b.box(step * 0.55, 5, depth, material, [x + cos * along, y, z + sin * along], [0, -rotation, 0]);
+  }
+}
+
+/**
+ * Merlons around a round tower top.
+ *
+ * A straight row of boxes across a cylinder hangs in the air at both ends and
+ * reads as loose rectangles from the game camera. This ring follows the wall
+ * it crowns.
+ */
+export function addCrown(b: GeoBuilder, x: number, y: number, z: number, radius: number, material = MAT.stone, count = 9, width = 4.6): void {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    b.box(3.4, 5, width, material, [x + Math.cos(a) * radius, y, z + Math.sin(a) * radius], [0, -a, 0]);
   }
 }
 

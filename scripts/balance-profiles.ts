@@ -160,7 +160,7 @@ function makeHost(getGame: () => import('../src/game/game').Game | null): GameHo
     showCards: (cards: LevelCard[], pick: (id: CardId) => void) => {
       // A real player picks the damage card when it is offered; otherwise the
       // first card. Deterministic, and the same choice for the three profiles.
-      const order: CardId[] = ['damage', 'rate', 'lightning', 'aura', 'magnet'];
+      const order: CardId[] = ['damage', 'rate', 'crit', 'lightning', 'cleave', 'aura', 'execution', 'frost', 'armor', 'regen', 'lifesteal', 'ward', 'thorns', 'killHeal', 'magnet', 'greed', 'scholar', 'range', 'dash', 'frenzy', 'speed'];
       const choice = order.find((id) => cards.some((card) => card.id === id)) ?? cards[0].id;
       pick(choice);
     },

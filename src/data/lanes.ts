@@ -337,6 +337,28 @@ export function laneBridge(lane: ApproachLane): LanePoint | null {
   return best;
 }
 
+/**
+ * Bearing of the road where it passes a point.
+ *
+ * A bridge deck must run along the road that crosses it, not along the radial
+ * axis of the gate: the road wanders, and a deck built on the radial met the
+ * road at a corner instead of at its end.
+ */
+export function laneTangentAt(lane: ApproachLane, point: LanePoint): number {
+  let bestIndex = 0;
+  let best = Infinity;
+  lane.points.forEach((candidate, index) => {
+    const distance = (candidate.x - point.x) ** 2 + (candidate.y - point.y) ** 2;
+    if (distance < best) {
+      best = distance;
+      bestIndex = index;
+    }
+  });
+  const a = lane.points[Math.max(0, bestIndex - 1)];
+  const b = lane.points[Math.min(lane.points.length - 1, bestIndex + 1)];
+  return Math.atan2(b.y - a.y, b.x - a.x);
+}
+
 /** Distance from a point to a segment, used to keep props off the roads. */
 export function pointToSegment(x: number, y: number, a: LanePoint, b: LanePoint): number {
   const vx = b.x - a.x;

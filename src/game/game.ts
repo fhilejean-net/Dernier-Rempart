@@ -23,7 +23,9 @@ import { CHAPTERS, chapterOf } from '../data/chapters';
 import { HEROES } from '../data/heroes';
 import { ENEMIES, enemyScale } from '../data/enemies';
 import { approachLanes, distanceToLanes, GATE_GUARD_KIND, gateAngles, gateGuardPoints, gateRadius } from '../data/lanes';
+import { FOREST_DEPTH, forestInnerRadius } from '../data/forest';
 import { RAMPART_YARD_RADIUS, clampRampart, rampartHpMult, rampartName, rampartUpgradeCost } from '../data/rampart';
+import { CARD_BY_ID, dealCards } from '../data/level-cards';
 import { castSkill, updateSkillEffects } from './skills';
 import { pick, t } from '../data/i18n';
 import { audio } from '../core/audio';
@@ -152,6 +154,8 @@ export class Game {
   tutorialStep = 0;
   /** Cards chosen this chapter: they last until the chapter ends. */
   cards: CardId[] = [];
+  /** Shuffled deck: every power comes up once before any repeats. */
+  cardBag: CardId[] = [];
   pendingCards: LevelCard[] | null = null;
   cardDelay = 0;
   summaryTimer = 0;
@@ -977,15 +981,10 @@ export class Game {
     this.cards.push(id);
     this.pendingCards = null;
     this.paused = false;
-    const labels: Record<CardId, string> = {
-      damage: 'Dégâts +25 %',
-      rate: 'Cadence +18 %',
-      lightning: 'Éclair en chaîne',
-      aura: 'Aura tranchante',
-      magnet: 'Aimant à pièces',
-    };
-    this.host.toast(labels[id], 'good');
-    spawnText(this, this.hero.x, this.hero.y - 52, labels[id], '#9fe3ff', 18);
+    const card = CARD_BY_ID[id];
+    const label = card ? pick(card.name) : id;
+    this.host.toast(label, 'good');
+    spawnText(this, this.hero.x, this.hero.y - 52, label, '#9fe3ff', 18);
     this.burst(this.hero.x, this.hero.y - 12, '#9fe3ff', 24);
     audio.play('levelup');
     this.host.syncHud();
@@ -993,19 +992,9 @@ export class Game {
 
   openLevelCards(): void {
     if (this.pendingCards) return;
-    const pool: LevelCard[] = [
-      { id: 'damage', name: { fr: 'Lame lourde', en: 'Heavy Blade' }, desc: { fr: '+25 % de dégâts jusqu’au prochain chapitre.', en: '+25 % damage until the next chapter.' }, icon: 'sword' },
-      { id: 'rate', name: { fr: 'Poigne vive', en: 'Quick Grip' }, desc: { fr: '+18 % de cadence d’attaque.', en: '+18 % attack speed.' }, icon: 'bolt' },
-      { id: 'lightning', name: { fr: 'Éclair en chaîne', en: 'Chain Lightning' }, desc: { fr: 'Chaque coup foudroie deux ennemis proches.', en: 'Every hit arcs to two nearby enemies.' }, icon: 'bolt' },
-      { id: 'aura', name: { fr: 'Aura tranchante', en: 'Razor Aura' }, desc: { fr: 'Les ennemis proches saignent en continu.', en: 'Nearby enemies bleed continuously.' }, icon: 'star' },
-      { id: 'magnet', name: { fr: 'Aimant à pièces', en: 'Coin Magnet' }, desc: { fr: 'Les pièces volent de deux fois plus loin.', en: 'Coins fly in from twice as far.' }, icon: 'coin' },
-    ];
-    // Three distinct choices, deterministic enough for the sim to auto-pick.
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    this.pendingCards = pool.slice(0, 3);
+    // Deal from a shuffled bag, not a random pick out of five: three real
+    // choices, and no card comes back before the whole deck has been shown.
+    this.pendingCards = dealCards(this.cardBag, 3).map((id) => CARD_BY_ID[id]);
     this.paused = true;
     this.host.showCards(this.pendingCards, (id) => this.pickCard(id));
   }
@@ -1517,7 +1506,7 @@ export class Game {
     this.dashHit = false;
     this.dashX = (dx / len) * 760;
     this.dashY = (dy / len) * 760;
-    this.dodgeCd = 1.35;
+    this.dodgeCd = 1.35 * Math.max(0.45, 1 - 0.25 * this.cardPower('dash'));
     this.invuln = 0.28;
     this.hero.vx = (dx / len) * this.hero.speed;
     this.hero.vy = (dy / len) * this.hero.speed;
@@ -1793,20 +1782,41 @@ export class Game {
     const size = this.worldSize;
     const laneId = Math.max(0, Math.min(3, direction));
     const lane = approachLanes(size, this.keepX, this.keepY, this.save.dungeon)[laneId];
-    const start = lane.points[0];
-    const next = lane.points[1];
+    // The opening scouts are already deep in the trees: wave 1 steps out of
+    // the outer belt, beyond the reference view, and charges the tree line.
+    // The king can meet it without crossing the belt (which is now a hard
+    // wall), so the first kill does not wait for a 1 200-unit hidden walk he
+    // is not allowed to shorten. Every later column musters at the far camp
+    // and walks the road in through the trees.
+    let entry = 1;
+    let start = lane.points[0];
+    let next = lane.points[1];
+    if (this.wave <= 1) {
+      const inner = forestInnerRadius({
+        worldSize: size,
+        keepX: this.keepX,
+        keepY: this.keepY,
+        dungeon: this.save.dungeon,
+      });
+      for (let i = 0; i < lane.points.length - 1; i++) {
+        const d = Math.hypot(lane.points[i].x - size / 2, lane.points[i].y - size / 2);
+        if (d <= inner + FOREST_DEPTH - 40) {
+          entry = Math.max(1, i);
+          break;
+        }
+      }
+      start = lane.points[entry];
+      next = lane.points[Math.min(lane.points.length - 1, entry + 1)];
+    }
     const lateral = (Math.random() - 0.5) * lane.width * 0.72;
     const nx = -(next.y - start.y);
     const ny = next.x - start.x;
     const nl = Math.hypot(nx, ny) || 1;
-    // G — the horde musters BEHIND its camp, out of the mustering clearing:
-    // it walks in from the fog and the tents instead of popping into view on
-    // the road. A short mist emergence covers the last metres.
     const ux = (next.x - start.x) / nl;
     const uy = (next.y - start.y) / nl;
-    // 60 units: outside the mustering clearing enough to be hidden by the
-    // tents and the mist, without delaying the first contact by seconds.
-    const back = Math.min(60, lane.width * 1.4);
+    // Later columns still emerge from behind their camp: 60 units outward,
+    // under the mist. The opening scouts start already in the trees.
+    const back = this.wave <= 1 ? 0 : Math.min(60, lane.width * 1.4);
     const x = start.x - ux * back + (nx / nl) * lateral;
     const y = start.y - uy * back + (ny / nl) * lateral;
     const scale = enemyScale(this.wave, this.plan.chapter);
@@ -1853,9 +1863,12 @@ export class Game {
       summonCd: 3,
       scale: def.boss ? 2.1 : elite ? 1.25 : 1,
       lane: laneId,
-      laneStep: 1,
+      laneStep: entry,
+      // The opening scouts charge the tree line: 7 s of sprint cover the hidden
+      // outer belt, so the first kill still lands inside the 30 s gate.
+      chargeT: this.wave <= 1 ? 7 : 0,
       dir: 1,
-      facing: Math.atan2(lane.points[1].x - x, lane.points[1].y - y),
+      facing: Math.atan2(next.x - x, next.y - y),
     } as Enemy);
     this.enemies.push(e);
     this.enemyById.set(e.id, e);
@@ -1889,7 +1902,11 @@ export class Game {
     const scale = e.pit ? 1 : Math.max(1, Math.sqrt(e.maxHp / 30));
     // E7: pit loot is a capped share of a wave, shrinking with the streak.
     const loot = e.pit ? pitLootMultiplier(this) : 1;
-    const coinValue = e.def.coins * (1 + this.wave * 0.05) * (e.elite ? 2.5 : 1) * Math.max(1, scale * 0.35) * loot;
+    const coinValue = e.def.coins * (1 + this.wave * 0.05) * (e.elite ? 2.5 : 1) * Math.max(1, scale * 0.35) * loot * (1 + 0.15 * this.cardPower('greed'));
+    const killHeal = this.cardPower('killHeal');
+    if (killHeal > 0 && this.hero.hp > 0) {
+      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + 4 * killHeal);
+    }
     const pieces = 2 + Math.floor(Math.random() * 3) + (e.boss ? 8 : 0);
     spawnCoinBurst(this, e.x, e.y, coinValue, pieces);
     if (e.boss) {
@@ -1902,7 +1919,7 @@ export class Game {
       audio.play('victory');
       this.vibrate([40, 30, 80]);
     }
-    const xpGain = e.def.xp * (1 + this.wave * 0.06) * this.derived.xpMult * (e.elite ? 2 : 1) * 0.35;
+    const xpGain = e.def.xp * (1 + this.wave * 0.06) * this.derived.xpMult * (e.elite ? 2 : 1) * 0.35 * (1 + 0.15 * this.cardPower('scholar'));
     const res = addHeroXp(this.save, xpGain);
     if (res.levels > 0) {
       this.refreshDerived();
@@ -1919,14 +1936,15 @@ export class Game {
       }
     }
     audio.play('coin', { pitch: 0.8 + Math.min(1.8, this.combo * 0.02), volume: 0.6 });
-    if (this.combo > 0 && this.combo % 25 === 0) {
+    const frenzyEvery = Math.max(10, 25 - 3 * this.cardPower('frenzy'));
+    if (this.combo > 0 && this.combo % frenzyEvery === 0) {
       audio.play('crit');
       spawnText(this, this.hero.x, this.hero.y - 60, `${this.combo} COMBO !`, '#ffd166', 22);
       // Every 25 kills the horde drops a bonus pile at the hero's feet, and the
       // king enters a short frenzy: faster swings and a visible gold aura. The
       // combo now changes how the fight plays, not only how much loot drops.
       spawnCoinBurst(this, this.hero.x, this.hero.y, 12 + this.wave * 2, 6);
-      this.frenzy = 8;
+      this.frenzy = 8 + 2 * this.cardPower('frenzy');
       spawnShock(this, this.hero.x, this.hero.y, 92, '#ffcf5e', 5, 0.5);
       spawnText(this, this.hero.x, this.hero.y - 86, pick({ fr: 'FRÉNÉSIE !', en: 'FRENZY!' }), '#ffcf5e', 20);
       audio.play('levelup');
