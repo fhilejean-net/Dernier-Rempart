@@ -22,7 +22,11 @@ test('A3 — le titre charge, Continuer reprend la sauvegarde, Nouvelle partie d
   await bootGame(page);
   // Give the save a recognisable state, then store it exactly like the game.
   const stored = await page.evaluate(() => {
-    const g = (window as unknown as { __drGame: { save: { coins: number; currentWave: number; createdAt: number; lastSeen: number } } }).__drGame;
+    const g = (window as unknown as { __drGame: { paused: boolean; save: { coins: number; currentWave: number; createdAt: number; lastSeen: number } } }).__drGame;
+    // Stop the live game before writing: the ambient coin drip next to the
+    // hero would otherwise credit a few coins and autosave them between this
+    // write and the reload, so the reloaded save would not be this one.
+    g.paused = true;
     g.save.coins = 4321.5;
     g.save.currentWave = 3;
     // No offline production on the next load: we want the exact same save.
@@ -34,10 +38,10 @@ test('A3 — le titre charge, Continuer reprend la sauvegarde, Nouvelle partie d
   await page.goto('/?title=1');
   await waitReady(page);
   // Behind the title the world is paused: this is the exact save Continuer
-  // must resume, before one simulated frame can pay production or loot.
-  // Measuring coins only after the click made the bound depend on how many
-  // frames the runner drew in between: a slow CI frame legitimately paid
-  // 14 coins of production and broke a "+10" bound that was never a rule.
+  // must resume, before one simulated frame can pay loot or the ambient coin
+  // drip. Measuring coins only after the click made the bound depend on how
+  // many frames the runner drew in between: a slow CI frame legitimately paid
+  // 14 drip coins and broke a "+10" bound that was never a rule.
   const loaded = await page.evaluate(() => {
     const g = (window as unknown as { __drGame: { paused: boolean; save: { coins: number } } }).__drGame;
     return { paused: g.paused, coins: g.save.coins };
