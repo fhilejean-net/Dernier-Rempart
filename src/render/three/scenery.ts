@@ -1264,22 +1264,20 @@ export class Scenery {
   private buildFlowers(size: number, dungeon: number, chapter: number): void {
     if (chapter === 5) return;
     const stems = new GeoBuilder();
-    // A three-sided stem and two flat triangular leaves: the flower needs a
-    // stalk to read from the tilted camera, but not a 236-triangle blossom
-    // (the village budget gate is 300 k triangles for the whole scene).
-    stems.cylinder(0.12, 0.18, 3.2, MAT.leavesDark, [0, 1.6, 0], 3);
-    const leaf = new THREE.CircleGeometry(0.5, 3);
-    stems.add(leaf, MAT.leavesDark, [0.45, 1.7, 0], [-Math.PI / 2 + 0.45, 0.3, 0], [1, 0.7, 1]);
-    stems.add(leaf, MAT.leavesDark, [-0.4, 2.2, 0.05], [-Math.PI / 2 - 0.35, -0.2, 0], [0.9, 0.6, 1]);
+    // A bare three-sided stem: 405 field flowers are on screen at once, and the
+    // full village budget gate is 300 k triangles. The blossom is four flat
+    // triangular petals and a small centre (16 triangles, not 48 per sphere).
+    // Open-ended: the caps are hidden by the ground and the blossom.
+    stems.add(new THREE.CylinderGeometry(0.12, 0.18, 3.2, 3, 1, true), MAT.leavesDark, [0, 1.6, 0]);
     const stemMesh = stems.build(false, false).children[0] as THREE.Mesh | undefined;
 
     const blossom = new GeoBuilder();
-    const petal = new THREE.CircleGeometry(0.95, 6);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
+    const petal = new THREE.CircleGeometry(0.95, 3);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
       blossom.add(petal, MAT.ghost, [Math.cos(a) * 1.05, 0.02, Math.sin(a) * 1.05], [-Math.PI / 2, 0, 0], [1.35, 0.7, 1]);
     }
-    blossom.add(new THREE.CircleGeometry(0.5, 6), MAT.ghost, [0, 0.04, 0], [-Math.PI / 2, 0, 0]);
+    blossom.add(new THREE.CircleGeometry(0.5, 4), MAT.ghost, [0, 0.04, 0], [-Math.PI / 2, 0, 0]);
     const bloomMesh = blossom.build(false, false).children[0] as THREE.Mesh | undefined;
     if (!stemMesh || !bloomMesh) return;
 
