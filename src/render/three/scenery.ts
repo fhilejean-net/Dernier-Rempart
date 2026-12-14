@@ -1114,9 +1114,10 @@ export class Scenery {
   /**
    * The forest belt the invasion roads cut through.
    *
-   * Three overlapping rows of low-poly trees plus a canopy-only back row and a
-   * thicket along the inner edge: enough depth to read as woods from the game
-   * camera, cheap enough for the triangle budget. The belt is added to the
+   * Overlapping bands of low-poly trees, a canopy-only back belt and a thicket
+   * along the inner edge: enough depth to read as woods from the game camera,
+   * cheap enough for the triangle budget (the front band is the only one with
+   * full trees; the rest are single low-poly canopies). The belt is added to the
    * props builder, so its trunks, leaves and rocks merge into the meshes the
    * props already draw; only the forest floor is a mesh of its own, and the
    * full village stays under the 150 draw-call budget. The roads keep a clear
@@ -1157,13 +1158,26 @@ export class Scenery {
       const pdz = (z - zones.pit.y) / (zones.pit.ry * 1.7 + 50);
       return pdx * pdx + pdz * pdz < 1;
     };
-    const pine = (x: number, z: number, scale: number, lean: number): void => {
+    // Two levels of detail. Only the front band is read as individual trees:
+    // it keeps a trunk and a shaped canopy. Everything behind it is seen
+    // through the first line, so one low-poly blob and no trunk looks the same
+    // from the game camera and costs a quarter of the triangles. The belt is
+    // denser than before, not heavier.
+    const pine = (x: number, z: number, scale: number, lean: number, far = false): void => {
       const s = scale;
-      trunk.cylinder(1.35 * s, 2.15 * s, 28 * s, MAT.woodDark, [x, 14 * s, z], 5);
+      if (far) {
+        leafDark.add(
+          new THREE.ConeGeometry(24 * s, 66 * s, 5),
+          MAT.leavesDark,
+          [x, 33 * s, z],
+          [0, lean, 0],
+        );
+        return;
+      }
+      trunk.cylinder(1.35 * s, 2.15 * s, 28 * s, MAT.woodDark, [x, 14 * s, z], 4);
       const layers = [
-        { y: 31, r: 18.5, h: 29 },
-        { y: 51, r: 14.5, h: 26 },
-        { y: 69, r: 10, h: 21 },
+        { y: 31, r: 19, h: 34 },
+        { y: 58, r: 13.5, h: 28 },
       ];
       for (let i = 0; i < layers.length; i++) {
         const layer = layers[i];
@@ -1175,13 +1189,22 @@ export class Scenery {
         );
       }
     };
-    const broadleaf = (x: number, z: number, scale: number, lean: number): void => {
+    const broadleaf = (x: number, z: number, scale: number, lean: number, far = false): void => {
       const s = scale;
-      trunk.cylinder(1.9 * s, 2.8 * s, 34 * s, MAT.woodDark, [x, 17 * s, z], 5);
+      if (far) {
+        leafDark.add(
+          new THREE.OctahedronGeometry(1, 0),
+          MAT.leavesDark,
+          [x, 33 * s, z],
+          [0, lean, 0],
+          [27 * s, 33 * s, 25 * s],
+        );
+        return;
+      }
+      trunk.cylinder(1.9 * s, 2.8 * s, 34 * s, MAT.woodDark, [x, 17 * s, z], 4);
       const blobs = [
         { dx: 0, dy: 55, dz: 0, r: 22, sy: 0.85 },
-        { dx: -13, dy: 47, dz: 4, r: 15, sy: 0.72 },
-        { dx: 12, dy: 63, dz: -4, r: 16, sy: 0.78 },
+        { dx: 12, dy: 62, dz: -4, r: 16, sy: 0.78 },
       ];
       for (let i = 0; i < blobs.length; i++) {
         const blob = blobs[i];
@@ -1198,7 +1221,7 @@ export class Scenery {
     };
     // The belt is planted as overlapping bands, not as rows. The old evenly
     // spaced rings read as an orchard: the player could see wide aisles and
-    // rightly asked why the king could not walk between the trunks. Four
+    // rightly asked why the king could not walk between the trunks. Three
     // tighter bands plus a scattered fill close every gap, and the angular
     // jitter keeps the edge irregular.
     // The first band starts OUTSIDE the collision line (inner − 12): the old
@@ -1208,8 +1231,8 @@ export class Scenery {
     // filled by scatter, so a fourth hidden row would only cost triangles.
     const bands: { offset: number; step: number; scale: number; spread: number }[] = [
       { offset: 18, step: 44, scale: 0.9, spread: 12 },
-      { offset: 56, step: 50, scale: 0.98, spread: 22 },
-      { offset: 98, step: 60, scale: 1.05, spread: 30 },
+      { offset: 56, step: 58, scale: 0.98, spread: 22 },
+      { offset: 98, step: 72, scale: 1.05, spread: 30 },
     ];
     for (const band of bands) {
       const radius = inner + band.offset;
@@ -1224,34 +1247,36 @@ export class Scenery {
         const z = centerZ + Math.sin(angle) * tilt;
         if (clearOf(x, z)) continue;
         const scale = band.scale * (0.84 + rand() * 0.34);
-        if (rand() < 0.46) pine(x, z, scale, rand() * 6.28);
-        else broadleaf(x, z, scale, rand() * 6.28);
+        const far = band.offset > 30;
+        if (rand() < 0.46) pine(x, z, scale, rand() * 6.28, far);
+        else broadleaf(x, z, scale, rand() * 6.28, far);
         // A companion trunk in two cases out of five: the canopies merge into
-        // a real thicket and the eye finds no gap to slip through.
-        if (rand() < 0.25) {
+        // a real thicket and the eye finds no gap to slip through. It always
+        // takes the cheap canopy: it stands inside the mass, never on the edge.
+        if (rand() < 0.2) {
           const ca = angle + (rand() - 0.5) * 0.05;
           const cr = tilt + (rand() - 0.5) * 26;
           const cx2 = center + Math.cos(ca) * cr;
           const cz2 = centerZ + Math.sin(ca) * cr;
           if (!clearOf(cx2, cz2)) {
             const s2 = band.scale * (0.72 + rand() * 0.3);
-            if (rand() < 0.5) pine(cx2, cz2, s2, rand() * 6.28);
-            else broadleaf(cx2, cz2, s2, rand() * 6.28);
+            if (rand() < 0.5) pine(cx2, cz2, s2, rand() * 6.28, true);
+            else broadleaf(cx2, cz2, s2, rand() * 6.28, true);
           }
         }
       }
     }
     // Scattered fill through the whole belt: the inner bands make the wall,
     // this closes the aisles behind it.
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 45; i++) {
       const angle = rand() * Math.PI * 2;
       const radius = inner + 14 + rand() * (outer - inner - 24);
       const x = center + Math.cos(angle) * radius;
       const z = centerZ + Math.sin(angle) * radius;
       if (clearOf(x, z)) continue;
       const scale = 0.82 + rand() * 0.35;
-      if (rand() < 0.42) pine(x, z, scale, rand() * 6.28);
-      else broadleaf(x, z, scale, rand() * 6.28);
+      if (rand() < 0.42) pine(x, z, scale, rand() * 6.28, true);
+      else broadleaf(x, z, scale, rand() * 6.28, true);
     }
     // No canopy-only back row: with the dark floor gone, its trunks-less cones
     // floated past the terrain edge and read as the same ugly green spikes the
@@ -1269,7 +1294,7 @@ export class Scenery {
       const h = 9 + rand() * 11;
       const w = 10 + rand() * 12;
       undergrowth.add(
-        new THREE.IcosahedronGeometry(1, 0),
+        new THREE.OctahedronGeometry(1, 0),
         MAT.leavesDark,
         [x, h * 0.45, z],
         [0, rand() * 6.28, 0],
