@@ -1138,7 +1138,6 @@ export class Scenery {
     // One builder for the whole belt: the parts land in the meshes the props
     // already draw (trunk, leaves, stone), instead of five new draw calls.
     const trunk = b;
-    const leafLight = b;
     const leafDark = b;
     const undergrowth = b;
     const clearOf = (x: number, z: number): boolean => {
@@ -1161,8 +1160,8 @@ export class Scenery {
     // Two levels of detail. Only the front band is read as individual trees:
     // it keeps a trunk and a shaped canopy. Everything behind it is seen
     // through the first line, so one low-poly blob and no trunk looks the same
-    // from the game camera and costs a quarter of the triangles. The belt is
-    // denser than before, not heavier.
+    // from the game camera and costs a quarter of the triangles. The belt stays
+    // denser than the 193594a rows, without their triangle weight.
     const pine = (x: number, z: number, scale: number, lean: number, far = false): void => {
       const s = scale;
       if (far) {
@@ -1210,7 +1209,7 @@ export class Scenery {
         const blob = blobs[i];
         // One leaf material for the whole belt: extra shades only cost draw
         // calls for a mass the player reads as one colour at this distance.
-        leafLight.add(
+        leafDark.add(
           new THREE.IcosahedronGeometry(1, 0),
           MAT.leavesDark,
           [x + blob.dx * s, blob.dy * s, z + blob.dz * s],
@@ -1224,15 +1223,15 @@ export class Scenery {
     // rightly asked why the king could not walk between the trunks. Three
     // tighter bands plus a scattered fill close every gap, and the angular
     // jitter keeps the edge irregular.
-    // The first band starts OUTSIDE the collision line (inner − 12): the old
+    // The first band starts OUTSIDE the collision line (inner + 18): the old
     // first row at inner − 28 put trunks in the meadow the player could walk
-    // through. 18 leaves a small brush margin, never a trunk you can cross.
+    // through. The 18-unit margin holds the thicket, never a trunk you can cross.
     // Three front bands close the visible edge; the belt behind them is
     // filled by scatter, so a fourth hidden row would only cost triangles.
-    const bands: { offset: number; step: number; scale: number; spread: number }[] = [
-      { offset: 18, step: 44, scale: 0.9, spread: 12 },
-      { offset: 56, step: 58, scale: 0.98, spread: 22 },
-      { offset: 98, step: 72, scale: 1.05, spread: 30 },
+    const bands: { offset: number; step: number; scale: number; spread: number; lod: 'full' | 'far' }[] = [
+      { offset: 18, step: 44, scale: 0.9, spread: 12, lod: 'full' },
+      { offset: 56, step: 58, scale: 0.98, spread: 22, lod: 'far' },
+      { offset: 98, step: 72, scale: 1.05, spread: 30, lod: 'far' },
     ];
     for (const band of bands) {
       const radius = inner + band.offset;
@@ -1247,12 +1246,12 @@ export class Scenery {
         const z = centerZ + Math.sin(angle) * tilt;
         if (clearOf(x, z)) continue;
         const scale = band.scale * (0.84 + rand() * 0.34);
-        const far = band.offset > 30;
+        const far = band.lod === 'far';
         if (rand() < 0.46) pine(x, z, scale, rand() * 6.28, far);
         else broadleaf(x, z, scale, rand() * 6.28, far);
-        // A companion trunk in two cases out of five: the canopies merge into
-        // a real thicket and the eye finds no gap to slip through. It always
-        // takes the cheap canopy: it stands inside the mass, never on the edge.
+        // One companion in five positions: the canopies merge into a real
+        // thicket and the eye finds no gap to slip through. It never gets a
+        // trunk, because it always stands inside the mass, not on the edge.
         if (rand() < 0.2) {
           const ca = angle + (rand() - 0.5) * 0.05;
           const cr = tilt + (rand() - 0.5) * 26;
@@ -1278,9 +1277,9 @@ export class Scenery {
       if (rand() < 0.42) pine(x, z, scale, rand() * 6.28, true);
       else broadleaf(x, z, scale, rand() * 6.28, true);
     }
-    // No canopy-only back row: with the dark floor gone, its trunks-less cones
-    // floated past the terrain edge and read as the same ugly green spikes the
-    // hills left behind. Two rooted rows plus the thicket are the tree line.
+    // One rooted front band and a canopy-only belt behind it: seen through the
+    // first line, the bare canopies read as depth, and none of them floats past
+    // the terrain edge the way the old trunks-less back row did.
     // Thicket along the inner edge: hides the trunk line and gives the forest
     // a soft, irregular border instead of a fence of bare poles. More clumps,
     // spread deeper into the belt, so the edge reads as impassable brush.
