@@ -43,11 +43,28 @@ const ART_HEIGHT: Record<string, number> = {
   troll: 1.3,
   yeti: 1.2,
   golem: 1.4,
-  ram: 0.9,
-  catapult: 1.0,
+  ram: 1.05,
+  catapult: 1.12,
   chief: 1.8,
   king: 1.8,
   dragon: 2.1,
+  // Humanoids read by size before any gear: a goblin is knee-high to an
+  // ogre, and an orc is a head taller than a bandit.
+  goblin: 0.75,
+  pillard: 0.94,
+  skeleton: 0.98,
+  necromancer: 1.0,
+  orc: 1.06,
+  blackknight: 1.06,
+};
+/** Shoulder width multiplier for the brutes, so mass is not only height. */
+const ART_BULK: Record<string, number> = {
+  troll: 1.2,
+  ogre: 1.24,
+  yeti: 1.3,
+  orc: 1.08,
+  chief: 1.12,
+  warlord: 1.12,
 };
 
 /** Arts with no humanoid rig: drawn as a detailed low-poly creature instead. */
@@ -102,7 +119,17 @@ const NECRO = new THREE.MeshStandardMaterial({ color: 0x8ef7cf, emissive: 0x2c6b
  * colour lives in the vertices, so no fragment samples the human atlas with a
  * primitive UV (the cause of the black far crowd).
  */
-const CROWD_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.04 });
+// Double-sided: wing membranes, torn cloth and painted marks are flat panels,
+// and the baked crowd mesh merges them into one material. FrontSide made a
+// dragon's wings vanish from the game camera.
+const CROWD_MATERIAL = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.88,
+  metalness: 0.04,
+  side: THREE.DoubleSide,
+  // Keep the shadow pass one-sided: flat panels cast twice otherwise.
+  shadowSide: THREE.FrontSide,
+});
 
 const HERO_CAPE = new THREE.MeshStandardMaterial({ color: 0x9c2f33, roughness: 0.95, side: THREE.DoubleSide });
 const capeMaterials = new Map<number, THREE.MeshStandardMaterial>();
@@ -687,14 +714,27 @@ function dressHero(root: THREE.Group, save: SaveData): void {
 const HOOD = new THREE.MeshStandardMaterial({ color: 0x3e3327, roughness: 0.95 });
 const BANDIT = new THREE.MeshStandardMaterial({ color: 0x5b4a34, roughness: 0.9 });
 const TUNIC = new THREE.MeshStandardMaterial({ color: 0x6b5740, roughness: 0.94 });
+/** Cloth colour per archetype: a dark jerkin on a pale body, not a second skin. */
+const CLOTH_OF: Record<string, number> = {
+  bandit: 0x4a3a2a,
+  pillard: 0x3f3428,
+  goblin: 0x3f5a2e,
+  orc: 0x3a3f2a,
+  troll: 0x4a3a2a,
+  ogre: 0x5a4630,
+  chief: 0x5a2a24,
+  warlord: 0x5a2a24,
+  blackknight: 0x2a2e33,
+  skeleton: 0xded5bf,
+  yeti: 0xe9edec,
+};
 const tunicMaterials = new Map<string, THREE.MeshStandardMaterial>();
 function tunicFor(art: string): THREE.MeshStandardMaterial {
-  const tint = TINT_OF[art] ?? 0xffffff;
   const key = `${art}`;
   let material = tunicMaterials.get(key);
   if (!material) {
     material = TUNIC.clone();
-    material.color.multiply(new THREE.Color(tint));
+    material.color.setHex(CLOTH_OF[art] ?? TINT_OF[art] ?? 0x6b5740);
     tunicMaterials.set(key, material);
   }
   return material;
@@ -733,15 +773,29 @@ function enemyGear(art: string, boss: boolean): { hood: THREE.Group; weapon: THR
   } else if (art === 'goblin') {
     // Huge sideways ears, the one silhouette that says "goblin" at a glance.
     for (const side of [-1, 1]) {
-      const ear = mesh(new THREE.ConeGeometry(0.035, 0.23, 5), SKIN_GOBLIN);
-      ear.position.set(side * 0.12, 0.045, 0);
-      ear.rotation.z = side * -1.15;
+      const ear = mesh(new THREE.ConeGeometry(0.05, 0.33, 5), SKIN_GOBLIN);
+      ear.position.set(side * 0.14, 0.05, -0.01);
+      ear.rotation.z = side * -1.2;
       hood.add(ear);
     }
-    const nose = mesh(new THREE.ConeGeometry(0.026, 0.09, 6), SKIN_GOBLIN);
-    nose.position.set(0, -0.015, 0.11);
+    const nose = mesh(new THREE.ConeGeometry(0.032, 0.12, 6), SKIN_GOBLIN);
+    nose.position.set(0, -0.015, 0.12);
     nose.rotation.x = Math.PI / 2;
     hood.add(nose);
+    // Pointed leather cap with a feather: a scout, not a small bandit.
+    const cap = mesh(new THREE.ConeGeometry(0.13, 0.23, 8), LEATHER);
+    cap.position.set(0, 0.12, -0.02);
+    cap.rotation.x = -0.25;
+    hood.add(cap);
+    const feather = mesh(new THREE.ConeGeometry(0.016, 0.15, 4), CLOTH_RED);
+    feather.position.set(0.08, 0.2, -0.02);
+    feather.rotation.z = -0.7;
+    hood.add(feather);
+    for (const side of [-1, 1]) {
+      const fang = mesh(new THREE.ConeGeometry(0.012, 0.04, 4), BONE);
+      fang.position.set(side * 0.032, -0.07, 0.095);
+      hood.add(fang);
+    }
   } else if (art === 'orc' || art === 'troll' || art === 'ogre' || art === 'yeti') {
     // Tusks and a heavy brow separate the brutes from the hooded bandits.
     for (const side of [-1, 1]) {
@@ -760,6 +814,55 @@ function enemyGear(art: string, boss: boolean): { hood: THREE.Group; weapon: THR
       const spike = mesh(new THREE.ConeGeometry(0.022, 0.1, 5), STEEL);
       spike.position.y = 0.17;
       hood.add(spike);
+      const knot = mesh(new THREE.ConeGeometry(0.035, 0.18, 5), DARK);
+      knot.position.set(0, 0.24, -0.02);
+      knot.rotation.x = 0.45;
+      hood.add(knot);
+      for (const side of [-1, 1]) {
+        const tusk = mesh(new THREE.ConeGeometry(0.022, 0.1, 5), BONE);
+        tusk.position.set(side * 0.06, -0.075, 0.085);
+        tusk.rotation.z = side * 0.3;
+        hood.add(tusk);
+      }
+    } else if (art === 'troll') {
+      // Mossy crest along the skull and a flat nose.
+      for (const [x, y, z, tilt] of [[-0.06, 0.16, -0.02, 0.5], [0, 0.2, -0.03, 0], [0.06, 0.16, -0.02, -0.5]]) {
+        const tuft = mesh(new THREE.ConeGeometry(0.03, 0.16, 4), MAT.leavesDark);
+        tuft.position.set(x, y, z);
+        tuft.rotation.z = tilt;
+        hood.add(tuft);
+      }
+      const nose = mesh(new THREE.SphereGeometry(0.04, 8, 6), SKIN_GOBLIN);
+      nose.position.set(0, -0.02, 0.12);
+      hood.add(nose);
+    } else if (art === 'ogre') {
+      // Two heavy horns on a bare skull, and a small dark brow.
+      for (const side of [-1, 1]) {
+        const horn = mesh(new THREE.ConeGeometry(0.04, 0.26, 5), BONE);
+        horn.position.set(side * 0.11, 0.11, 0);
+        horn.rotation.z = side * -0.65;
+        hood.add(horn);
+      }
+    } else if (art === 'yeti') {
+      // A white mane around the face, horns and frozen eyes.
+      const fur = new THREE.MeshStandardMaterial({ color: 0xe9edec, roughness: 1 });
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const tuft = mesh(new THREE.ConeGeometry(0.05, 0.18, 4), fur);
+        tuft.position.set(Math.cos(a) * 0.12, -0.02 + Math.sin(a) * 0.02, Math.sin(a) * 0.1);
+        tuft.rotation.z = Math.cos(a) * 0.9;
+        tuft.rotation.x = Math.sin(a) * 0.9;
+        hood.add(tuft);
+      }
+      for (const side of [-1, 1]) {
+        const horn = mesh(new THREE.ConeGeometry(0.032, 0.2, 5), BONE);
+        horn.position.set(side * 0.1, 0.12, -0.01);
+        horn.rotation.z = side * -0.6;
+        hood.add(horn);
+        const eye = mesh(new THREE.SphereGeometry(0.018, 6, 5), FROST);
+        eye.position.set(side * 0.045, 0.01, 0.1);
+        hood.add(eye);
+      }
     }
   } else if (art === 'blackknight') {
     const helm = mesh(new THREE.SphereGeometry(0.13, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.62), STEEL_DARK);
@@ -771,6 +874,12 @@ function enemyGear(art: string, boss: boolean): { hood: THREE.Group; weapon: THR
     const crest = mesh(new THREE.BoxGeometry(0.02, 0.075, 0.18), CLOTH_RED);
     crest.position.y = 0.14;
     hood.add(crest);
+    for (const side of [-1, 1]) {
+      const horn = mesh(new THREE.ConeGeometry(0.03, 0.2, 5), STEEL_DARK);
+      horn.position.set(side * 0.1, 0.14, 0);
+      horn.rotation.z = side * -0.7;
+      hood.add(horn);
+    }
   } else {
     const cap = mesh(new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), HOOD);
     cap.position.y = 0.05;
@@ -812,6 +921,55 @@ function enemyGear(art: string, boss: boolean): { hood: THREE.Group; weapon: THR
     belt.scale.z = 0.76;
     belt.position.y = -0.24;
     body.add(belt);
+  }
+  if (art === 'lich' || art === 'necromancer') {
+    // A long robe from the chest to the grass: a caster silhouette instead of
+    // a hooded soldier with bare legs.
+    const robeMat = art === 'lich' ? FROST : CLOTH_PURPLE;
+    const robe = mesh(new THREE.ConeGeometry(0.3, 0.92, 9), robeMat);
+    robe.position.y = -0.5;
+    body.add(robe);
+    const mantle = mesh(new THREE.CylinderGeometry(0.15, 0.27, 0.16, 9), robeMat);
+    mantle.position.y = 0.08;
+    body.add(mantle);
+    for (const side of [-1, 1]) {
+      const spike = mesh(new THREE.ConeGeometry(0.032, 0.14, 4), art === 'lich' ? FROST : CLOTH_PURPLE);
+      spike.position.set(side * 0.19, 0.12, -0.03);
+      spike.rotation.z = side * -0.6;
+      body.add(spike);
+    }
+  }
+  if (art === 'yeti') {
+    const fur = new THREE.MeshStandardMaterial({ color: 0xe9edec, roughness: 1 });
+    for (const [x, y, z] of [[-0.2, 0.06, 0], [-0.12, 0.13, -0.04], [0, 0.15, -0.05], [0.12, 0.13, -0.04], [0.2, 0.06, 0]]) {
+      const tuft = mesh(new THREE.SphereGeometry(0.11, 8, 6), fur);
+      tuft.position.set(x, y, z);
+      body.add(tuft);
+    }
+    const chest = mesh(new THREE.SphereGeometry(0.17, 9, 7), fur);
+    chest.position.set(0, -0.02, 0.06);
+    chest.scale.set(1.15, 1.05, 0.8);
+    body.add(chest);
+  } else if (art === 'orc' || art === 'blackknight' || art === 'chief' || art === 'warlord' || art === 'troll' || art === 'ogre') {
+    // Heavy pauldrons widen every brute and armoured soldier.
+    for (const side of [-1, 1]) {
+      const pad = mesh(new THREE.SphereGeometry(0.115, 9, 7), art === 'troll' || art === 'ogre' ? LEATHER : STEEL_DARK);
+      pad.position.set(side * 0.21, 0.03, 0);
+      pad.scale.set(1.15, 0.72, 1.05);
+      body.add(pad);
+    }
+  }
+  if (art === 'chief' || art === 'warlord') {
+    const cloak = mesh(new THREE.PlaneGeometry(0.42, 0.78), CLOTH_RED);
+    cloak.position.set(0, -0.28, -0.17);
+    cloak.rotation.y = Math.PI;
+    body.add(cloak);
+  }
+  if (art === 'blackknight') {
+    const cloak = mesh(new THREE.PlaneGeometry(0.36, 0.72), DARK);
+    cloak.position.set(0, -0.26, -0.16);
+    cloak.rotation.y = Math.PI;
+    body.add(cloak);
   }
   if (boss) {
     const cape = mesh(new THREE.PlaneGeometry(0.38, 0.66), art === 'lich' ? CLOTH_PURPLE : CLOTH_RED);
@@ -863,44 +1021,62 @@ function enemyGear(art: string, boss: boolean): { hood: THREE.Group; weapon: THR
     orb.position.y = 0.7;
     weapon.add(orb);
   } else {
-    const blade = mesh(new THREE.BoxGeometry(0.03, 0.45, 0.008), STEEL_DARK);
-    blade.position.y = 0.3;
+    const big = art === 'blackknight';
+    const blade = mesh(new THREE.BoxGeometry(big ? 0.055 : 0.03, big ? 0.64 : 0.45, 0.012), STEEL_DARK);
+    blade.position.y = big ? 0.4 : 0.3;
     weapon.add(blade);
-    const guard = mesh(new THREE.BoxGeometry(0.12, 0.015, 0.025), LEATHER);
-    guard.position.y = 0.1;
+    const guard = mesh(new THREE.BoxGeometry(big ? 0.18 : 0.12, 0.018, 0.03), STEEL);
+    guard.position.y = big ? 0.12 : 0.1;
     weapon.add(guard);
+    if (big) {
+      const pommel = mesh(new THREE.SphereGeometry(0.028, 7, 6), STEEL);
+      pommel.position.y = -0.02;
+      weapon.add(pommel);
+    }
   }
   return { hood, weapon, body };
 }
 
 /** Tint of an archetype on the shared adult body. */
 const TINT_OF: Record<string, number> = {
-  bandit: 0xd9c3a2,
-  pillard: 0xcdb795,
+  bandit: 0xd2a77c,
+  pillard: 0xb98d63,
   wolf: 0x8a7f72,
-  chief: 0xc09a72,
-  goblin: 0xa8bf84,
-  troll: 0x93a37e,
+  chief: 0xc08a5e,
+  goblin: 0x6f9e4a,
+  troll: 0x5f7f5c,
   spider: 0x7a7480,
-  ogre: 0xb0a385,
-  skeleton: 0xe8e0cc,
-  necromancer: 0xc3b0e0,
-  toad: 0x9aae7c,
-  lich: 0xb9e0d8,
-  orc: 0x9aa77a,
+  ogre: 0x8f7a4f,
+  skeleton: 0xded5bf,
+  necromancer: 0x8f7ab0,
+  toad: 0x8fae6a,
+  lich: 0x9fd8c8,
+  orc: 0x6f8f45,
   ram: 0xa89a86,
   griffin: 0xc6b696,
   catapult: 0xb09a80,
-  warlord: 0xd0a878,
-  blackknight: 0x8d97a8,
+  warlord: 0xb8673c,
+  blackknight: 0x77828f,
   wraith: 0xb6c8e4,
-  yeti: 0xdfe4e6,
-  dragon: 0xa08a84,
+  yeti: 0xeef2f2,
+  dragon: 0x8fa9bd,
 };
+
+const flatBodies = new Map<string, THREE.MeshStandardMaterial>();
+function flatBody(art: string, color: number): THREE.MeshStandardMaterial {
+  let material = flatBodies.get(art);
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({ color, roughness: 0.96 });
+    flatBodies.set(art, material);
+  }
+  return material;
+}
 
 function dressEnemy(root: THREE.Group, art: string, boss: boolean): void {
   const tint = TINT_OF[art] ?? 0xd9c3a2;
-  const material = bodyMaterial(tint);
+  // Fur and bone must not keep the human skin texture: a white tint on a
+  // textured body still reads as a naked man, which is what the yeti was.
+  const material = art === 'yeti' ? flatBody(art, 0xe9edec) : art === 'skeleton' ? flatBody(art, 0xded5bf) : bodyMaterial(tint);
   root.traverse((child) => {
     if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
       const current = Array.isArray(child.material) ? child.material[0] : child.material;
@@ -913,8 +1089,13 @@ function dressEnemy(root: THREE.Group, art: string, boss: boolean): void {
   attachToBone(root, 'spine_03', gear.body, [0, 0.06, 0.005]);
   const hand = attachToBone(root, 'hand_r', gear.weapon, [0, -0.01, 0.01]);
   if (hand) aimInBone(hand, gear.weapon, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.15, -0.7, 0.7));
-  const target = ENEMY_HEIGHT * (ART_HEIGHT[art] ?? 1) * (boss ? 1 : 1);
+  const target = ENEMY_HEIGHT * (boss ? Math.max(1.8, ART_HEIGHT[art] ?? 1) : (ART_HEIGHT[art] ?? 1));
   root.scale.setScalar(target / roleHeight(root));
+  const bulk = ART_BULK[art] ?? 1;
+  if (bulk !== 1) {
+    root.scale.x *= bulk;
+    root.scale.z *= bulk;
+  }
   // Scale audit: measure the body, not the gear. The hood horns and the
   // spear are attached to bones and reach above the head; the root carries
   // the fitted body height and `groupSize` skips the ignored gear branches.
@@ -1266,9 +1447,15 @@ export class EnemyViews {
         // old 1.45 multiplier applied on top of an already scaled rig.
         const art = enemy.def.art;
         const target = ENEMY_HEIGHT * Math.max(1.8, ART_HEIGHT[art] ?? 1);
-        fighter.root.scale.setScalar((target / roleHeight(fighter.root)) * spawn);
+        const scale = (target / roleHeight(fighter.root)) * spawn;
+        const bulk = ART_BULK[art] ?? 1;
+        fighter.root.scale.set(scale * bulk, scale, scale * bulk);
       } else {
-        fighter.root.scale.setScalar(fighter.baseScale * spawn);
+        // baseScale is the X scale, which already carries the bulk factor.
+        const art = enemy.def.art;
+        const bulk = ART_BULK[art] ?? 1;
+        const base = (fighter.baseScale / bulk) * spawn;
+        fighter.root.scale.set(base * bulk, base, base * bulk);
       }
     }
 
