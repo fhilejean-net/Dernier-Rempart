@@ -7,6 +7,7 @@ import { approachLanes, distanceToLanes, gateRadius, laneBridge, laneTangentAt, 
 import { FOREST_TREE_CLEAR, forestInnerRadius, forestLanes, forestOuterRadius } from '../../data/forest';
 import { terrainHalfExtent } from '../../data/spawn-visibility';
 import { riverPlan } from '../../data/river';
+import { WATER_DEEP, WATER_SHALLOW, waterDisc, waterRibbon, waterSurface } from './water';
 import { SLOTS } from '../../data/buildings';
 import { makeGrassDetailTexture, makeMeadowTexture, makeSplatTexture } from './groundTexture';
 import { ASSETS } from './assets';
@@ -593,45 +594,82 @@ export class Scenery {
       const plan = riverPlan(anchor, angle, size);
       const riverPoints = plan.points;
       this.riverPoints = riverPoints;
-      // No depth bias on the banks either: the old -14 offset let the 78-wide
-      // earth ribbon swallow the road-flush deck planks and painted the whole
-      // channel brown. The bank sits at 0.2, the water at 0.3 and the deck at
-      // 0.8; the height order is enough.
-      const bankMat2 = new THREE.MeshStandardMaterial({ color: 0x6f5a3f, roughness: 1 });
-      const waterMat = new THREE.MeshStandardMaterial({ color: 0x336a76, roughness: 0.2, metalness: 0.12 });
-      // Banks first, wider than the water, so the ribbon has soft shoulders.
-      const bank2 = new THREE.Mesh(this.roadGeometry(riverPoints, 78, 0.2), bankMat2);
-      bank2.receiveShadow = true;
-      g.add(bank2);
-      // Source / marsh pools: the water ribbon finishes INSIDE these discs,
-      // which hides its square end without a fake fade.
-      for (const end of plan.ends) {
-        const bankPool = new THREE.Mesh(new THREE.CircleGeometry(106, 28), bankMat2);
-        bankPool.rotation.x = -Math.PI / 2;
-        bankPool.position.set(end.x, 0.22, end.y);
+      // Three ribbons instead of one flat stripe: damp silt, a pale gravel
+      // shore, then the water itself. The shore is what makes the waterline
+      // read as a bank instead of a painted edge. The old single brown ribbon
+      // was as wide as the road and read as a second path.
+      const siltMat = new THREE.MeshStandardMaterial({ color: 0x5f5f47, roughness: 1 });
+      const shoreMat = new THREE.MeshStandardMaterial({ color: 0x9a8a68, roughness: 1 });
+      const waterMat = waterSurface();
+      const silt = new THREE.Mesh(this.roadGeometry(riverPoints, 88, 0.14), siltMat);
+      silt.receiveShadow = true;
+      g.add(silt);
+      const shore = new THREE.Mesh(this.roadGeometry(riverPoints, 66, 0.2), shoreMat);
+      shore.receiveShadow = true;
+      g.add(shore);
+      // Reeds and sedges follow both banks. One merged builder for the whole
+      // river, skipped in front of the bridge so no stalk grows through the
+      // deck.
+      const banks = new GeoBuilder();
+      const bankRand = hash(size * 29 + dungeon * 7 + chapter * 3 + 11);
+      for (let i = 1; i < riverPoints.length - 1; i += 2) {
+        const p = riverPoints[i];
+        if (Math.hypot(p.x - anchor.x, p.y - anchor.y) < 110) continue;
+        const next = riverPoints[i + 1];
+        let dx = next.x - p.x;
+        let dz = next.y - p.y;
+        const length = Math.hypot(dx, dz) || 1;
+        dx /= length;
+        dz /= length;
+        for (const side of [-1, 1]) {
+          const clumps = 1 + (bankRand() < 0.45 ? 1 : 0);
+          for (let n = 0; n < clumps; n++) {
+            const off = 36 + bankRand() * 12;
+            const along = (bankRand() - 0.5) * 16;
+            const x = p.x - dz * off * side + dx * along;
+            const z = p.y + dx * off * side + dz * along;
+            const h = 7 + bankRand() * 8;
+            banks.box(1, h, 1, MAT.leavesDark, [x, h / 2, z], [0.08, bankRand() * 6.3, 0.12]);
+            banks.box(0.8, h * 0.64, 0.8, MAT.leaves, [x + 1.6, h * 0.32, z + 0.8], [0.1, bankRand() * 6.3, -0.2]);
+          }
+        }
+      }
+      g.add(banks.build(false, true));
+      // Source / marsh pools: an irregular basin with a pale rim hides the
+      // ribbon's end without a fake fade.
+      const poolBankMat = new THREE.MeshStandardMaterial({ color: 0x5d5942, roughness: 1 });
+      for (let e = 0; e < plan.ends.length; e++) {
+        const end = plan.ends[e];
+        const bankPool = new THREE.Mesh(
+          waterDisc(end.x, end.y, 112, { y: 0.16, deep: 0x5d5942, shallow: 0x5d5942, seed: size + e, irregular: 0.14 }),
+          poolBankMat,
+        );
         bankPool.receiveShadow = true;
         g.add(bankPool);
-        const pool = new THREE.Mesh(new THREE.CircleGeometry(80, 26), groundLayer(waterMat, 9));
-        pool.rotation.x = -Math.PI / 2;
-        pool.position.set(end.x, 0.31, end.y);
+        const pool = new THREE.Mesh(
+          waterDisc(end.x, end.y, 86, { y: 0.3, deep: WATER_DEEP, shallow: WATER_SHALLOW, seed: size * 3 + e, irregular: 0.12 }),
+          waterMat,
+        );
         pool.receiveShadow = true;
         g.add(pool);
         const reeds = new GeoBuilder();
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2 + (i % 3) * 0.09;
-          const rx = end.x + Math.cos(a) * 96;
-          const rz = end.y + Math.sin(a) * 96;
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2 + (i % 3) * 0.09;
+          const rx = end.x + Math.cos(a) * 102;
+          const rz = end.y + Math.sin(a) * 102;
           const h = 9 + (i % 4) * 4;
           reeds.box(1, h, 1, MAT.leavesDark, [rx, h / 2, rz], [0.1, a, 0.12]);
           reeds.box(0.8, h * 0.7, 0.8, MAT.leaves, [rx + 2, h * 0.35, rz + 1], [0.1, a, -0.2]);
         }
         g.add(reeds.build(false, true));
       }
-      // No ground-layer depth bias on the water: its -16 polygon offset pulled
-      // the river in front of the road-flush bridge deck and swallowed every
-      // plank over the channel. The water already sits above the bank (0.3 vs
-      // 0.2), so it needs no bias of its own.
-      const river = new THREE.Mesh(this.roadGeometry(riverPoints, 54, 0.3), waterMat);
+      // River channel: pale shallow banks, dark channel, tiling ripples. The
+      // water stays under the deck: its 0.32 height is below the 0.45 plank
+      // top, so no water is painted over the bridge.
+      const river = new THREE.Mesh(
+        waterRibbon(riverPoints, { width: 58, y: 0.32, deep: WATER_DEEP, shallow: WATER_SHALLOW, seed: size + dungeon }),
+        waterMat,
+      );
       river.receiveShadow = true;
       g.add(river);
       // E8 — a readable timber bridge: individual deck planks, two long
@@ -640,7 +678,9 @@ export class Scenery {
       const bridge = new GeoBuilder();
       // The deck now runs along the road, so it only needs to be a little
       // wider than the track itself. The old 72-unit slab read as a platform.
-      const span = bridgeLane.width + 16;
+      // 68 units: the water is 58 wide with its slow wobble, so the deck
+      // clears both banks without becoming a platform beside the road.
+      const span = Math.max(bridgeLane.width + 18, 68);
       const deckLength = BRIDGE_HALF * 2;
       // A warm, light timber: the shared wood texture in full shade is the
       // same blue-grey as the water, and the deck vanished into the river.
@@ -651,32 +691,36 @@ export class Scenery {
       // Cross axis of the deck, used by the stringers and the rails.
       const crossX = -deckZ;
       const crossZ = deckX;
+      // The deck is centred on the river crossing. The moat is dry at this
+      // gate, so these planks only have to span the river itself.
+      const deckCx = anchor.x;
+      const deckCz = anchor.y;
       const plankCount = Math.max(13, Math.round(deckLength / 7));
       for (let i = 0; i < plankCount; i++) {
         const along = (i / (plankCount - 1) - 0.5) * (deckLength - 4);
         // Road-flush deck. At the old y 3.1 the horde walked UNDER the planks:
         // only their heads showed above the timber. The deck top is 0.8 here,
         // just above the water (0.3) and level with the road surface.
-        bridge.box(5.6, 0.7, span, deckMat, [anchor.x + deckX * along, 0.45, anchor.y + deckZ * along], [0, -deckAngle, 0]);
+        bridge.box(5.6, 0.7, span, deckMat, [deckCx + deckX * along, 0.45, deckCz + deckZ * along], [0, -deckAngle, 0]);
       }
       for (const side of [-1, 1]) {
         // Stringers run the whole span; they are what makes the deck read as
         // a bridge rather than a raft of floating boards. They sit UNDER the
         // planks now, not above the walkers.
-        bridge.box(deckLength, 0.9, 3.2, MAT.woodDark, [anchor.x + crossX * side * (span * 0.34), 0.05, anchor.y + crossZ * side * (span * 0.34)], [0, -deckAngle, 0]);
+        bridge.box(deckLength, 0.9, 3.2, MAT.woodDark, [deckCx + crossX * side * (span * 0.34), 0.05, deckCz + crossZ * side * (span * 0.34)], [0, -deckAngle, 0]);
         // Top rail + posts on both edges, lowered with the deck.
-        bridge.box(deckLength + 2, 2.2, 2.8, MAT.woodDark, [anchor.x + crossX * side * (span / 2), 8.4, anchor.y + crossZ * side * (span / 2)], [0, -deckAngle, 0]);
-        bridge.box(deckLength + 2, 1.6, 2.2, MAT.woodDark, [anchor.x + crossX * side * (span / 2), 4.4, anchor.y + crossZ * side * (span / 2)], [0, -deckAngle, 0]);
+        bridge.box(deckLength + 2, 2.2, 2.8, MAT.woodDark, [deckCx + crossX * side * (span / 2), 8.4, deckCz + crossZ * side * (span / 2)], [0, -deckAngle, 0]);
+        bridge.box(deckLength + 2, 1.6, 2.2, MAT.woodDark, [deckCx + crossX * side * (span / 2), 4.4, deckCz + crossZ * side * (span / 2)], [0, -deckAngle, 0]);
         for (let p = -4; p <= 4; p++) {
-          bridge.box(2.2, 8, 2.2, MAT.woodDark, [anchor.x + deckX * p * 10 + crossX * side * (span / 2), 4.4, anchor.y + deckZ * p * 10 + crossZ * side * (span / 2)], [0, -deckAngle, 0]);
+          bridge.box(2.2, 8, 2.2, MAT.woodDark, [deckCx + deckX * p * 10 + crossX * side * (span / 2), 4.4, deckCz + deckZ * p * 10 + crossZ * side * (span / 2)], [0, -deckAngle, 0]);
         }
       }
       // Culée: a low stone block under each end, wider than the deck, plus a
       // wing wall so the bank does not look cut by a knife. Kept under the
       // deck top so it cannot hide a walker at the bridge mouth.
       for (const end of [-1, 1]) {
-        const ax = anchor.x + deckX * end * (BRIDGE_HALF - 3);
-        const az = anchor.y + deckZ * end * (BRIDGE_HALF - 3);
+        const ax = deckCx + deckX * end * (BRIDGE_HALF - 3);
+        const az = deckCz + deckZ * end * (BRIDGE_HALF - 3);
         bridge.box(10, 0.8, span + 6, MAT.stone, [ax, 0.3, az], [0, -deckAngle, 0]);
         bridge.box(4, 0.6, span + 10, MAT.stoneDark, [ax + deckX * end * 6, 0.3, az + deckZ * end * 6], [0, -deckAngle, 0]);
       }
@@ -724,10 +768,13 @@ export class Scenery {
       shore.scale.set(1.4, 0.78, 1);
       shore.position.set(px, 0.34, pz);
       g.add(shore);
-      const pond = new THREE.Mesh(new THREE.CircleGeometry(54, 22), groundLayer(MAT.water, 4));
-      pond.rotation.x = -Math.PI / 2;
-      pond.scale.set(1.4, 0.78, 1);
-      pond.position.set(px, 0.42, pz);
+      // A pond, not a blue coin: organic rim, pale shallow edge, dark middle
+      // and the same ripples as the river.
+      const pond = new THREE.Mesh(
+        waterDisc(px, pz, 54, { y: 0.42, deep: WATER_DEEP, shallow: WATER_SHALLOW, seed: size + chapter, scaleX: 1.4, scaleZ: 0.78 }),
+        waterSurface(),
+      );
+      pond.receiveShadow = true;
       g.add(pond);
       const reeds = new GeoBuilder();
       for (let i = 0; i < 26; i++) {
@@ -746,9 +793,11 @@ export class Scenery {
     }
 
     if (chapter === 3) {
-      const water = new THREE.Mesh(new THREE.CircleGeometry(68, 32), groundLayer(MAT.water, 3));
-      water.rotation.x = -Math.PI / 2;
-      water.position.set(size * 0.23, 0.26, size * 0.76);
+      const water = new THREE.Mesh(
+        waterDisc(size * 0.23, size * 0.76, 68, { y: 0.28, deep: WATER_DEEP, shallow: WATER_SHALLOW, seed: size * 7 + dungeon }),
+        waterSurface(),
+      );
+      water.receiveShadow = true;
       g.add(water);
     }
     if (chapter === 5) {
@@ -1098,7 +1147,9 @@ export class Scenery {
       if (distanceToLanes(x, z, lanes) < FOREST_TREE_CLEAR) return true;
       if (this.riverPoints) {
         for (let i = 0; i < this.riverPoints.length - 1; i++) {
-          if (pointToSegment(x, z, this.riverPoints[i], this.riverPoints[i + 1]) < 56) return true;
+          // The wet band is wider than the water: trunks stay off the silt
+          // and the gravel shore as well as the channel.
+          if (pointToSegment(x, z, this.riverPoints[i], this.riverPoints[i + 1]) < 96) return true;
         }
       }
       if (Math.hypot(x - zones.training.x, z - zones.training.y) < zones.training.radius * 1.6 + 50) return true;
@@ -1145,39 +1196,73 @@ export class Scenery {
         );
       }
     };
-    // Two planted rows, tight at the front so the edge reads as a wall of
-    // trunks and canopies instead of a dotted line, and sparser behind it
-    // where the far row is only seen through the first line.
-    const rows: { offset: number; step: number; scale: number }[] = [
-      { offset: -6, step: 64, scale: 0.95 },
-      { offset: 52, step: 96, scale: 1.05 },
+    // The belt is planted as overlapping bands, not as rows. The old evenly
+    // spaced rings read as an orchard: the player could see wide aisles and
+    // rightly asked why the king could not walk between the trunks. Four
+    // tighter bands plus a scattered fill close every gap, and the angular
+    // jitter keeps the edge irregular.
+    // The first band starts OUTSIDE the collision line (inner − 12): the old
+    // first row at inner − 28 put trunks in the meadow the player could walk
+    // through. 18 leaves a small brush margin, never a trunk you can cross.
+    // Three front bands close the visible edge; the belt behind them is
+    // filled by scatter, so a fourth hidden row would only cost triangles.
+    const bands: { offset: number; step: number; scale: number; spread: number }[] = [
+      { offset: 18, step: 44, scale: 0.9, spread: 12 },
+      { offset: 56, step: 50, scale: 0.98, spread: 22 },
+      { offset: 98, step: 60, scale: 1.05, spread: 30 },
     ];
-    // The rows step outward into the belt; every trunk and canopy still ends
-    // up in one merged mesh.
-    for (let r = 0; r < rows.length; r++) {
-      const row = rows[r];
-      const radius = inner + row.offset;
-      const count = Math.max(24, Math.round((Math.PI * 2 * radius) / row.step));
+    for (const band of bands) {
+      const radius = inner + band.offset;
+      const count = Math.max(30, Math.round((Math.PI * 2 * radius) / band.step));
+      const slot = (Math.PI * 2) / count;
       for (let i = 0; i < count; i++) {
-        const angle = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.035;
-        const tilt = radius + (rand() - 0.5) * 24;
+        // Up to 85 % of a slot of scatter: clumps and gaps instead of a
+        // drilled row, while the mean spacing keeps the belt opaque.
+        const angle = i * slot + (rand() - 0.5) * slot * 0.85;
+        const tilt = radius + (rand() - 0.5) * band.spread;
         const x = center + Math.cos(angle) * tilt;
         const z = centerZ + Math.sin(angle) * tilt;
         if (clearOf(x, z)) continue;
-        const scale = row.scale * (0.9 + rand() * 0.22);
+        const scale = band.scale * (0.84 + rand() * 0.34);
         if (rand() < 0.46) pine(x, z, scale, rand() * 6.28);
         else broadleaf(x, z, scale, rand() * 6.28);
+        // A companion trunk in two cases out of five: the canopies merge into
+        // a real thicket and the eye finds no gap to slip through.
+        if (rand() < 0.25) {
+          const ca = angle + (rand() - 0.5) * 0.05;
+          const cr = tilt + (rand() - 0.5) * 26;
+          const cx2 = center + Math.cos(ca) * cr;
+          const cz2 = centerZ + Math.sin(ca) * cr;
+          if (!clearOf(cx2, cz2)) {
+            const s2 = band.scale * (0.72 + rand() * 0.3);
+            if (rand() < 0.5) pine(cx2, cz2, s2, rand() * 6.28);
+            else broadleaf(cx2, cz2, s2, rand() * 6.28);
+          }
+        }
       }
+    }
+    // Scattered fill through the whole belt: the inner bands make the wall,
+    // this closes the aisles behind it.
+    for (let i = 0; i < 60; i++) {
+      const angle = rand() * Math.PI * 2;
+      const radius = inner + 14 + rand() * (outer - inner - 24);
+      const x = center + Math.cos(angle) * radius;
+      const z = centerZ + Math.sin(angle) * radius;
+      if (clearOf(x, z)) continue;
+      const scale = 0.82 + rand() * 0.35;
+      if (rand() < 0.42) pine(x, z, scale, rand() * 6.28);
+      else broadleaf(x, z, scale, rand() * 6.28);
     }
     // No canopy-only back row: with the dark floor gone, its trunks-less cones
     // floated past the terrain edge and read as the same ugly green spikes the
     // hills left behind. Two rooted rows plus the thicket are the tree line.
     // Thicket along the inner edge: hides the trunk line and gives the forest
-    // a soft, irregular border instead of a fence of bare poles.
-    const bushCount = 160;
+    // a soft, irregular border instead of a fence of bare poles. More clumps,
+    // spread deeper into the belt, so the edge reads as impassable brush.
+    const bushCount = 240;
     for (let i = 0; i < bushCount; i++) {
       const angle = rand() * Math.PI * 2;
-      const radius = inner - 12 + rand() * 58;
+      const radius = inner - 6 + rand() * 110;
       const x = center + Math.cos(angle) * radius;
       const z = centerZ + Math.sin(angle) * radius;
       if (clearOf(x, z)) continue;

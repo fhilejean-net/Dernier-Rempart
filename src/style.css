@@ -536,14 +536,14 @@ small { font-size: 0.78rem; }
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 14px;
-  border-radius: 14px;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 16px;
   background: rgba(24, 19, 14, 0.9);
   border: 1px solid rgba(255, 229, 138, 0.35);
   color: var(--gold-2);
   font: inherit;
-  font-size: 0.76rem;
+  font-size: 0.84rem;
   opacity: 0;
   transition: opacity 0.2s, border-color 0.2s;
   pointer-events: none;
@@ -555,9 +555,9 @@ small { font-size: 0.78rem; }
 .build-tip.show:not(:disabled) { cursor: pointer; border-color: rgba(255, 229, 138, 0.7); }
 .build-tip:disabled { opacity: 0; cursor: default; }
 .build-tip-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.build-tip-copy strong { color: var(--gold-2); font-size: 0.78rem; }
-.build-tip-copy small { color: var(--ink); font-size: 0.66rem; line-height: 1.2; opacity: 0.86; }
-.build-tip-action { flex: none; padding: 5px 9px; border-radius: 8px; background: rgba(255, 229, 138, 0.16); color: var(--gold-2); font-size: 0.66rem; font-weight: bold; white-space: nowrap; }
+.build-tip-copy strong { color: var(--gold-2); font-size: 0.94rem; }
+.build-tip-copy small { color: var(--ink); font-size: 0.76rem; line-height: 1.25; opacity: 0.9; }
+.build-tip-action { flex: none; padding: 9px 14px; border-radius: 10px; background: rgba(255, 229, 138, 0.16); color: var(--gold-2); font-size: 0.82rem; font-weight: bold; white-space: nowrap; }
 #combo, #compass { display: none; }
 
 .debug-version {
@@ -710,6 +710,11 @@ small { font-size: 0.78rem; }
 .btn.danger { background: rgba(255, 107, 91, 0.14); border-color: rgba(255, 107, 91, 0.4); color: #ffb3a8; }
 .btn.small { min-height: 34px; padding: 5px 10px; font-size: 0.72rem; border-radius: 9px; }
 .btn.big { min-height: 52px; font-size: 0.95rem; width: 100%; }
+/* Improving the hero or the Donjon is the main action of the camp: these
+   buttons get a bigger target and a readable label, not a tiny price chip. */
+.btn.upgrade { min-height: 46px; min-width: 92px; padding: 7px 12px; font-size: 0.84rem; border-radius: 11px; }
+.btn.upgrade .btn-sub { font-size: 0.7rem; }
+.btn.big .btn-sub { font-size: 0.76rem; }
 .btn-sub { font-size: 0.66rem; font-weight: normal; opacity: 0.85; }
 .btn:disabled { filter: grayscale(0.5); }
 

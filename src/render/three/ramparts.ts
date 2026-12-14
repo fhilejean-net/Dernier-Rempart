@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GeoBuilder, MAT, addCrenellations, addCrown, addFlag, addTorch, markShadows } from './materials';
 import { baileyTowerHeight, baileyWallRadius } from '../../data/bailey';
 import { clampRampart, rampartDesign } from '../../data/rampart';
+import { WATER_DEEP, WATER_SHALLOW, waterRing, waterSurface } from './water';
 
 /**
  * Outer bailey around the keep. It starts as a wooden palisade at Dungeon 2
@@ -272,36 +273,49 @@ export function rampartModel(
   }
 
   if (lvl >= 5) {
-    // Bank and moat overlap by ~28 units: 5 cm of height was not enough and
-    // the water flickered against the earth. Separate them clearly and bias
-    // the water forward in depth.
+    // The moat follows the bailey outline. A circle drawn around the octagon
+    // crossed the wall on the flats: the water ran under the stones and into
+    // the courtyard. Both edges are now measured from `baileyWallRadius`, the
+    // same function the collision uses, so the water stays outside every wall
+    // segment. The wobble can take 4 units off the 18-unit inner margin; 14
+    // units is the true minimum, still clear of the thickest wall cap.
+    const outline = (a: number): number => baileyWallRadius(a, worldSize, lvl);
+    // A few units of slow wobble on the waterline: a perfectly parallel
+    // ribbon read as a blue painted gutter, not as dug earth.
+    const wobble = (a: number): number => Math.sin(a * 7 + 0.9) * 2.6 + Math.sin(a * 13 - 1.4) * 1.2;
+    // The water stops at every gate opening and the road crosses on a dry
+    // causeway. A continuous ring had to be bridged right in the doorway, and
+    // any water left beside the planks read as the moat entering the base.
+    const gateGap = (gate: number): number =>
+      Math.asin(Math.min(0.4, (gateWidthFor(gate) - 5) / Math.max(1, outline(gate))));
+    const dryAt = (a: number): boolean =>
+      gates.some((gate) => Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < gateGap(gate));
     const bankMat = MAT.dirt.clone();
-    bankMat.polygonOffset = true;
-    bankMat.polygonOffsetFactor = -1;
-    bankMat.polygonOffsetUnits = -2;
-    const bank = new THREE.Mesh(new THREE.RingGeometry(radius + 4, radius + 50, 48), bankMat);
-    bank.rotation.x = -Math.PI / 2;
-    bank.position.set(cx, 0.2, cz);
+    bankMat.color.setHex(0xffffff);
+    bankMat.vertexColors = true;
+    const bank = new THREE.Mesh(
+      waterRing(cx, cz, (a) => outline(a) + 6, (a) => outline(a) + 70 + wobble(a), {
+        y: 0.18,
+        deep: 0x6a5b41,
+        shallow: 0x6a5b41,
+        segments: 192,
+        rings: 2,
+      }),
+      bankMat,
+    );
     bank.receiveShadow = true;
-    const moatMat = MAT.water.clone();
-    moatMat.color.setHex(0x2e667c);
-    moatMat.opacity = 0.72;
-    moatMat.polygonOffset = true;
-    moatMat.polygonOffsetFactor = -1;
-    moatMat.polygonOffsetUnits = -4;
-    const moat = new THREE.Mesh(new THREE.RingGeometry(radius + 13, radius + 41, 48), moatMat);
-    moat.rotation.x = -Math.PI / 2;
-    moat.position.set(cx, 0.42, cz);
+    const moat = new THREE.Mesh(
+      waterRing(cx, cz, (a) => outline(a) + 18 + wobble(a), (a) => outline(a) + 58 + wobble(a), {
+        y: 0.7,
+        deep: WATER_DEEP,
+        shallow: WATER_SHALLOW,
+        segments: 192,
+        rings: 6,
+        skip: dryAt,
+      }),
+      waterSurface(),
+    );
     moat.receiveShadow = true;
-    // Wooden bridges keep the gates readable over the water.
-    for (const gate of gates) {
-      const bx = cx + Math.cos(gate) * (radius + 27);
-      const bz = cz + Math.sin(gate) * (radius + 27);
-      b.box(34, 2.4, 56, MAT.wood, [bx, 2.6, bz], [0, -gate - Math.PI / 2, 0]);
-      for (let i = -2; i <= 2; i++) {
-        b.box(2, 3, 56, MAT.woodDark, [bx + Math.cos(gate + Math.PI / 2) * i * 7, 4.3, bz + Math.sin(gate + Math.PI / 2) * i * 7], [0, -gate - Math.PI / 2, 0]);
-      }
-    }
     // The moat is separate from the merged geometry so it can stay transparent.
     const group = b.build();
     markShadows(group);

@@ -25,6 +25,7 @@ import { Scenery } from './three/scenery';
 import { rampartModel, rampartYardModel, type FortState } from './three/ramparts';
 import { rampartDescription, rampartName } from '../data/rampart';
 import { approachLanes, gateAngles, gateRadius } from '../data/lanes';
+import { animateWater } from './three/water';
 import { SUN_OFFSET, fitShadowBox, lightSpacePoint, shadowTexelSize, visibleGroundBox } from './shadow-fit';
 import { planCanvas, samePlan, type CanvasPlan } from './canvas-size';
 
@@ -782,6 +783,10 @@ export class Renderer {
       }
     });
     for (const material of materials) {
+      // Water keeps its 128 px ripple map at every quality: it is the only
+      // thing that reads as water at the game camera, and it costs almost
+      // nothing next to the terrain's maps.
+      if (!detail && material.userData.keepNormal) continue;
       if (!this.materialMaps.has(material)) {
         this.materialMaps.set(material, { normal: material.normalMap ?? null, roughness: material.roughnessMap ?? null });
       }
@@ -2619,6 +2624,7 @@ export class Renderer {
       return;
     }
     this.time += dt;
+    animateWater(this.time);
     this.setQuality(g);
     this.scenery.rebuild(g.worldSize, g.save.dungeon, chapterOf(g.wave), g.keepX, g.keepY);
     // Villageois désactivés : la pose bakée du pack se déforme à cette échelle

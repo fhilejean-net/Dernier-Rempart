@@ -64,7 +64,7 @@ export function basePanel(g: Game, detail: BuildingType | null): string {
       : check.reason === 'wave'
         ? `${t('base.requiresWave', { n: check.waveReq })}`
         : `${coin(check.cost)}`;
-    dungeonBtn = `<button class="btn gold" data-action="dungeon-upgrade" ${check.ok ? '' : 'disabled'}>
+    dungeonBtn = `<button class="btn gold big" data-action="dungeon-upgrade" ${check.ok ? '' : 'disabled'}>
       ${t('base.upgrade')}<span class="btn-sub">${check.ok ? coin(cost) : reason}</span>
     </button>`;
   }
@@ -209,8 +209,8 @@ export function heroPanel(g: Game): string {
         ${bar(lvl, BALANCE.maxStatLevel)}
         <small>${esc(pick(s.desc))}</small>
       </div>
-      <button class="btn small ${can && save.coins >= cost ? 'gold' : ''}" data-action="stat-buy" data-arg="${s.key}" ${can ? '' : 'disabled'}>
-        ${can ? coin(cost) : t('common.max')}
+      <button class="btn upgrade ${can && save.coins >= cost ? 'gold' : ''}" data-action="stat-buy" data-arg="${s.key}" ${can ? '' : 'disabled'}>
+        <span>${can ? t('hero.buy') : t('common.max')}</span>${can ? `<span class="btn-sub">${coin(cost)}</span>` : ''}
       </button>
     </div>`;
   }).join('');
@@ -227,8 +227,8 @@ export function heroPanel(g: Game): string {
         ${bar(tier, BALANCE.maxEquipTier)}
         <small>${esc(pick(e.bonus))}</small>
       </div>
-      <button class="btn small ${!max && save.coins >= cost ? 'gold' : ''}" data-action="equip-buy" data-arg="${e.slot}" ${max ? 'disabled' : ''}>
-        ${max ? t('common.max') : coin(cost)}
+      <button class="btn upgrade ${!max && save.coins >= cost ? 'gold' : ''}" data-action="equip-buy" data-arg="${e.slot}" ${max ? 'disabled' : ''}>
+        <span>${max ? t('common.max') : t('hero.buy')}</span>${max ? '' : `<span class="btn-sub">${coin(cost)}</span>`}
       </button>
     </div>`;
   }).join('');
@@ -429,8 +429,8 @@ export function crownPanel(g: Game): string {
       <span class="crown-icon">${iconFor(up.icon)}</span>
       <div class="crown-info"><strong>${esc(pick(up.name))}</strong><small>${esc(pick(up.desc))}</small>
       <div class="rank-pips">${Array.from({ length: up.max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div></div>
-      <button class="btn small ${!max && save.crowns >= cost ? 'gold' : ''}" data-action="crown-buy" data-arg="${up.id}" ${max ? 'disabled' : ''}>
-        ${max ? t('common.max') : crown(cost)}
+      <button class="btn upgrade ${!max && save.crowns >= cost ? 'gold' : ''}" data-action="crown-buy" data-arg="${up.id}" ${max ? 'disabled' : ''}>
+        <span>${max ? t('common.max') : t('hero.buy')}</span>${max ? '' : `<span class="btn-sub">${crown(cost)}</span>`}
       </button>
     </div>`;
   }).join('');
