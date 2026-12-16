@@ -184,15 +184,20 @@ export interface StyleDefinition {
   boss: string[];
 }
 
-/** Three moods, each a complete playlist. Persisted in the save. */
+/**
+ * Three moods, each a complete playlist. Persisted in the save. Every phase
+ * lists at least two tracks, so the shuffled rotation in `MusicDirector` can
+ * always move to a different track. In `boss`, the first entry opens each boss
+ * fight; the rest of the list feeds the rotation when the fight runs long.
+ */
 export const STYLES: StyleDefinition[] = [
   {
     id: 'menestrel',
     label: 'Ménestrel',
     description: 'Luth et tavernes : la cour avant la bataille.',
     prep: ['prep_old_tower_inn', 'prep_bards_tale'],
-    wave: ['wave_battle_7'],
-    boss: ['boss_epic_battle'],
+    wave: ['wave_battle_7', 'wave_determined_pursuit'],
+    boss: ['boss_epic_battle', 'wave_determined_pursuit'],
   },
   {
     id: 'tambours',
@@ -200,15 +205,15 @@ export const STYLES: StyleDefinition[] = [
     description: 'Percussions et cordes tendues, plus martial.',
     prep: ['prep_kings_feast', 'prep_bards_tale'],
     wave: ['wave_determined_pursuit', 'wave_battle_7'],
-    boss: ['boss_epic_battle'],
+    boss: ['boss_epic_battle', 'wave_determined_pursuit'],
   },
   {
     id: 'solennel',
     label: 'Solennel',
     description: 'Cuivres et chœurs, pour une cour de pierre.',
     prep: ['prep_kings_feast', 'prep_old_tower_inn'],
-    wave: ['wave_determined_pursuit'],
-    boss: ['boss_epic_battle'],
+    wave: ['wave_determined_pursuit', 'wave_battle_7'],
+    boss: ['boss_epic_battle', 'wave_determined_pursuit'],
   },
 ];
 

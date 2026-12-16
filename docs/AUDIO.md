@@ -61,17 +61,29 @@ après décodage.
 
 | Style | Préparation | Vague | Boss |
 |---|---|---|---|
-| **Ménestrel** | Old Tower Inn, Bard's Tale | Medieval: Battle | Epic Boss Battle |
-| **Tambours** | King's Feast, Bard's Tale | Determined Pursuit, Medieval: Battle | Epic Boss Battle |
-| **Solennel** | King's Feast, Old Tower Inn | Determined Pursuit | Epic Boss Battle |
+| **Ménestrel** | Old Tower Inn, Bard's Tale | Medieval: Battle, Determined Pursuit | Epic Boss Battle, Determined Pursuit |
+| **Tambours** | King's Feast, Bard's Tale | Determined Pursuit, Medieval: Battle | Epic Boss Battle, Determined Pursuit |
+| **Solennel** | King's Feast, Old Tower Inn | Determined Pursuit, Medieval: Battle | Epic Boss Battle, Determined Pursuit |
+
+Dans chaque phase, les morceaux tournent en **sac mélangé sans remise**
+(`PlaylistBag`) : le morceau suivant n'est jamais celui qui vient de finir et,
+tant que la phase dure, chaque morceau de la playlist passe avant qu'un autre
+revienne (un tirage annulé par un changement de phase ou de style est remis
+dans le sac). Chaque combat de boss ouvre sur **Epic Boss Battle**, puis la
+rotation varie si le combat dure assez longtemps. Pendant que le morceau courant
+joue, le suivant est préchargé ; il démarre 2 s avant la fin du précédent et
+les deux gains se croisent en fondu (`CROSSFADE_SECONDS`), y compris quand on
+change de phase ou de style. Si un préchargement échoue, le morceau courant
+continue en boucle et un autre morceau est retenté 8 s plus tard.
 
 ## Mixage
 
 - musique à **35 %** du bus général (`MUSIC_VOLUME = 0.35`) ;
 - **ducking** sous les impacts : la musique descend à 55 % de son niveau
   pendant 0,35 s puis remonte (`DUCK_RATIO`) ;
-- **fondu enchaîné de 2 s** entre préparation, vague et boss
-  (`CROSSFADE_SECONDS`) ;
+- **fondu enchaîné de 2 s** entre préparation, vague et boss, et entre deux
+  morceaux d'une même phase (`CROSSFADE_SECONDS`) : le suivant démarre 2 s
+  avant la fin du précédent ;
 - **trim par piste** (colonne `gain` du manifeste) calculé sur le RMS mesuré :
   le boss, enregistré 10,6 dB plus fort que le luth, ne saute plus au plafond ;
 - aucun clipping : crête la plus haute −0,3 dBFS, atténuée par le trim (×0,36),
@@ -99,11 +111,13 @@ Les effets sont chargés après le premier geste, en parallèle de la musique.
 - Boucle sans trou : décodage complet en `AudioBuffer` puis
   `source.loop = true` (pas de `<audio loop>` avec son blanc de fin).
 - **Chargement paresseux** : rien n'est téléchargé avant le premier geste
-  (`audio.init()`), et chaque piste n'est chargée qu'au moment d'entrer dans son
-  état. Le poids total (`public/audio`, 18 Mo) ne compte donc pas dans les 12 Mo
-  du chargement initial.
-- Le fondu de 2 s et le ducking passent par des rampes de gain WebAudio, pas par
-  des timers JS.
+  (`audio.init()`), chaque piste n'est chargée qu'au moment d'entrer dans son
+  état, et la suivante est préchargée pendant que la courante joue. Le poids
+  total (`public/audio`, 18 Mo) ne compte donc pas dans les 12 Mo du chargement
+  initial.
+- Les fondus et le ducking passent par des rampes de gain WebAudio. Un minuteur
+  JS déclenche seulement l'enchaînement 2 s avant la fin ; si l'`AudioContext`
+  est suspendu, l'événement `statechange` recalcule le délai sur l'horloge audio.
 
 ## G9 — trois bus, spatialisation, normalisation
 
