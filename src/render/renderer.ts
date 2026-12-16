@@ -193,6 +193,7 @@ export class Renderer {
   private lightAnchors: LightAnchor[] = [];
   private rankedLights: LightAnchor[] = [];
   private ringAnchor = { x: 0, y: 0.4, z: 0, radius: 17, inner: 13 / 17, color: new THREE.Color(0xdcb56a), opacity: 0.42 };
+  private warmLightsHidden = false;
   private envLook = lightingAt(16);
   private torchVec = new THREE.Vector3();
   private envOverride: { season?: SeasonId; hour?: number } | null = null;
@@ -941,6 +942,16 @@ export class Renderer {
     });
   }
 
+  /**
+   * I1 — hide the additive warm-light batch (halos, pools, hero ring) while the
+   * penumbra probe reads the sun shadow: additive overlays change luminance and
+   * are not part of the shadow edge. Restore with `debugWarmLights(true)`.
+   */
+  debugWarmLights(enabled: boolean): void {
+    this.warmLightsHidden = !enabled;
+    if (!enabled) this.warmLights.group.visible = false;
+  }
+
   /** I1 — the shadow target the next frame will use, for the quantisation test. */
   shadowState(): { x: number; z: number; lx: number; ly: number; half: number; texel: number } {
     const light = lightSpacePoint(this.sun.target.position.x, this.sun.target.position.z, new THREE.Vector3());
@@ -1410,6 +1421,7 @@ export class Renderer {
     // Halo strength: faint in full afternoon so the sun shadow keeps its
     // contrast (the penumbra probe reads it), full at dusk and night.
     this.warmLights.update(anchors, this.time, 0.12 + 0.88 * glow, 2.6, ring);
+    if (this.warmLightsHidden) this.warmLights.group.visible = false;
     // Big flames get the four real point lights; the rest rely on halo + pool.
     const ranked = this.rankedLights;
     ranked.length = 0;

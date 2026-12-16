@@ -283,7 +283,10 @@ export function measurePenumbra(renderer: Renderer, game: Game, radiusPx = 200):
   renderer.canonicalHeroPose();
   // Apply the pinned quality before toggling the light: `draw` re-enables the
   // shadow pass whenever the quality level changes, which would erase the
-  // shadow-off reference frame and report a penumbra of zero.
+  // shadow-off reference frame and report a penumbra of zero. The additive
+  // warm-light batch (halos, pools, hero ring) is hidden during the read: it
+  // brightens the same ground in both frames and is not part of the shadow edge.
+  renderer.debugWarmLights(false);
   renderer.debugShadows(true);
   renderer.draw(game, 0);
   const { width, height } = renderer.pixelSize();
@@ -358,6 +361,7 @@ export function measurePenumbra(renderer: Renderer, game: Game, radiusPx = 200):
   hero.anim = wasPose.anim;
   hero.moving = wasPose.moving;
   hero.facing = wasPose.facing;
+  renderer.debugWarmLights(true);
   renderer.debugShadows(true);
   return { median: at(0.5), p90: at(0.9), rows: widths.length, ratio: width / Math.max(1, window.innerWidth) };
 }
