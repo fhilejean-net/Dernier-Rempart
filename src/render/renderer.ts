@@ -192,6 +192,7 @@ export class Renderer {
   private zoneLights: LightAnchor[] = [];
   private lightAnchors: LightAnchor[] = [];
   private rankedLights: LightAnchor[] = [];
+  private ringAnchor = { x: 0, y: 0.4, z: 0, radius: 17, inner: 13 / 17, color: new THREE.Color(0xdcb56a), opacity: 0.42 };
   private envLook = lightingAt(16);
   private torchVec = new THREE.Vector3();
   private envOverride: { season?: SeasonId; hour?: number } | null = null;
@@ -302,8 +303,6 @@ export class Renderer {
   private guideRing: THREE.Mesh | null = null;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
-  private motes: THREE.Points;
-  private motesMat: THREE.ShaderMaterial;
   private sky: THREE.Mesh;
   private quality = -1;
   private materialMaps = new Map<THREE.MeshStandardMaterial, { normal: THREE.Texture | null; roughness: THREE.Texture | null }>();
@@ -423,48 +422,8 @@ export class Renderer {
     this.sky.renderOrder = -10;
     this.scene.add(this.sky);
 
-    // Golden motes in the air. The drift lives entirely in the vertex shader,
-    // so 220 particles cost one draw call and no per-frame CPU work.
-    const moteCount = 220;
-    const motePositions = new Float32Array(moteCount * 3);
-    const motePhases = new Float32Array(moteCount);
-    for (let i = 0; i < moteCount; i++) {
-      motePositions[i * 3] = (Math.random() - 0.5) * 1500;
-      motePositions[i * 3 + 1] = 40 + Math.random() * 220;
-      motePositions[i * 3 + 2] = (Math.random() - 0.5) * 1500;
-      motePhases[i] = Math.random() * Math.PI * 2;
-    }
-    const moteGeo = new THREE.BufferGeometry();
-    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
-    moteGeo.setAttribute('aPhase', new THREE.BufferAttribute(motePhases, 1));
-    this.motesMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uPixelRatio: { value: 1 } },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      vertexShader: `precision highp float;\nuniform float uTime; uniform float uPixelRatio; attribute float aPhase; varying float vAlpha;
-        void main() {
-          vec3 p = position;
-          p.x += sin(uTime * 0.18 + aPhase) * 90.0;
-          p.z += cos(uTime * 0.15 + aPhase * 1.7) * 90.0;
-          p.y += sin(uTime * 0.4 + aPhase * 2.3) * 26.0;
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = 2.2 * uPixelRatio * (300.0 / max(60.0, -mv.z));
-          gl_Position = projectionMatrix * mv;
-          vAlpha = 0.32 + 0.32 * sin(uTime * 1.1 + aPhase * 3.0);
-        }`,
-      fragmentShader: `precision highp float;\nvarying float vAlpha;
-        void main() {
-          vec2 d = gl_PointCoord - vec2(0.5);
-          float a = smoothstep(0.5, 0.0, length(d));
-          gl_FragColor = vec4(0.94, 0.92, 0.84, a * vAlpha * 0.38);
-        }`,
-    });
-    this.motes = new THREE.Points(moteGeo, this.motesMat);
-    this.motes.frustumCulled = false;
-    this.motes.renderOrder = 4;
-    this.scene.add(this.motes);
-
+    // The old golden dust motes are gone: the seasonal weather points now
+    // carry the air of the scene, for one draw call instead of two.
     for (let i = 0; i < 4; i++) {
       const light = new THREE.PointLight(0xff9f42, 0, 330, 1.6);
       light.castShadow = false;
@@ -760,7 +719,6 @@ export class Renderer {
     this.composer?.setSize(this.cssW, this.cssH);
     this.composer?.setPixelRatio(this.dpr * renderScale);
     this.particleMat.uniforms.uPixelRatio.value = this.dpr * renderScale;
-    this.motesMat.uniforms.uPixelRatio.value = this.dpr * renderScale;
     const fireMaterial = this.firePoints.material as THREE.ShaderMaterial;
     fireMaterial.uniforms.uPixelRatio.value = this.dpr * renderScale;
   }
@@ -1442,7 +1400,16 @@ export class Renderer {
   private updateWarmLights(g: Game): void {
     const anchors = this.collectLightAnchors(g);
     const glow = Math.max(0, Math.min(1, this.env.dark));
-    this.warmLights.update(anchors, this.time, 0.45 + 0.55 * glow);
+    const ring = this.ringAnchor;
+    ring.x = g.hero.x;
+    ring.z = g.hero.y;
+    ring.radius = this.heroView.ringRadius;
+    ring.inner = this.heroView.ringInner;
+    ring.color.copy(this.heroView.ringColor);
+    ring.opacity = this.heroView.ringOpacity;
+    // Halo strength: faint in full afternoon so the sun shadow keeps its
+    // contrast (the penumbra probe reads it), full at dusk and night.
+    this.warmLights.update(anchors, this.time, 0.12 + 0.88 * glow, 2.6, ring);
     // Big flames get the four real point lights; the rest rely on halo + pool.
     const ranked = this.rankedLights;
     ranked.length = 0;
@@ -1576,16 +1543,16 @@ export class Renderer {
       const h = 2.6 + i * 2.2;
       b.box(half * 0.44, h, 9, MAT.stoneLight, [0, h / 2, half + 4 - i * 3.1]);
     }
-    // Four great braziers ring the terrace: stone plinth, column, iron basket
-    // and a layered flame. Their halos turn the keep into the warm heart of
-    // the village at dusk and at night.
+    // Four great braziers ring the terrace: stone plinth, column and a dark
+    // stone bowl with logs. They reuse materials the keep already draws, so
+    // they add no material batch; their warm halo, ground pool and point light
+    // turn the keep into the warm heart of the village at dusk and at night.
     for (const [bx, bz] of this.keepBrazierSpots(half)) {
       b.cylinder(5, 6.4, 3, MAT.stoneDark, [bx, 1.5, bz], 8);
       b.cylinder(1.7, 2.5, 12, MAT.stone, [bx, 9.5, bz], 6);
-      b.cylinder(5.6, 3.2, 4.2, MAT.ironDark, [bx, 17.6, bz], 8);
-      b.add(new THREE.TorusGeometry(5.7, 0.5, 4, 10), MAT.ironDark, [bx, 19.6, bz], [Math.PI / 2, 0, 0]);
-      b.add(new THREE.ConeGeometry(4.2, 9.5, 8), MAT.fire, [bx, 25.4, bz], [0, 0, 0.05]);
-      b.add(new THREE.ConeGeometry(2.1, 6.2, 7), MAT.window, [bx + 0.3, 26.8, bz], [0, 0, -0.06]);
+      b.cylinder(5.6, 3.2, 4.2, MAT.stoneDark, [bx, 17.6, bz], 8);
+      b.add(new THREE.TorusGeometry(5.7, 0.5, 4, 10), MAT.stoneDark, [bx, 19.6, bz], [Math.PI / 2, 0, 0]);
+      b.cylinder(2.2, 2.6, 1.6, MAT.stoneDark, [bx, 20.4, bz], 7);
     }
     return b.build();
   }
@@ -2328,6 +2295,10 @@ export class Renderer {
         n++;
       }
     }
+    // Empty point clouds still cost a draw call: keep them hidden until a
+    // live particle needs them.
+    this.particlePoints.visible = n > 0;
+    this.firePoints.visible = f > 0;
     if (n === 0 && f === 0 && this.lastParticleCount === 0) return;
     this.lastParticleCount = n + f;
     this.particleGeometry.setDrawRange(0, n);
@@ -2914,11 +2885,8 @@ export class Renderer {
       quality: this.quality,
       reduced: g.reducedFx,
     });
-    // One clock drives every cloth material, the sky and the ambient motes.
+    // One clock drives every cloth material and the sky.
     windUniform.value = this.time;
-    this.motesMat.uniforms.uTime.value = this.time;
-    this.motes.position.set(g.keepX, 0, g.keepY);
-    this.motes.visible = this.quality >= 0.7;
     this.sky.position.set(this.camX, 0, this.camY);
     this.updateLabels(g);
     if (this.composer && this.quality >= 0.9) {

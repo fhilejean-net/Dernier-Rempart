@@ -1536,14 +1536,25 @@ export class HeroView {
   private drillIndex = -1;
   private actions: ClipSet = { actions: {} };
   private current: { key: ClipKey | null; action: THREE.AnimationAction | null } = { key: null, action: null };
-  private ring: THREE.Mesh;
+  /** Ground ring look, drawn with the warm-light batch so the hero adds no extra draw. */
+  readonly ringRadius = 17;
+  readonly ringInner = 13 / 17;
+  ringOpacity = 0.42;
+  readonly ringColor = new THREE.Color(0xdcb56a);
   private slash: THREE.Mesh;
   private aura: THREE.Mesh;
   private torchRig = new THREE.Group();
   private torchAnchor = new THREE.Object3D();
-  private torchFlame = new THREE.Group();
-  private torchBodyMat = new THREE.MeshStandardMaterial({ color: 0x3d3027, roughness: 0.78, metalness: 0.22, flatShading: true });
-  private torchFlameMat = new THREE.MeshStandardMaterial({ color: 0xffb04a, emissive: 0xff741e, emissiveIntensity: 2.4, roughness: 0.55, flatShading: true });
+  private torchMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.72,
+    metalness: 0.18,
+    flatShading: true,
+    emissive: 0xff741e,
+    emissiveIntensity: 2.4,
+  });
+  private torchTime: { value: number } | null = null;
   private time = 0;
   private gearKey = '';
   private attackHold = 0;
@@ -1569,13 +1580,6 @@ export class HeroView {
     // or the gear: a crown and a cape reach half a hero above the head and
     // reported the king as 1.55 H. `build` tags the human model itself.
     this.group.add(this.visual);
-    this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(13, 17, 40),
-      new THREE.MeshBasicMaterial({ color: 0xdcb56a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }),
-    );
-    this.ring.rotation.x = -Math.PI / 2;
-    this.ring.position.y = 0.4;
-    this.group.add(this.ring);
     const slashMat = new THREE.MeshBasicMaterial({
       color: 0xffe0b0,
       transparent: true,
@@ -1601,19 +1605,68 @@ export class HeroView {
     // root group (not in `visual` / `model`), so the scale audit, the hero
     // metrics and the studio sheet keep measuring the body alone.
     this.torchRig.name = 'hero-torch';
-    // One merged draw for the brand (pole, basket, rim, logs) and one for the
-    // flame: two draw calls instead of six for an object always on screen.
-    const body = new GeoBuilder();
-    body.add(new THREE.CylinderGeometry(0.5, 0.72, 31.3, 6), this.torchBodyMat, [-9.5, 17.5, 0.7], [0, 0, 0.071]);
-    body.cylinder(1.8, 1.0, 2.8, this.torchBodyMat, [-10.65, 34.0, 0.5], 8);
-    body.add(new THREE.TorusGeometry(1.9, 0.26, 4, 9), this.torchBodyMat, [-10.65, 35.3, 0.5], [Math.PI / 2, 0, 0]);
-    body.cylinder(1.3, 1.4, 1.3, this.torchBodyMat, [-10.65, 35.5, 0.5], 7);
-    this.torchRig.add(body.build(true, false));
-    const flames = new GeoBuilder();
-    flames.add(new THREE.ConeGeometry(1.75, 5.8, 7), this.torchFlameMat, [-10.7, 39.2, 0.5], [0, 0, 0.06]);
-    flames.add(new THREE.ConeGeometry(0.95, 3.9, 6), this.torchFlameMat, [-10.62, 40.0, 0.5]);
-    this.torchFlame = flames.build(false, false);
-    this.torchRig.add(this.torchFlame);
+    // One draw for the whole brand: body and flame tongues share one material.
+    // Per-vertex colour paints the wood/iron brown and the flame orange, while
+    // the `aTorchGlow` attribute scales the emissive term (0 on the wood and
+    // iron, >0 on the flame) and lets the vertex shader breathe the flame
+    // without a second mesh. It casts no shadow so the king's own shadow
+    // measurement stays clean.
+    const torch = new GeoBuilder();
+    const paint = (geo: THREE.BufferGeometry, rgb: [number, number, number], glow: number): THREE.BufferGeometry => {
+      const flatGeo = geo.index ? geo.toNonIndexed() : geo;
+      const count = flatGeo.getAttribute('position').count;
+      const colors = new Float32Array(count * 3);
+      const glows = new Float32Array(count);
+      for (let i = 0; i < count; i++) {
+        colors[i * 3] = rgb[0];
+        colors[i * 3 + 1] = rgb[1];
+        colors[i * 3 + 2] = rgb[2];
+        glows[i] = glow;
+      }
+      flatGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      flatGeo.setAttribute('aTorchGlow', new THREE.BufferAttribute(glows, 1));
+      return flatGeo;
+    };
+    const wood: [number, number, number] = [0.047, 0.03, 0.02];
+    const ember: [number, number, number] = [1.0, 0.43, 0.07];
+    const core: [number, number, number] = [1.0, 0.76, 0.3];
+    const add = (
+      geo: THREE.BufferGeometry,
+      rgb: [number, number, number],
+      glow: number,
+      position: [number, number, number],
+      rotation?: [number, number, number],
+    ): void => {
+      torch.add(paint(geo, rgb, glow), this.torchMat, position, rotation);
+    };
+    add(new THREE.CylinderGeometry(0.5, 0.72, 31.3, 6), wood, 0, [-9.5, 17.5, 0.7], [0, 0, 0.071]);
+    add(new THREE.CylinderGeometry(1.8, 1.0, 2.8, 8), wood, 0, [-10.65, 34.0, 0.5]);
+    add(new THREE.TorusGeometry(1.9, 0.26, 4, 9), wood, 0, [-10.65, 35.3, 0.5], [Math.PI / 2, 0, 0]);
+    add(new THREE.CylinderGeometry(1.3, 1.4, 1.3, 7), wood, 0, [-10.65, 35.5, 0.5]);
+    add(new THREE.ConeGeometry(1.75, 5.8, 7), ember, 1.0, [-10.7, 39.2, 0.5], [0, 0, 0.06]);
+    add(new THREE.ConeGeometry(0.95, 3.9, 6), core, 1.35, [-10.62, 40.0, 0.5]);
+    this.torchMat.onBeforeCompile = (shader) => {
+      const uTorchTime = { value: 0 };
+      shader.uniforms.uTorchTime = uTorchTime;
+      this.torchTime = uTorchTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aTorchGlow;\nvarying float vTorchGlow;\nuniform float uTorchTime;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vTorchGlow = aTorchGlow;
+          if (aTorchGlow > 0.5) {
+            float ft = 1.0 + sin(uTorchTime * 11.3) * 0.07 + sin(uTorchTime * 17.9) * 0.04;
+            transformed.xz *= ft;
+            transformed.y = 36.4 + (transformed.y - 36.4) * (1.0 + (ft - 1.0) * 1.6);
+          }`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vTorchGlow;')
+        .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vTorchGlow;');
+    };
+    this.torchMat.customProgramCacheKey = () => 'hero-torch';
+    this.torchRig.add(torch.build(false, false));
     this.torchAnchor.position.set(-10.7, 39.6, 0.5);
     this.torchRig.add(this.torchAnchor);
     this.group.add(this.torchRig);
@@ -1626,7 +1679,7 @@ export class HeroView {
 
   /** The flame and its core burn brighter as the night deepens. */
   setTorchGlow(dark: number): void {
-    this.torchFlameMat.emissiveIntensity = 2.0 + dark * 1.5;
+    this.torchMat.emissiveIntensity = 2.0 + dark * 1.5;
   }
 
   private build(save: SaveData): void {
@@ -1653,7 +1706,7 @@ export class HeroView {
         : save.hero.id === 'mage'
           ? { ring: 0x8fc8ff, slash: 0xd8ecff }
           : { ring: 0xdcb56a, slash: 0xffe0b0 };
-    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(tone.ring);
+    this.ringColor.setHex(tone.ring);
     (this.slash.material as THREE.MeshBasicMaterial).color.setHex(tone.slash);
     // `Box3.setFromObject` before the skeleton is bound under-reports the
     // body by ~7 %; fit once more against the same geometric box the scene
@@ -1881,8 +1934,7 @@ export class HeroView {
     }
     this.mixer.update(dt);
     // The brand sways with the gait and its flame breathes independently of the clip.
-    const flick = 1 + Math.sin(this.time * 11.3) * 0.07 + Math.sin(this.time * 17.9) * 0.04;
-    this.torchFlame.scale.set(flick, 1 + (flick - 1) * 1.7, flick);
+    if (this.torchTime) this.torchTime.value = this.time;
     this.torchRig.rotation.z = Math.sin(this.time * 1.6) * 0.016 + (hero.moving ? Math.sin(this.time * 8.5) * 0.02 : 0);
     // F1a — the six authored drills ride on top of the skeletal mixer. The
     // body transform is reset first so a fighter who leaves the ring stands
@@ -1914,7 +1966,7 @@ export class HeroView {
     auraMat.opacity = frenzy > 0 ? 0.22 + Math.sin(this.time * 9) * 0.1 : 0;
     this.aura.visible = frenzy > 0;
     if (frenzy > 0) this.aura.rotation.z = this.time * 0.8;
-    (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.28 + Math.sin(this.time * 2.4) * 0.06;
+    this.ringOpacity = 0.28 + Math.sin(this.time * 2.4) * 0.06;
     void MAT;
   }
 }

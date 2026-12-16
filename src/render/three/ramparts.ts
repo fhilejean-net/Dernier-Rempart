@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GeoBuilder, MAT, addCrenellations, addCrown, addFlag, addTorch, markShadows } from './materials';
+import { GeoBuilder, MAT, addCrenellations, addCrown, addFlag, markShadows } from './materials';
 import { baileyTowerHeight, baileyWallRadius } from '../../data/bailey';
 import { clampRampart, rampartDesign } from '../../data/rampart';
 import { WATER_DEEP, WATER_SHALLOW, waterRing, waterSurface } from './water';
@@ -27,6 +27,20 @@ export function gateTorchSpots(cx: number, cz: number, radius: number, gates: nu
     z: cz + Math.sin(gate) * (radius + 4) + Math.sin(gate + Math.PI / 2) * 30,
     ground: 2,
   }));
+}
+
+/**
+ * Gate torch built from materials the rampart mesh already draws (wood, iron,
+ * and the gold of the gate flags): it adds no material batch, so the draw
+ * budget stays flat. The warm halo supplies the fire glow around the cone.
+ */
+function addGateTorch(b: GeoBuilder, x: number, z: number, ground: number): void {
+  b.cylinder(1.1, 1.5, 19, MAT.woodDark, [x, ground + 9.5, z], 6);
+  b.add(new THREE.TorusGeometry(1.9, 0.35, 4, 9), MAT.ironDark, [x, ground + 15.4, z], [Math.PI / 2, 0, 0]);
+  b.cylinder(2.6, 1.7, 3.2, MAT.ironDark, [x, ground + 20.2, z], 8);
+  b.cylinder(2.1, 2.3, 2.2, MAT.woodDark, [x, ground + 22.5, z], 7);
+  b.add(new THREE.ConeGeometry(2.2, 7.4, 8), MAT.gold, [x, ground + 27, z], [0, 0, 0.08]);
+  b.add(new THREE.ConeGeometry(1.25, 5.2, 7), MAT.gold, [x + 0.25, ground + 28.4, z], [0, 0, -0.1]);
 }
 
 export function rampartModel(
@@ -345,7 +359,7 @@ export function rampartModel(
   }
 
   if (lvl >= 3) {
-    for (const spot of gateTorchSpots(cx, cz, radius, gates)) addTorch(b, spot.x, spot.z, spot.ground);
+    for (const spot of gateTorchSpots(cx, cz, radius, gates)) addGateTorch(b, spot.x, spot.z, spot.ground);
   }
   const group = b.build();
   markShadows(group);
