@@ -202,6 +202,8 @@ export class Game {
   /** A1 — seconds the hero has pushed against the bailey without moving. */
   gateBlocked = 0;
   totalPlaytime = 0;
+  /** Monotonic world clock for seasons and hours; unlike totalPlaytime it survives saveNow(). */
+  envClock = 0;
   lastFrame = 0;
 
   constructor(canvas: HTMLCanvasElement, save: SaveData, host: GameHost) {
@@ -1619,6 +1621,7 @@ export class Game {
       return;
     }
     this.totalPlaytime += dt0;
+    this.envClock += dt0;
     if (this.cardDelay > 0) {
       // A real 0.5 s beat: the world stops, then three cards slide in.
       this.cardDelay -= dt0;

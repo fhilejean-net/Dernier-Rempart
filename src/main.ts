@@ -20,6 +20,7 @@ import { HERO_HEIGHT } from './data/balance';
 import { STYLES, TRACKS } from './audio/manifest';
 import { mountTitle, type TitleScreen } from './ui/title';
 import { loadFonts } from './ui/fonts';
+import type { SeasonId } from './render/environment';
 
 // Install before anything else so startup and loop failures are readable.
 installGlobalErrorHandlers();
@@ -281,6 +282,12 @@ import('three').then((three) => {
 (window as unknown as { __drHero?: () => ReturnType<Renderer['heroMetrics']> }).__drHero = () => renderer.heroMetrics();
 (window as unknown as { __drHeroSheet?: (armorOnly?: boolean) => string }).__drHeroSheet = (armorOnly?: boolean) => renderer.heroSheet(armorOnly);
 (window as unknown as { __drMusic?: () => unknown }).__drMusic = () => audio.musicStatus();
+// Seasons and hours: `__drEnv('winter', 22)` freezes the environment for a
+// capture or a check; `__drEnv(null, null)` returns to the live clock.
+(window as unknown as { __drEnv?: (season?: SeasonId | null, hour?: number | null) => ReturnType<Renderer['environmentState']> }).__drEnv = (season = null, hour = null) => {
+  renderer.setEnvOverride(season, hour);
+  return renderer.environmentState();
+};
 // D2: every category in the live scene, measured in hero heights, and the
 // occlusion fade state. `npm run check:scale` drives these in a real browser.
 (window as unknown as { __sceneAudit?: () => ReturnType<Renderer['sceneAudit']> }).__sceneAudit = () => renderer.sceneAudit();
@@ -892,6 +899,7 @@ function frame(now: number): void {
     }
     syncResumeCountdown();
     try {
+      audio.setNight(renderer.environmentNight());
       audio.update(dt);
     } catch (error) {
       reportRuntimeError('audio', error);

@@ -7,7 +7,7 @@ import { attackNeedsRestart } from '../../data/hero-anim';
 import { groupSize } from '../scene-audit';
 import { ASSETS, tintedMaterial } from './assets';
 import { floatAttribute } from './merge';
-import { MAT, markShadows } from './materials';
+import { GeoBuilder, MAT, markShadows } from './materials';
 import { enemySilhouette } from './characters3d';
 import { buildCuirass, buildPauldron } from './armor';
 import { exerciseAt } from './training-poses';
@@ -1539,6 +1539,11 @@ export class HeroView {
   private ring: THREE.Mesh;
   private slash: THREE.Mesh;
   private aura: THREE.Mesh;
+  private torchRig = new THREE.Group();
+  private torchAnchor = new THREE.Object3D();
+  private torchFlame = new THREE.Group();
+  private torchBodyMat = new THREE.MeshStandardMaterial({ color: 0x3d3027, roughness: 0.78, metalness: 0.22, flatShading: true });
+  private torchFlameMat = new THREE.MeshStandardMaterial({ color: 0xffb04a, emissive: 0xff741e, emissiveIntensity: 2.4, roughness: 0.55, flatShading: true });
   private time = 0;
   private gearKey = '';
   private attackHold = 0;
@@ -1591,6 +1596,37 @@ export class HeroView {
     this.aura.rotation.x = -Math.PI / 2;
     this.aura.position.y = 0.5;
     this.group.add(this.aura);
+
+    // The king's brand: a tall torch carried at his left side. It lives on the
+    // root group (not in `visual` / `model`), so the scale audit, the hero
+    // metrics and the studio sheet keep measuring the body alone.
+    this.torchRig.name = 'hero-torch';
+    // One merged draw for the brand (pole, basket, rim, logs) and one for the
+    // flame: two draw calls instead of six for an object always on screen.
+    const body = new GeoBuilder();
+    body.add(new THREE.CylinderGeometry(0.5, 0.72, 31.3, 6), this.torchBodyMat, [-9.5, 17.5, 0.7], [0, 0, 0.071]);
+    body.cylinder(1.8, 1.0, 2.8, this.torchBodyMat, [-10.65, 34.0, 0.5], 8);
+    body.add(new THREE.TorusGeometry(1.9, 0.26, 4, 9), this.torchBodyMat, [-10.65, 35.3, 0.5], [Math.PI / 2, 0, 0]);
+    body.cylinder(1.3, 1.4, 1.3, this.torchBodyMat, [-10.65, 35.5, 0.5], 7);
+    this.torchRig.add(body.build(true, false));
+    const flames = new GeoBuilder();
+    flames.add(new THREE.ConeGeometry(1.75, 5.8, 7), this.torchFlameMat, [-10.7, 39.2, 0.5], [0, 0, 0.06]);
+    flames.add(new THREE.ConeGeometry(0.95, 3.9, 6), this.torchFlameMat, [-10.62, 40.0, 0.5]);
+    this.torchFlame = flames.build(false, false);
+    this.torchRig.add(this.torchFlame);
+    this.torchAnchor.position.set(-10.7, 39.6, 0.5);
+    this.torchRig.add(this.torchAnchor);
+    this.group.add(this.torchRig);
+  }
+
+  /** World position of the hero's flame, for the warm halo and point light. */
+  torchWorld(out: THREE.Vector3): THREE.Vector3 {
+    return this.torchAnchor.getWorldPosition(out);
+  }
+
+  /** The flame and its core burn brighter as the night deepens. */
+  setTorchGlow(dark: number): void {
+    this.torchFlameMat.emissiveIntensity = 2.0 + dark * 1.5;
   }
 
   private build(save: SaveData): void {
@@ -1678,7 +1714,7 @@ export class HeroView {
     clip: string;
     runTimeScale: number;
   } {
-    const box = new THREE.Box3().setFromObject(this.group);
+    const box = new THREE.Box3().setFromObject(this.visual);
     const model = this.model;
     const head = model?.getObjectByName('Head');
     const pelvis = model?.getObjectByName('pelvis');
@@ -1844,6 +1880,10 @@ export class HeroView {
       play(this.actions, this.current, 'idle', 0.22);
     }
     this.mixer.update(dt);
+    // The brand sways with the gait and its flame breathes independently of the clip.
+    const flick = 1 + Math.sin(this.time * 11.3) * 0.07 + Math.sin(this.time * 17.9) * 0.04;
+    this.torchFlame.scale.set(flick, 1 + (flick - 1) * 1.7, flick);
+    this.torchRig.rotation.z = Math.sin(this.time * 1.6) * 0.016 + (hero.moving ? Math.sin(this.time * 8.5) * 0.02 : 0);
     // F1a — the six authored drills ride on top of the skeletal mixer. The
     // body transform is reset first so a fighter who leaves the ring stands
     // upright again on the same frame.

@@ -14,6 +14,7 @@ import { ASSETS } from './assets';
 import { bakeCrowd } from './actors';
 import { villagerPlans, villagerPose, type VillagerPlan } from './villagers';
 import { zoneAnchors } from '../../game/field-zones';
+import { seasonDef, type SeasonId } from '../environment';
 
 type ModelName = 'tree_default' | 'tree_detailed' | 'tree_cone' | 'tree_oak' | 'rock_largeA' | 'rock_largeC' | 'rock_smallA' | 'plant_bushDetailed' | 'grass' | 'stump_round';
 type LoadedModel = { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] };
@@ -110,6 +111,7 @@ export class Scenery {
   private riverPoints: { x: number; y: number }[] | null = null;
   private dungeon = 1;
   private chapter = 1;
+  private season: SeasonId = 'spring';
   private keepX = 450;
   private keepY = 450;
   private loadPromise: Promise<void>;
@@ -134,7 +136,7 @@ export class Scenery {
       }),
     );
     this.ready = true;
-    this.rebuild(this.worldSize, this.dungeon, this.chapter);
+    this.rebuild(this.worldSize, this.dungeon, this.chapter, this.keepX, this.keepY, this.season);
   }
 
   private disposeGroup(group: THREE.Group): void {
@@ -149,18 +151,24 @@ export class Scenery {
     group.clear();
   }
 
-  rebuild(worldSize: number, dungeon: number, chapter: number, keepX = worldSize / 2, keepY = worldSize / 2): void {
+  rebuild(worldSize: number, dungeon: number, chapter: number, keepX = worldSize / 2, keepY = worldSize / 2, season: SeasonId = 'spring'): void {
     const changed =
       worldSize !== this.worldSize ||
       dungeon !== this.dungeon ||
       chapter !== this.chapter ||
+      season !== this.season ||
       Math.abs(keepX - this.keepX) > 0.5 ||
       Math.abs(keepY - this.keepY) > 0.5;
     this.worldSize = worldSize;
     this.dungeon = dungeon;
     this.chapter = chapter;
+    this.season = season;
     this.keepX = keepX;
     this.keepY = keepY;
+    // Shared foliage materials follow the season (forest belt, reeds, stems).
+    const look = seasonDef(season, chapter);
+    MAT.leavesDark.color.setHex(look.leavesDark);
+    MAT.leaves.color.setHex(look.leaves);
     if (!changed && this.ground) return;
     if (this.ground) {
       this.group.remove(this.ground);
@@ -170,10 +178,10 @@ export class Scenery {
     const g = new THREE.Group();
     this.ground = g;
     this.group.add(g);
-    this.buildGround(g, worldSize, dungeon, chapter);
-    this.buildProps(worldSize, dungeon, chapter);
-    this.buildTufts(worldSize, dungeon, chapter);
-    this.buildFlowers(worldSize, dungeon, chapter);
+    this.buildGround(g, worldSize, dungeon, chapter, season);
+    this.buildProps(worldSize, dungeon, chapter, season);
+    this.buildTufts(worldSize, dungeon, chapter, season);
+    this.buildFlowers(worldSize, dungeon, chapter, season);
   }
 
   /** Hide the baked crowd until a clean villager rig is integrated. */
@@ -306,8 +314,9 @@ export class Scenery {
     return geometry;
   }
 
-  private buildGround(g: THREE.Group, size: number, dungeon: number, chapter: number): void {
+  private buildGround(g: THREE.Group, size: number, dungeon: number, chapter: number, season: SeasonId): void {
     this.riverPoints = null;
+    const look = seasonDef(season, chapter);
     // One painted field per chapter instead of a tile repeated eighty times.
     this.groundMap?.dispose();
     const meadow = makeMeadowTexture(chapter, size * 13 + dungeon * 37 + chapter * 7);
@@ -346,11 +355,15 @@ export class Scenery {
       shader.uniforms.uMud = { value: ground.dirt ?? detail };
       shader.uniforms.uRock = { value: ground.rock ?? detail };
       shader.uniforms.uSplat = { value: splat };
+      // Season look as uniforms: switching season reuses the same shader
+      // program instead of triggering a fresh compile every three waves.
+      shader.uniforms.uGrassTint = { value: new THREE.Vector3(look.groundTint[0], look.groundTint[1], look.groundTint[2]) };
+      shader.uniforms.uSnow = { value: look.snow };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying float vGroundDist;\nvarying vec2 vGroundXZ;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\nvGroundDist = - mvPosition.z;\nvGroundXZ = (modelMatrix * vec4(position, 1.0)).xz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D grassDetail;\nuniform sampler2D uGrass;\nuniform sampler2D uMud;\nuniform sampler2D uRock;\nuniform sampler2D uSplat;\nvarying float vGroundDist;\nvarying vec2 vGroundXZ;')
+        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D grassDetail;\nuniform sampler2D uGrass;\nuniform sampler2D uMud;\nuniform sampler2D uRock;\nuniform sampler2D uSplat;\nuniform vec3 uGrassTint;\nuniform float uSnow;\nvarying float vGroundDist;\nvarying vec2 vGroundXZ;')
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
@@ -359,10 +372,10 @@ export class Scenery {
           vec3 grassA = texture2D(uGrass, worldUv / 37.0).rgb;
           vec3 grassB = texture2D(uGrass, worldUv / 12.5).rgb;
           vec3 grass = mix(grassA, grassB, 0.34);
-          // Warm the blades a few degrees toward olive: the same albedo read
-          // H 107° on the CI renderer and H 103° here. Keeps the hue inside
-          // the 80–105° band on both, without touching exposure.
-          grass *= vec3(1.30, 1.13, 0.875);
+          // Seasonal tint. Spring keeps the shipped golden-hour tint: the
+          // same albedo read H 107° on the CI renderer and H 103° here, which
+          // keeps the hue inside the 80–105° band without touching exposure.
+          grass *= uGrassTint;
           // The macro map is now only a tonal mask: the PBR grass carries the
           // colour, otherwise the painted carpet wins and the field stays flat.
           float macro = dot(diffuseColor.rgb, vec3(0.3333));
@@ -372,6 +385,13 @@ export class Scenery {
           float dirt = smoothstep(0.58, 0.95, texture2D(uSplat, vMapUv).r);
           vec3 mud = texture2D(uMud, worldUv / 61.0).rgb;
           diffuseColor.rgb = mix(diffuseColor.rgb, mud * 0.62, dirt * 0.4);
+          // Snow settles over the grass and thins on the darker patches.
+          float snowCover = uSnow;
+          if (snowCover > 0.001) {
+            vec3 snow = vec3(0.52, 0.61, 0.69) * (0.80 + macro * 0.42);
+            float mask = clamp(snowCover * (0.66 + macro * 0.58), 0.0, 0.9);
+            diffuseColor.rgb = mix(diffuseColor.rgb, snow, mask);
+          }
           float grainFade = 1.0 - smoothstep(600.0, 1500.0, vGroundDist);
           diffuseColor.rgb *= 1.0 + (texture2D(grassDetail, vMapUv * 53.0).r - 0.5) * 0.12 * grainFade;`,
         );
@@ -823,7 +843,8 @@ export class Scenery {
     return geometry;
   }
 
-  private buildProps(size: number, dungeon: number, chapter: number): void {
+  private buildProps(size: number, dungeon: number, chapter: number, season: SeasonId): void {
+    const look = seasonDef(season, chapter);
     const rand = hash(size * 17 + dungeon * 31 + chapter * 101);
     const center = this.keepX;
     const centerZ = this.keepY;
@@ -924,9 +945,12 @@ export class Scenery {
           // The GLB foliage is a very saturated teal. Pull it toward olive and
           // darken it so the forest frames the fortress instead of shouting.
           const foliage = name.startsWith('tree') || name === 'plant_bushDetailed' || name === 'grass';
-          if (foliage) material.color.setHex(0xa5e08a);
-          else material.color.lerp(new THREE.Color(0x6d6658), 0.55).multiplyScalar(0.75);
-          if (chapter === 5) material.color.lerp(new THREE.Color(0xdfe9ea), 0.3);
+          if (foliage) {
+            const hex = name === 'tree_cone' ? look.conifer : name === 'plant_bushDetailed' ? look.bush : name === 'grass' ? look.meadowGrass : look.broadleaf;
+            material.color.setHex(hex);
+          } else {
+            material.color.lerp(new THREE.Color(0x6d6658), 0.55).multiplyScalar(0.75);
+          }
           if (chapter === 3) material.color.lerp(new THREE.Color(0x6c8050), 0.2);
           if (chapter === 4) material.color.lerp(new THREE.Color(0x968a74), 0.2);
         }
@@ -1310,7 +1334,8 @@ export class Scenery {
    * Instanced grass tufts give the foreground parallax. One draw call for the
    * whole field; they are deliberately shadowless.
    */
-  private buildTufts(size: number, dungeon: number, chapter: number): void {
+  private buildTufts(size: number, dungeon: number, chapter: number, season: SeasonId): void {
+    const look = seasonDef(season, chapter);
     const tuft = new GeoBuilder();
     const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
     // Seven thin blades on two radii instead of five fat cones: from above the
@@ -1348,8 +1373,8 @@ export class Scenery {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const color = new THREE.Color();
-    const dark = new THREE.Color(chapter === 5 ? 0x9fb0b4 : 0x3f9c5e);
-    const light = new THREE.Color(chapter === 5 ? 0xd3dee0 : 0x8ee0a0);
+    const dark = new THREE.Color(look.tuftDark);
+    const light = new THREE.Color(look.tuftLight);
     places.forEach((p, i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.rot);
       m.compose(new THREE.Vector3(p.x, 0, p.z), q, new THREE.Vector3(p.scale, p.scale, p.scale));
@@ -1370,8 +1395,9 @@ export class Scenery {
    * a flower. Two instanced meshes (stems, blossoms) keep the whole meadow at
    * two draw calls.
    */
-  private buildFlowers(size: number, dungeon: number, chapter: number): void {
-    if (chapter === 5) return;
+  private buildFlowers(size: number, dungeon: number, chapter: number, season: SeasonId): void {
+    const look = seasonDef(season, chapter);
+    if (look.flowerDensity <= 0 || look.flowers.length === 0) return;
     const stems = new GeoBuilder();
     // A bare three-sided stem: 405 field flowers are on screen at once, and the
     // full village budget gate is 300 k triangles. The blossom is four flat
@@ -1395,7 +1421,8 @@ export class Scenery {
     const lanes = approachLanes(size, this.keepX, this.keepY, this.dungeon);
     const centers: { x: number; z: number }[] = [];
     let guard = 0;
-    while (centers.length < 64 && guard < 4000) {
+    const targetCenters = Math.round(64 * look.flowerDensity);
+    while (centers.length < targetCenters && guard < 4000) {
       guard++;
       const x = 60 + rand() * (size - 120);
       const z = 60 + rand() * (size - 120);
@@ -1404,7 +1431,7 @@ export class Scenery {
       centers.push({ x, z });
     }
     const places: { x: number; z: number; rot: number; scale: number; tilt: number; color: number }[] = [];
-    const colors = chapter === 2 ? [0xffe38a, 0xffb3c9, 0xd8c9ff, 0xfff1d0] : [0xffd84a, 0xff9ec2, 0xf2e8c9, 0xc9a7ff, 0xff8a72];
+    const colors = look.flowers;
     for (const c of centers) {
       const count = 4 + Math.floor(rand() * 5);
       for (let i = 0; i < count; i++) {

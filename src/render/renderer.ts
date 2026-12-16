@@ -11,8 +11,11 @@ import { fmt } from '../data/balance';
 import { costForBuild } from '../game/progress';
 import { pick, t } from '../data/i18n';
 import { GeoBuilder, MAT, windUniform } from './three/materials';
-import { GROWTH, KIT_FOOT, KIT_HEIGHT, gearAngle, kitBuilding, kitDonjon, kitGhost, campProp, collapse, kitMaterial } from './three/kit';
-import { buildPit, buildTrainingGround } from './three/zones';
+import { FLAME_MAT, GROWTH, KIT_FOOT, KIT_HEIGHT, gearAngle, kitBuilding, kitDonjon, kitGhost, campProp, collapse, kitMaterial } from './three/kit';
+import { dayPartOf, formatClock, hourAt, lightingAt, mixHex, seasonDef, seasonOf, type DayPart, type SeasonId } from './environment';
+import { WarmLights, type LightAnchor } from './three/lights';
+import { Weather } from './three/weather';
+import { buildPit, buildTrainingGround, pitTorchSpots, trainingTorchSpots } from './three/zones';
 import { trainingUnlocked, pitUnlocked, trainingUpgradePoint, pitUpgradePoint, trainingUpgradeCost, pitUpgradeCost, upgradeTraining, upgradePit, trainingRooms } from '../game/field-zones';
 import { defenseRangeAt } from '../game/defense-range';
 import { geometryIssues, geometryProfile } from './three/merge';
@@ -22,7 +25,7 @@ import type { BuildingType } from '../types';
 import { EnemyViews, HeroView } from './three/actors';
 import { iconFor } from '../ui/icons';
 import { Scenery } from './three/scenery';
-import { rampartModel, rampartYardModel, type FortState } from './three/ramparts';
+import { gateTorchSpots, rampartModel, rampartYardModel, type FortState } from './three/ramparts';
 import { rampartDescription, rampartName } from '../data/rampart';
 import { approachLanes, gateAngles, gateRadius } from '../data/lanes';
 import { animateWater } from './three/water';
@@ -180,7 +183,26 @@ export class Renderer {
   private hemi: THREE.HemisphereLight;
   private ambient: THREE.AmbientLight;
   private sunDisc: THREE.Mesh;
+  private skyMat: THREE.ShaderMaterial;
   private torchLights: THREE.PointLight[] = [];
+  private heroLight: THREE.PointLight;
+  private warmLights: WarmLights;
+  private weather: Weather;
+  private gateLights: LightAnchor[] = [];
+  private zoneLights: LightAnchor[] = [];
+  private lightAnchors: LightAnchor[] = [];
+  private rankedLights: LightAnchor[] = [];
+  private envLook = lightingAt(16);
+  private torchVec = new THREE.Vector3();
+  private envOverride: { season?: SeasonId; hour?: number } | null = null;
+  private env: { season: SeasonId; hour: number; clock: string; part: DayPart; dark: number; night: boolean } = {
+    season: 'spring',
+    hour: 16,
+    clock: '16:00',
+    part: 'afternoon',
+    dark: 0.04,
+    night: false,
+  };
   private scenery: Scenery;
   private heroView = new HeroView();
 
@@ -275,7 +297,6 @@ export class Renderer {
   private lastProjectileCount = -1;
   private lastParticleCount = -1;
   private arrowEls: HTMLElement[] = [];
-  private wavePhase = false;
   private guide: THREE.Group | null = null;
   private guideThread: THREE.Line | null = null;
   private guideRing: THREE.Mesh | null = null;
@@ -396,6 +417,7 @@ export class Renderer {
           gl_FragColor = vec4(col + dither / 255.0, 1.0);
         }`,
     });
+    this.skyMat = skyMat;
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 14), skyMat);
     this.sky.frustumCulled = false;
     this.sky.renderOrder = -10;
@@ -449,6 +471,16 @@ export class Renderer {
       this.torchLights.push(light);
       this.scene.add(light);
     }
+    // The king's own torch gets its own warm point light, so night never
+    // swallows the hero even far from the camp.
+    this.heroLight = new THREE.PointLight(0xffb259, 0, 250, 1.5);
+    this.heroLight.castShadow = false;
+    this.scene.add(this.heroLight);
+    // Seasonal air particles and the warm halos are one draw call each.
+    this.weather = new Weather();
+    this.scene.add(this.weather.points);
+    this.warmLights = new WarmLights();
+    this.scene.add(this.warmLights.group);
 
     this.scenery = new Scenery(this.scene);
     if (this.tierGallery) this.buildTierStudio();
@@ -641,7 +673,7 @@ export class Renderer {
     this.vignette = document.getElementById('vignette');
     this.resize();
     this.scenery.whenReady(() => {
-      this.scenery.rebuild(this.worldSize || 900, 1, this.chapter || 1, (this.worldSize || 900) / 2, (this.worldSize || 900) / 2);
+      this.scenery.rebuild(this.worldSize || 900, 1, this.chapter || 1, (this.worldSize || 900) / 2, (this.worldSize || 900) / 2, this.env.season);
     });
   }
 
@@ -1253,36 +1285,175 @@ export class Renderer {
     return out;
   }
 
+  /** Capture/test hook: freeze season and/or hour; both null restores live time. */
+  setEnvOverride(season: SeasonId | null = null, hour: number | null = null): void {
+    if (season === null && hour === null) {
+      this.envOverride = null;
+      return;
+    }
+    this.envOverride = {
+      ...(season !== null ? { season } : {}),
+      ...(hour !== null && Number.isFinite(hour) ? { hour: ((hour % 24) + 24) % 24 } : {}),
+    };
+  }
+
+  environmentState(): { season: SeasonId; hour: number; clock: string; part: DayPart; dark: number; night: boolean } {
+    return this.env;
+  }
+
+  /** Per-frame audio check without allocating a state object. */
+  environmentNight(): boolean {
+    return this.env.night;
+  }
+
+  private sampleEnvironment(g: Game): void {
+    // Staged captures are deterministic: frozen at the warm afternoon.
+    const frozen = this.visualFrozen && !this.envOverride;
+    const hour = this.envOverride?.hour ?? (frozen ? 16 : hourAt(g.envClock));
+    const season = this.envOverride?.season ?? seasonOf(g.wave);
+    const look = lightingAt(hour);
+    this.envLook = look;
+    const env = this.env;
+    env.season = season;
+    env.hour = hour;
+    env.clock = formatClock(hour);
+    env.part = dayPartOf(hour);
+    env.dark = look.dark;
+    env.night = look.dark > 0.5;
+  }
+
   /**
-   * The ads are bright and saturated. The old 3-minute day/night cycle dimmed
-   * the whole diorama to near-black; keep a warm afternoon instead, with a
-   * very slow sun drift so the scene still feels alive.
+   * One clock for light, sky, fog, torches and windows. 16:00 reproduces the
+   * shipped golden hour; the keyframes carry the scene into dusk and a cool
+   * moonlit night, and the season tints the sky and fog a little further.
    */
-  private updateDayNight(_g: Game): void {
-    const drift = Math.sin(this.time * 0.012) * 0.5 + 0.5;
-    // Preparation is golden hour. A wave tips the same scene into dusk: the
-    // key drops, the blue fill rises, and the torches carry the camp. Enemies
-    // keep a warm rim so the horde stays readable against the dark grass.
-    const dusk = this.wavePhase ? 1 : 0;
-    this.sun.intensity = (2.3 + drift * 0.18) * (1 - dusk * 0.45);
-    this.sun.color.setHSL(0.078, 0.56 - dusk * 0.18, 0.64 - dusk * 0.05);
-    this.hemi.intensity = 0.98 + drift * 0.05 + dusk * 0.08;
-    this.hemi.color.setHex(dusk ? 0x6b86ab : 0x8ea6c2);
-    this.hemi.groundColor.setHex(dusk ? 0x2e3a44 : 0x4a4131);
-    this.ambient.intensity = 0.3 + drift * 0.015 + dusk * 0.05;
-    this.fill.intensity = 0.5 + dusk * 0.55;
-    this.fill.color.setHex(dusk ? 0x6f8fc9 : 0x6f93c4);
+  private updateEnvironmentLighting(_g: Game): void {
+    const look = this.envLook;
+    const def = seasonDef(this.env.season, this.chapter);
+    const skyMix = def.light.skyMix;
+    this.sun.intensity = look.sun * def.light.sun;
+    this.sun.color.setHSL(look.sunH, look.sunS, look.sunL);
+    this.hemi.intensity = look.hemi * def.light.hemi;
+    this.hemi.color.setHex(mixHex(look.hemiSky, def.light.skyTint, skyMix));
+    this.hemi.groundColor.setHex(mixHex(look.hemiGround, def.light.fogTint, skyMix * 0.45));
+    this.ambient.intensity = look.ambient * def.light.ambient;
+    this.ambient.color.setHex(look.ambientColor);
+    this.fill.intensity = look.fill;
+    this.fill.color.setHex(mixHex(look.fillColor, def.light.skyTint, skyMix * 0.5));
     this.rim.position.set(this.camX + 240, 260, this.camY - 430);
     this.rim.target.position.set(this.camX, 18, this.camY);
-    this.rim.intensity = 0.62 + dusk * 0.5;
-    this.sunDisc.position.set(this.camX - 1400, 520, this.camY + 800);
-    const flicker = 0.82 + Math.sin(this.time * 9.1) * 0.1 + Math.sin(this.time * 23.7) * 0.06;
+    this.rim.intensity = look.rim;
+    this.rim.color.setHex(look.rimColor);
+    this.skyMat.uniforms.uTop.value.setHex(mixHex(look.skyTop, def.light.skyTint, skyMix));
+    this.skyMat.uniforms.uHorizon.value.setHex(look.skyHorizon);
+    this.skyMat.uniforms.uWarm.value.setHex(look.skyWarm);
+    (this.scene.fog as THREE.Fog).color.setHex(mixHex(look.fog, def.light.fogTint, def.light.fogMix));
+    (this.scene.background as THREE.Color).setHex(mixHex(look.background, def.light.fogTint, def.light.fogMix * 0.45));
+    this.renderer.toneMappingExposure = look.exposure;
+    // Sun by day, moon by night: the disc rides an arc across the sky band.
+    const h = this.env.hour;
+    if (h >= 6 && h <= 19) {
+      const a = Math.PI * ((h - 6) / 13);
+      this.sunDisc.position.set(this.camX + Math.cos(a) * 1500, 230 + Math.sin(a) * 620, this.camY + 900);
+      this.sunDisc.scale.setScalar(1);
+    } else {
+      const nh = h > 19 ? h - 19 : h + 5;
+      const a = Math.PI * Math.max(0, Math.min(1, nh / 11));
+      this.sunDisc.position.set(this.camX + Math.cos(a) * 1100, 340 + Math.sin(a) * 420, this.camY - 1050);
+      this.sunDisc.scale.setScalar(0.72);
+    }
+    (this.sunDisc.material as THREE.MeshBasicMaterial).color.setHex(look.disc);
+    const glow = Math.max(0, Math.min(1, look.dark));
+    const flicker = 0.86 + Math.sin(this.time * 9.1) * 0.08 + Math.sin(this.time * 23.7) * 0.05;
     this.torchLights.forEach((light) => {
-      light.intensity = dusk * 260 * flicker;
+      light.intensity = (38 + 292 * glow) * flicker;
     });
+    this.heroLight.intensity = (34 + 256 * glow) * flicker;
+    // Windows, fires and the torch buildings glow harder as the night deepens.
+    MAT.window.emissiveIntensity = 0.9 + glow * 1.55 + Math.sin(this.time * 2.1) * 0.08 + Math.sin(this.time * 5.3) * 0.04;
+    MAT.fire.emissiveIntensity = 1.65 + glow * 0.95 + Math.sin(this.time * 7.3) * 0.18;
+    FLAME_MAT.emissiveIntensity = 1.45 + glow * 1.25 + Math.sin(this.time * 6.1) * 0.12;
+    this.heroView.setTorchGlow(glow);
     // No vignette: on the saturated mint field the 8-bit falloff showed as a
     // brown horizontal band across the HUD line, and the ads have clean edges.
     if (this.vignette) this.vignette.style.opacity = '0';
+  }
+
+  /** Four great braziers flank the keep, just outside the terrace. */
+  private keepBrazierSpots(half: number): [number, number][] {
+    return [
+      [-(half + 13), 0],
+      [half + 13, 0],
+      [-(half * 0.42), half + 11],
+      [half * 0.42, half + 11],
+    ];
+  }
+
+  /**
+   * Every flame that deserves a halo: the hero's torch, built torches and
+   * forges, the four keep braziers, the gate torches and the zone torches.
+   */
+  private collectLightAnchors(g: Game): LightAnchor[] {
+    const out = this.lightAnchors;
+    out.length = 0;
+    this.heroView.torchWorld(this.torchVec);
+    out.push({ key: 'hero', x: this.torchVec.x, y: this.torchVec.y, z: this.torchVec.z, halo: 52, pool: 74, alpha: 0.95, warmth: 0.55, priority: 1, groundY: 2.4 });
+    for (const slot of g.slots) {
+      const building = slot.building;
+      if (!building) continue;
+      if (building.type === 'torch') {
+        const tier = Math.max(1, Math.min(5, building.tier));
+        out.push({
+          key: `torch:${slot.id}`,
+          x: slot.x,
+          y: 36.5 + tier * 0.7,
+          z: slot.y,
+          halo: 72 + tier * 10,
+          pool: 122 + tier * 16,
+          alpha: 0.9,
+          warmth: 0.35,
+          priority: 10 + tier,
+        });
+      } else if (building.type === 'forge') {
+        out.push({ key: `forge:${slot.id}`, x: slot.x, y: 36, z: slot.y, halo: 68, pool: 114, alpha: 0.88, warmth: 0.25, priority: 9 });
+      }
+    }
+    const half = donjonFootprint(g.save.dungeon) / 2;
+    const c = Math.cos(-0.1);
+    const s = Math.sin(-0.1);
+    for (const [lx, lz] of this.keepBrazierSpots(half)) {
+      out.push({
+        key: 'brazier',
+        x: g.keepX + lx * c + lz * s,
+        y: 26.4,
+        z: g.keepY - lx * s + lz * c,
+        halo: 62,
+        pool: 106,
+        alpha: 0.92,
+        warmth: 0.32,
+        priority: 4,
+      });
+    }
+    for (const anchor of this.gateLights) out.push(anchor);
+    for (const anchor of this.zoneLights) out.push(anchor);
+    return out;
+  }
+
+  private updateWarmLights(g: Game): void {
+    const anchors = this.collectLightAnchors(g);
+    const glow = Math.max(0, Math.min(1, this.env.dark));
+    this.warmLights.update(anchors, this.time, 0.45 + 0.55 * glow);
+    // Big flames get the four real point lights; the rest rely on halo + pool.
+    const ranked = this.rankedLights;
+    ranked.length = 0;
+    for (const anchor of anchors) if (anchor.key !== 'hero') ranked.push(anchor);
+    ranked.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+    this.torchLights.forEach((light, i) => {
+      const anchor = ranked[i];
+      if (anchor) light.position.set(anchor.x, anchor.y, anchor.z);
+    });
+    const hero = anchors[0];
+    if (hero) this.heroLight.position.set(hero.x, hero.y + 2, hero.z);
   }
 
   private syncDonjon(g: Game): void {
@@ -1405,6 +1576,17 @@ export class Renderer {
       const h = 2.6 + i * 2.2;
       b.box(half * 0.44, h, 9, MAT.stoneLight, [0, h / 2, half + 4 - i * 3.1]);
     }
+    // Four great braziers ring the terrace: stone plinth, column, iron basket
+    // and a layered flame. Their halos turn the keep into the warm heart of
+    // the village at dusk and at night.
+    for (const [bx, bz] of this.keepBrazierSpots(half)) {
+      b.cylinder(5, 6.4, 3, MAT.stoneDark, [bx, 1.5, bz], 8);
+      b.cylinder(1.7, 2.5, 12, MAT.stone, [bx, 9.5, bz], 6);
+      b.cylinder(5.6, 3.2, 4.2, MAT.ironDark, [bx, 17.6, bz], 8);
+      b.add(new THREE.TorusGeometry(5.7, 0.5, 4, 10), MAT.ironDark, [bx, 19.6, bz], [Math.PI / 2, 0, 0]);
+      b.add(new THREE.ConeGeometry(4.2, 9.5, 8), MAT.fire, [bx, 25.4, bz], [0, 0, 0.05]);
+      b.add(new THREE.ConeGeometry(2.1, 6.2, 7), MAT.window, [bx + 0.3, 26.8, bz], [0, 0, -0.06]);
+    }
     return b.build();
   }
 
@@ -1421,6 +1603,26 @@ export class Renderer {
     this.rampartKey = key;
     const lanesForGates = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
     const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY, gateAngles(lanesForGates), fort, g.save.rampart);
+    // The model plants a torch beside each gate from Donjon 3 on; mirror the
+    // same positions here so each one gets a halo and a light pool.
+    this.gateLights.length = 0;
+    if (g.save.dungeon >= 3) {
+      const gateR = gateRadius(g.worldSize, g.save.dungeon);
+      for (const spot of gateTorchSpots(g.keepX, g.keepY, gateR, gateAngles(lanesForGates))) {
+        this.gateLights.push({
+          key: 'gate',
+          x: spot.x,
+          y: spot.ground + 29,
+          z: spot.z,
+          halo: 60,
+          pool: 94,
+          alpha: 0.9,
+          warmth: 0.3,
+          priority: 6,
+          groundY: spot.ground + 0.8,
+        });
+      }
+    }
     // Enemy camps sit at the mouth of every invasion road, so the player can
     // read where a wave comes from before the first banner appears.
     const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
@@ -1814,6 +2016,7 @@ export class Renderer {
   }
 
   private syncZones(g: Game, dt: number): void {
+    this.zoneLights.length = 0;
     if (!g.zones) return;
     const training = g.zones.training;
     const pit = g.zones.pit;
@@ -1865,6 +2068,30 @@ export class Renderer {
         const spin = Number(piece.userData.spin ?? 0);
         if (spin) piece.rotation.y += spin * dt;
       }
+    }
+    // Torches baked into the zone art (training from level 4, pit gate always).
+    const addZoneTorch = (x: number, y: number, angle: number, spot: { x: number; z: number; y: number }): void => {
+      const c = Math.cos(angle);
+      const s = Math.sin(angle);
+      this.zoneLights.push({
+        key: 'zone',
+        x: x + spot.x * c + spot.z * s,
+        y: spot.y + 2,
+        z: y - spot.x * s + spot.z * c,
+        halo: 54,
+        pool: 86,
+        alpha: 0.88,
+        warmth: 0.32,
+        priority: 5,
+      });
+    };
+    if (trainingVisible && training.level >= 4) {
+      const angle = keepFacing(training.x, training.y);
+      for (const spot of trainingTorchSpots()) addZoneTorch(training.x, training.y, angle, spot);
+    }
+    if (pitVisible) {
+      const angle = keepFacing(pit.x, pit.y);
+      for (const spot of pitTorchSpots()) addZoneTorch(pit.x, pit.y, angle, spot);
     }
     // Upgrade circles beside each zone: stand still to pay and improve.
     const spots = [
@@ -2626,14 +2853,14 @@ export class Renderer {
     this.time += dt;
     animateWater(this.time);
     this.setQuality(g);
-    this.scenery.rebuild(g.worldSize, g.save.dungeon, chapterOf(g.wave), g.keepX, g.keepY);
+    this.chapter = chapterOf(g.wave);
+    this.worldSize = g.worldSize;
+    this.sampleEnvironment(g);
+    this.scenery.rebuild(g.worldSize, g.save.dungeon, this.chapter, g.keepX, g.keepY, this.env.season);
     // Villageois désactivés : la pose bakée du pack se déforme à cette échelle
     // (silhouette en tonneau). Les tentes, caisses et clôtures portent le camp
     // tant qu'un personnage de village propre n'est pas intégré.
     this.scenery.hideVillagers();
-    this.wavePhase = g.phase === 'wave';
-    this.chapter = chapterOf(g.wave);
-    this.worldSize = g.worldSize;
     this.syncDonjon(g);
     this.syncRamparts(g);
     this.syncFortDamage(g);
@@ -2674,30 +2901,25 @@ export class Renderer {
     this.updateTelegraph(g);
     this.updateEnemyBars(g);
     this.updateBossHud(g);
-    this.updateDayNight(g);
+    this.updateEnvironmentLighting(g);
+    this.updateWarmLights(g);
+    // Seasonal weather follows the camera's ground target.
+    this.weather.setKind(seasonDef(this.env.season, this.chapter).weather);
+    this.weather.update({
+      x: this.camX,
+      z: this.camY,
+      time: this.time,
+      pixelRatio: this.dpr,
+      night: this.env.dark,
+      quality: this.quality,
+      reduced: g.reducedFx,
+    });
     // One clock drives every cloth material, the sky and the ambient motes.
     windUniform.value = this.time;
     this.motesMat.uniforms.uTime.value = this.time;
     this.motes.position.set(g.keepX, 0, g.keepY);
     this.motes.visible = this.quality >= 0.7;
     this.sky.position.set(this.camX, 0, this.camY);
-    // Windows and fires breathe a little; no shader rebuild, just uniforms.
-    MAT.window.emissiveIntensity = 1.08 + Math.sin(this.time * 2.1) * 0.08 + Math.sin(this.time * 5.3) * 0.04;
-    MAT.fire.emissiveIntensity = 1.9 + Math.sin(this.time * 7.3) * 0.18;
-    // Torches are placed around the base; they only emit light at night.
-    const torches = g.slots.filter((s) => s.building?.type === 'torch' || s.building?.type === 'forge').slice(0, this.torchLights.length);
-    const center = g.keepX;
-    const centerZ = g.keepY;
-    this.torchLights.forEach((light, i) => {
-      const slot = torches[i];
-      const fallback = [
-        [center - 74, centerZ + 50],
-        [center + 74, centerZ + 50],
-        [center - 62, centerZ - 48],
-        [center + 62, centerZ - 48],
-      ][i];
-      light.position.set(slot?.x ?? fallback[0], 42, slot?.y ?? fallback[1]);
-    });
     this.updateLabels(g);
     if (this.composer && this.quality >= 0.9) {
       this.renderer.info.reset();

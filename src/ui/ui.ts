@@ -47,6 +47,11 @@ export class UI implements GameHost {
   private crownsEl!: HTMLElement;
   private chapterEl!: HTMLElement;
   private waveEl!: HTMLElement;
+  private envChipEl!: HTMLElement;
+  private envSeasonEl!: HTMLElement;
+  private envPartEl!: HTMLElement;
+  private envClockEl!: HTMLElement;
+  private lastEnvKey = '';
   private objectiveEl!: HTMLElement;
   private baseStatusEl!: HTMLElement;
   private zoneHud!: HTMLElement;
@@ -120,6 +125,10 @@ export class UI implements GameHost {
     this.crownsEl = get('crown-count');
     this.chapterEl = get('chapter-name');
     this.waveEl = get('wave-label');
+    this.envChipEl = get('env-chip');
+    this.envSeasonEl = get('env-season');
+    this.envPartEl = get('env-part');
+    this.envClockEl = get('env-clock');
     this.objectiveEl = get('objective');
     this.baseStatusEl = get('base-status');
     this.zoneHud = get('zone-hud');
@@ -220,6 +229,32 @@ export class UI implements GameHost {
       this.waveEl.innerHTML = `${esc(t('hud.wave', { n: g.wave }))}${g.plan?.isBoss ? ` <span class="hud-boss">${icon('skull', 'ui-ico tiny')}</span>` : ''}`;
       this.lastWave = g.wave;
       (document.body.dataset.chapter = String(chapterOf(g.wave)));
+    }
+    const env = this.renderer?.environmentState();
+    if (env) {
+      const envKey = `${env.season}|${env.part}|${env.clock}`;
+      if (force || envKey !== this.lastEnvKey) {
+        this.lastEnvKey = envKey;
+        const seasonLabel = {
+          spring: t('env.season.spring'),
+          summer: t('env.season.summer'),
+          autumn: t('env.season.autumn'),
+          winter: t('env.season.winter'),
+        }[env.season];
+        const partLabel = {
+          dawn: t('env.part.dawn'),
+          morning: t('env.part.morning'),
+          noon: t('env.part.noon'),
+          afternoon: t('env.part.afternoon'),
+          dusk: t('env.part.dusk'),
+          night: t('env.part.night'),
+        }[env.part];
+        this.envSeasonEl.textContent = seasonLabel;
+        this.envPartEl.textContent = partLabel;
+        this.envClockEl.textContent = env.clock;
+        this.envChipEl.dataset.part = env.part;
+        this.envChipEl.title = `${seasonLabel} · ${partLabel} · ${env.clock}`;
+      }
     }
     const obj = g.getObjective();
     const objKey = `${obj.label}|${obj.current}|${obj.target}`;

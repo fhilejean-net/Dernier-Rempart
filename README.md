@@ -55,6 +55,8 @@ La **Renaissance** (prestige) est disponible à partir de la vague 30 : elle ré
 - **Renaissance** : 6 améliorations permanentes et 6 skins cosmétiques.
 - **Game feel** : screen shake, hit-stop, ralenti de boss, chiffres de dégâts, combo qui paie jusqu’à +50 % de butin et déclenche une **frénésie** de 8 s tous les 25 kills (+45 % de cadence, +18 % de vitesse, aura dorée), esquive avec invincibilité brève, particules, pièces en arc, squash & stretch, vibration optionnelle.
 - **Décor vivant** : bannières, tentes, auvents et cape du roi animés par un shader de vent (un seul uniforme, zéro draw call) ; ciel en dégradé, poussière dorée, ombres de contact sous les combattants, colombages et débords de toit sur les bâtiments, chemins de camp reliant les quatre portes, tour du Donjon à toit d’ardoise bleue.
+- **Saisons et heures** : journée de jeu de 8 min (départ 16:00, 1 h = 20 s) avec 6 moments affichés dans le HUD ; 4 saisons de 3 vagues (printemps, été, automne, hiver) qui changent le sol, les feuillages, les fleurs et la météo (pétales, pollen, feuilles, neige). Les Terres gelées restent givrées toute l’année. Une ambiance sonore jour/nuit suit l’horloge.
+- **Lumières chaleureuses** : halos et flaques de lumière additifs autour de la torche du héros, des torches et forges, des quatre braseros du Donjon, des portes et des zones ; les flammes et les fenêtres s’intensifient au crépuscule et la nuit.
 - **Méta** : gains hors-ligne plafonnés à 8 h, coffres, succès, quêtes, export/import de sauvegarde.
 - **PWA** : manifest, icônes générées par code, service worker versionné et cache hors-ligne.
 
@@ -76,7 +78,8 @@ Le jeu est pensé portrait d'abord, mais le paysage est supporté. `touch-action
 La simulation, les données, la sauvegarde et l'interface sont inchangées ; seule la couche de rendu a été remplacée par **Three.js 0.180**.
 
 - **Caméra de dessus inclinée à 56°** qui suit le héros ; le zoom s'adapte à la taille de la base.
-- **Éclairage directionnel avec ombres**, ciel et brouillard assortis, bloom discret et vignette en qualité élevée. L'exposition est réglée pour que la prairie reste verte au lieu de se couper en néon.
+- **Éclairage directionnel avec ombres**, ciel et brouillard assortis, bloom discret et vignette en qualité élevée. L'exposition est réglée pour que la prairie reste verte au lieu de se couper en néon. Les keyframes de `src/render/environment.ts` pilotent le soleil, la lune, le ciel et le brouillard de l'aube à la nuit ; la direction du soleil ne change pas, les ombres restent stables.
+- **Environnement** : `environment.ts` (pur, testé) calcule saisons et heures ; `weather.ts` (un `Points` shader) et `lights.ts` (deux `InstancedBufferGeometry` additifs) coûtent trois draw calls au total.
 - **Prairie peinte** (2048 px, dérive de teintes, brins, fleurs) avec un grain de détail à deux échelles fondu au loin ; routes, place, étang et neige sont posés sur des hauteurs distinctes pour éviter le z-fighting. Arbres, rochers et végétation sont des `InstancedMesh`.
 - **Bâtiments et Donjon** assemblés à partir de primitives et de textures PBR ; chaque palier change la silhouette, pas seulement la couleur.
 - **Ennemis en `InstancedMesh` par type**, animations légères de marche/attaque/mort, pooling et LOD de fait.
@@ -132,7 +135,7 @@ public/               manifest, service worker, icônes, textures WebP, modèles
 
 ## Mode debug
 
-Ajouter `?debug=1` à l'URL : boutons « +1 M pièces », « +100 couronnes », « Sauter la vague », « Soigner le héros », compteur FPS/entités en haut, et galerie complète des paliers de chaque bâtiment dans l'onglet Base.
+Ajouter `?debug=1` à l'URL : boutons « +1 M pièces », « +100 couronnes », « Sauter la vague », « Soigner le héros », compteur FPS/entités en haut, et galerie complète des paliers de chaque bâtiment dans l'onglet Base. En console, `__drEnv('winter', 22)` fige la saison et l'heure pour une capture ; `__drEnv(null, null)` rend la main à l'horloge.
 
 ## Crédits et conception
 

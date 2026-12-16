@@ -11,6 +11,24 @@ import { WATER_DEEP, WATER_SHALLOW, waterRing, waterSurface } from './water';
  */
 export type FortState = 'intact' | 'damaged' | 'critical' | 'ruin';
 
+export interface GateTorchSpot {
+  x: number;
+  z: number;
+  ground: number;
+}
+
+/**
+ * World positions of the gate torches planted by `rampartModel` from Donjon 3
+ * on. Shared with the warm-light anchors so the two can never drift apart.
+ */
+export function gateTorchSpots(cx: number, cz: number, radius: number, gates: number[]): GateTorchSpot[] {
+  return gates.map((gate) => ({
+    x: cx + Math.cos(gate) * (radius + 4) + Math.cos(gate + Math.PI / 2) * 30,
+    z: cz + Math.sin(gate) * (radius + 4) + Math.sin(gate + Math.PI / 2) * 30,
+    ground: 2,
+  }));
+}
+
 export function rampartModel(
   level: number,
   worldSize: number,
@@ -327,11 +345,7 @@ export function rampartModel(
   }
 
   if (lvl >= 3) {
-    for (const gate of gates) {
-      const gx = cx + Math.cos(gate) * (radius + 4);
-      const gz = cz + Math.sin(gate) * (radius + 4);
-      addTorch(b, gx + Math.cos(gate + Math.PI / 2) * 30, gz + Math.sin(gate + Math.PI / 2) * 30, 2);
-    }
+    for (const spot of gateTorchSpots(cx, cz, radius, gates)) addTorch(b, spot.x, spot.z, spot.ground);
   }
   const group = b.build();
   markShadows(group);

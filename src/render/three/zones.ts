@@ -24,6 +24,29 @@ export interface ZoneArt {
 
 const H = 34;
 
+export interface ZoneTorchSpot {
+  x: number;
+  z: number;
+  y: number;
+}
+
+/** Local torch positions of the training ground (planted from level 4). Shared with the halo anchors. */
+export function trainingTorchSpots(): ZoneTorchSpot[] {
+  return [
+    { x: -3.1 * H, z: 1.9 * H, y: 26 },
+    { x: 3.1 * H, z: 1.9 * H, y: 26 },
+  ];
+}
+
+/** Local torch positions flanking the pit gate. Shared with the halo anchors. */
+export function pitTorchSpots(): ZoneTorchSpot[] {
+  const rz = 3.4 * H;
+  return [
+    { x: -38, z: rz + 4, y: 26 },
+    { x: 38, z: rz + 4, y: 26 },
+  ];
+}
+
 /** Local torch: two materials only, so the zone stays inside its draw budget. */
 function torch(b: GeoBuilder, x: number, z: number, ground = 0): void {
   b.cylinder(1.1, 1.5, 18, MAT.woodDark, [x, ground + 9, z], 6);
@@ -283,8 +306,7 @@ export function buildTrainingGround(level: number, rooms = 0): ZoneArt {
     for (const angle of [0.5, 2.1, 3.9, 5.3]) {
       b.box(9, 1.2, 5, MAT.ironDark, [Math.cos(angle) * 2.9 * H, 0.8, Math.sin(angle) * 2.1 * H], [0, -angle, 0]);
     }
-    torch(b, -3.1 * H, 1.9 * H, 0);
-    torch(b, 3.1 * H, 1.9 * H, 0);
+    for (const spot of trainingTorchSpots()) torch(b, spot.x, spot.z, 0);
     b.box(26, 2, 8, MAT.ironDark, [0, 1, 2.3 * H]);
     b.box(20, 6, 4, MAT.ironDark, [0, 4, 2.3 * H]);
   }
@@ -406,9 +428,7 @@ export function buildPit(level: number): ZoneArt {
   }
 
   // Torches and the FOSSE banner.
-  for (const side of [-1, 1]) {
-    torch(b, side * 38, rz + 4, 0);
-  }
+  for (const spot of pitTorchSpots()) torch(b, spot.x, spot.z, 0);
   banner(b, 0, -rz - 10, 1.7 * H);
 
   // Spikes, cages and plates as the pit is improved.

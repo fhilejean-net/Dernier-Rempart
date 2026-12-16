@@ -177,6 +177,36 @@ small { font-size: 0.78rem; }
   color: var(--gold-2);
   white-space: nowrap;
 }
+.crest-env {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  font-family: var(--font);
+  font-size: 0.6rem;
+  line-height: 1.15;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.env-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: #ffd27a;
+  box-shadow: 0 0 6px rgba(255, 196, 96, 0.85);
+}
+.crest-env[data-part="night"] .env-dot { background: #9db9e8; box-shadow: 0 0 6px rgba(140, 175, 255, 0.85); }
+.crest-env[data-part="dawn"] .env-dot { background: #ffb08e; box-shadow: 0 0 6px rgba(255, 150, 110, 0.85); }
+.crest-env[data-part="dusk"] .env-dot { background: #ff9f66; box-shadow: 0 0 6px rgba(255, 130, 70, 0.85); }
+.crest-env[data-part="noon"] .env-dot { background: #fff0b8; box-shadow: 0 0 7px rgba(255, 236, 170, 0.9); }
+#env-season { color: var(--gold-2); font-weight: 600; flex: none; }
+.env-sep { opacity: 0.6; flex: none; }
+.env-part { display: none; }
+@media (min-width: 700px) {
+  .env-part { display: inline; }
+}
 
 .top-actions {
   display: flex;
@@ -217,7 +247,7 @@ small { font-size: 0.78rem; }
 
 .objective {
   position: absolute;
-  top: calc(58px + var(--safe-top));
+  top: calc(72px + var(--safe-top));
   left: 50%;
   transform: translateX(-50%);
   width: min(430px, calc(100vw - 24px));
@@ -1162,7 +1192,7 @@ body.level-flash::after {
   .ach-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .skin-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .build-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .objective { top: calc(64px + var(--safe-top)); }
+  .objective { top: calc(72px + var(--safe-top)); }
   .tutorial { bottom: calc(208px + var(--safe-bottom)); }
   .build-tip { top: calc(104px + var(--safe-top)); bottom: auto; }
 }
@@ -1899,9 +1929,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
   background: rgba(12, 22, 32, 0.62);
   border: 1px solid rgba(240, 207, 116, 0.28);
   color: #f4e6c4;
-  font: 600 11px/1.2 var(--ui, system-ui, sans-serif);
+  font: 600 11px/1.2 var(--font);
   letter-spacing: 0.02em;
   backdrop-filter: blur(6px);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  white-space: nowrap;
+}
+@media (max-width: 799px) {
+  .base-status { top: calc(env(safe-area-inset-top, 0px) + 106px); }
 }
 .base-status:not(:empty) { display: inline-flex; }
 .base-status.warn { color: #ffb4a0; border-color: rgba(255, 120, 90, 0.42); }

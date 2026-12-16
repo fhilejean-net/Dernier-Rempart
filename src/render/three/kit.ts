@@ -606,8 +606,8 @@ const TORCH_MAT = {
 
 /** One baked material for a whole garden or torch body (vertex colours). */
 const PLOT_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.04 });
-/** The torch flame: one baked mesh, still emissive. */
-const FLAME_MAT = new THREE.MeshStandardMaterial({
+/** The torch flame: one baked mesh, still emissive. The renderer pulses it with the night. */
+export const FLAME_MAT = new THREE.MeshStandardMaterial({
   vertexColors: true,
   emissive: 0xff7a26,
   emissiveIntensity: 1.7,
