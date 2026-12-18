@@ -38,7 +38,8 @@ import { makeGround } from '../render/ground';
 import type { DerivedHero } from './progress';
 import { damageEnemy, updateWorld } from './world';
 import { spawnAmbientCoin, spawnCoinBurst, spawnParticle, spawnShock, spawnText } from './world';
-import { createFieldZones, endPitRound, pitLootMultiplier, trainingBonus, updatePit, updateTraining, zoneAnchors, type FieldZones } from './field-zones';
+import { addPitFerveur, createFieldZones, endPitRound, pitLootMultiplier, trainingBonus, updatePit, updateTraining, zoneAnchors, type FieldZones } from './field-zones';
+import { PIT_FERVEUR_KILL } from '../data/pit';
 
 export interface WaveResult {
   wave: number;
@@ -1104,6 +1105,12 @@ export class Game {
       this.zones.pit.gateOpen = true;
       this.zones.pit.cooldown = 0;
       this.zones.pit.countdown = 0;
+      this.zones.pit.ferveur = 0;
+      this.zones.pit.trapArmed = 0;
+      this.zones.pit.trapCooldown = 0;
+      this.zones.training.station = 0;
+      this.zones.training.stationTime = 0;
+      this.zones.training.streak = 0;
     }
     this.plan = generateWave(this.wave);
     this.rebuildGround();
@@ -1902,6 +1909,7 @@ export class Game {
     // Pit fighters carry inflated HP for a readable fight; their loot must not
     // inflate with it, or a maxed hero would farm the arena far above its
     // intended one-third share of a wave.
+    if (e.pit) addPitFerveur(this, PIT_FERVEUR_KILL);
     const scale = e.pit ? 1 : Math.max(1, Math.sqrt(e.maxHp / 30));
     // E7: pit loot is a capped share of a wave, shrinking with the streak.
     const loot = e.pit ? pitLootMultiplier(this) : 1;

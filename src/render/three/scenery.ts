@@ -15,6 +15,7 @@ import { bakeCrowd } from './actors';
 import { villagerPlans, villagerPose, type VillagerPlan } from './villagers';
 import { zoneAnchors } from '../../game/field-zones';
 import { seasonDef, type SeasonId } from '../environment';
+import { baileyWallRadius } from '../../data/bailey';
 
 type ModelName = 'tree_default' | 'tree_detailed' | 'tree_cone' | 'tree_oak' | 'rock_largeA' | 'rock_largeC' | 'rock_smallA' | 'plant_bushDetailed' | 'grass' | 'stump_round';
 type LoadedModel = { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] };
@@ -887,8 +888,19 @@ export class Scenery {
       const dz = (z - zones.pit.y) / (zones.pit.ry * 1.5 + 40);
       return dx * dx + dz * dz < 1;
     };
+    // Keep trunks, bushes and rocks out of the wall band and the moat: a
+    // tree growing through the rampart reads as a hole in the wall.
+    const isNearWall = (x: number, z: number): boolean => {
+      const dx = x - center;
+      const dz = z - centerZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 40) return false;
+      const wallR = baileyWallRadius(Math.atan2(dz, dx), size, this.dungeon);
+      return Math.abs(dist - wallR) < 64;
+    };
     const isNearBase = (x: number, z: number): boolean => {
       if (Math.hypot(x - center, z - centerZ) < 104) return true;
+      if (isNearWall(x, z)) return true;
       if (isNearZone(x, z)) return true;
       for (const p of slotPoints) {
         if (Math.hypot(x - p.x, z - p.z) < 68) return true;
@@ -1179,7 +1191,16 @@ export class Scenery {
       if (Math.hypot(x - zones.training.x, z - zones.training.y) < zones.training.radius * 1.6 + 50) return true;
       const pdx = (x - zones.pit.x) / (zones.pit.rx * 1.7 + 50);
       const pdz = (z - zones.pit.y) / (zones.pit.ry * 1.7 + 50);
-      return pdx * pdx + pdz * pdz < 1;
+      if (pdx * pdx + pdz * pdz < 1) return true;
+      // The forest belt also stops short of the rampart and its moat.
+      const fdx = x - this.keepX;
+      const fdz = z - this.keepY;
+      const fdist = Math.hypot(fdx, fdz);
+      if (fdist > 40) {
+        const fwall = baileyWallRadius(Math.atan2(fdz, fdx), size, this.dungeon);
+        if (Math.abs(fdist - fwall) < 96) return true;
+      }
+      return false;
     };
     // Two levels of detail. Only the front band is read as individual trees:
     // it keeps a trunk and a shaped canopy. Everything behind it is seen

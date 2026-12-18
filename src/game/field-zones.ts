@@ -3,9 +3,27 @@ import { BALANCE, HERO_HEIGHT } from '../data/balance';
 import { approachLanes, distanceToLanes, gateRadius } from '../data/lanes';
 import { ENEMIES } from '../data/enemies';
 import { chapterOf } from '../data/chapters';
-import { pitClamp, pitEntryPoint } from '../data/pit';
+import {
+  PIT_FERVEUR_EXTRA_HIT,
+  PIT_FERVEUR_ERUPTION,
+  PIT_FERVEUR_MAX,
+  PIT_OVATION_HEAL,
+  PIT_TRAP_ARM_SECONDS,
+  PIT_TRAP_BLAST,
+  PIT_TRAP_COOLDOWN,
+  PIT_TRAP_COUNT,
+  PIT_TRAP_RADIUS,
+  pitClamp,
+  pitEntryPoint,
+  pitGateAngle,
+  pitTrapSpots,
+  pitTrialForRound,
+  pitWorldPoint,
+  type PitTrial,
+} from '../data/pit';
+import { TRAINING_STATIONS, TRAINING_STATION_RADIUS, trainingExerciseIndex } from '../data/training-circuit';
 import type { Game } from './game';
-import { spawnCoinBurst, spawnParticle, spawnText } from './world';
+import { damageEnemy, spawnCoinBurst, spawnParticle, spawnShock, spawnText } from './world';
 import { audio } from '../core/audio';
 import { t } from '../data/i18n';
 
@@ -21,12 +39,19 @@ export interface TrainingState {
   active: boolean;
   dwell: number;
   time: number;
-  gainTimer: number;
   fatigue: number;
   points: number;
   exercise: number;
   asked: boolean;
   upgradeDwell: number;
+  /** Active workshop (0..2 in the Force → Endurance → Vitesse circuit). */
+  station: number;
+  /** Seconds the hero has held the active workshop pose. */
+  stationTime: number;
+  /** Complete three-workshop laps this session. */
+  laps: number;
+  /** Workshops completed in the current lap (0..2). */
+  streak: number;
 }
 
 export interface PitState {
@@ -45,6 +70,22 @@ export interface PitState {
   best: number;
   gateOpen: boolean;
   upgradeDwell: number;
+  /** Crowd fervour, 0..100. Reaching 100 unleashes an ovation. */
+  ferveur: number;
+  /** Ovation counter (lifetime, saved in flags). */
+  ovations: number;
+  /** Normal rush or every-third-round champion duel. */
+  trial: PitTrial;
+  /** Active ember tile (0..2). */
+  activeTrap: number;
+  /** Hero arming progress on the active tile, 0..1. */
+  trapArmed: number;
+  /** Seconds before the next tile can be lit. */
+  trapCooldown: number;
+  /** Visual flash timer after an eruption. */
+  trapFlash: number;
+  /** Tile that just erupted (for the expanding flash ring). */
+  trapFlashTile: number;
 }
 
 export interface FieldZones {
@@ -137,11 +178,7 @@ export function zoneAnchors(
   };
 }
 
-/**
- * Picks two bearings outside the wall, far from every invasion road and from
- * each other. The training ground takes the quietest bearing; the pit takes
- * the next one at least 80° away, so the two zones never share an entrance.
- */
+/** Builds the two field zones for the current world and saved flags. */
 export function createFieldZones(game: Game): FieldZones {
   const flags = game.save.flags;
   const spots = zoneAnchors(game.worldSize, game.keepX, game.keepY, game.save.dungeon);
@@ -162,12 +199,15 @@ export function createFieldZones(game: Game): FieldZones {
       active: false,
       dwell: 0,
       time: 0,
-      gainTimer: 0,
       fatigue: 0,
       points: Number(flags.trainForce ?? 0) + Number(flags.trainEndurance ?? 0) + Number(flags.trainSpeed ?? 0),
       exercise: 0,
       asked: false,
       upgradeDwell: 0,
+      station: 0,
+      stationTime: 0,
+      laps: 0,
+      streak: 0,
     },
     pit: {
       x: pSpot.x,
@@ -185,6 +225,14 @@ export function createFieldZones(game: Game): FieldZones {
       best: Number(flags.pitBestStreak ?? 0),
       gateOpen: true,
       upgradeDwell: 0,
+      ferveur: 0,
+      ovations: Number(flags.pitOvations ?? 0),
+      trial: 'melee',
+      activeTrap: 0,
+      trapArmed: 0,
+      trapCooldown: 0,
+      trapFlash: 0,
+      trapFlashTile: 0,
     },
   };
 }
@@ -240,10 +288,49 @@ function nearestEnemy(game: Game, x: number, y: number): Enemy | null {
   return best;
 }
 
+/** World points of the three workshops for this hero's yard. */
+export function trainingStationPoints(game: Game): { x: number; y: number }[] {
+  const zone = game.zones.training;
+  const angle = pitGateAngle(zone, game.keepX, game.keepY);
+  return TRAINING_STATIONS.map((station) => pitWorldPoint(zone, angle, station.localX, station.localY));
+}
+
+/** World point of the pit's ember tile `index`. */
+export function pitTrapPoint(game: Game, index: number): { x: number; y: number } {
+  const zone = game.zones.pit;
+  const angle = pitGateAngle(zone, game.keepX, game.keepY);
+  const local = pitTrapSpots()[((index % PIT_TRAP_COUNT) + PIT_TRAP_COUNT) % PIT_TRAP_COUNT];
+  return pitWorldPoint(zone, angle, local.x, local.y);
+}
+
+function awardTrainingPoint(game: Game, zone: TrainingState): void {
+  const cap = trainingCap(game);
+  const total =
+    Number(game.save.flags.trainForce ?? 0) +
+    Number(game.save.flags.trainEndurance ?? 0) +
+    Number(game.save.flags.trainSpeed ?? 0);
+  if (total < cap) {
+    const key = zone.domain === 'force' ? 'trainForce' : zone.domain === 'endurance' ? 'trainEndurance' : 'trainSpeed';
+    game.save.flags[key] = Number(game.save.flags[key] ?? 0) + 1;
+    zone.points += 1;
+    const label = t(zone.domain === 'force' ? 'zone.force' : zone.domain === 'endurance' ? 'zone.endurance' : 'zone.speed');
+    spawnText(game, game.hero.x, game.hero.y - 46, `+1 ${label}`, '#9fe3ff', 18);
+    audio.play('levelup', { volume: 0.3 });
+    game.refreshDerived();
+    game.host.syncHud();
+  } else {
+    spawnText(game, game.hero.x, game.hero.y - 46, t('zone.trainingCap'), '#ffbc7a', 15);
+  }
+}
+
 /**
- * E6 — training. Stand still in the ring for 0.6 s; exercises loop with a
- * light fatigue gauge; every 12 s of work grants one point in the chosen
- * domain. Moving or an incoming wave stops the session.
+ * E6 — Circuit des Trois Maîtres. The hero starts the session at the yard's
+ * centre (0.6 s still, then the domain modal). Three workshops — Force,
+ * Endurance, Vitesse — light up one after another; the hero must run to the
+ * lit pad and hold the drill (`trainingStationSeconds`). Moving between pads
+ * never stops the session: only leaving the yard, an incoming wave or full
+ * fatigue closes it. Three workshops make a lap and one point in the chosen
+ * domain.
  */
 export function updateTraining(game: Game, dt: number): void {
   const zone = game.zones.training;
@@ -261,56 +348,75 @@ export function updateTraining(game: Game, dt: number): void {
     zone.upgradeDwell = 0;
   }
   const dist = Math.hypot(game.hero.x - zone.x, game.hero.y - zone.y);
-  const inside = dist <= zone.radius * 0.72;
+  const inside = dist <= zone.radius * 0.78;
   const moving = game.hero.moving;
   if (zone.active) {
-    if (moving || !inside) {
+    if (!inside) {
       zone.active = false;
       zone.dwell = 0;
+      zone.stationTime = 0;
+      zone.streak = 0;
       game.host.toast(t('zone.trainingStop'), 'info');
       return;
     }
     // A wave closes the field: the hero is pulled back before the first enemy.
     if (game.phase === 'prep' && game.prepLeft <= BALANCE.prepWarnLate) {
       zone.active = false;
+      zone.stationTime = 0;
       spawnText(game, game.hero.x, game.hero.y - 40, t('zone.waveApproach'), '#ffbc7a', 16);
       return;
     }
     zone.time += dt;
-    zone.gainTimer += dt;
-    zone.fatigue = Math.min(100, zone.fatigue + (4.5 + (zone.level - 1) * 0.4) * dt);
-    const cycle = 4;
-    // F1a: six drills, four seconds each, so the montage can prove all six.
-    const nextExercise = Math.floor(zone.time / cycle) % 6;
-    if (nextExercise !== zone.exercise) {
-      zone.exercise = nextExercise;
-      spawnParticle(game, game.hero.x, game.hero.y, (Math.random() - 0.5) * 20, -8, '#d8c9a8', 'dust', 0.4, 3, -20);
-    }
-    if (zone.gainTimer >= BALANCE.trainingGainSeconds) {
-      zone.gainTimer = 0;
-      const cap = trainingCap(game);
-      const total = Number(game.save.flags.trainForce ?? 0) + Number(game.save.flags.trainEndurance ?? 0) + Number(game.save.flags.trainSpeed ?? 0);
-      if (total < cap) {
-        const key = zone.domain === 'force' ? 'trainForce' : zone.domain === 'endurance' ? 'trainEndurance' : 'trainSpeed';
-        game.save.flags[key] = Number(game.save.flags[key] ?? 0) + 1;
-        zone.points += 1;
-        const label = zone.domain === 'force' ? 'Force' : zone.domain === 'endurance' ? 'Endurance' : 'Vitesse';
-        spawnText(game, game.hero.x, game.hero.y - 46, `+1 ${label}`, '#9fe3ff', 18);
-        audio.play('levelup', { volume: 0.3 });
-        game.refreshDerived();
-        game.host.syncHud();
-      } else {
-        spawnText(game, game.hero.x, game.hero.y - 46, t('zone.trainingCap'), '#ffbc7a', 15);
-      }
-    }
+    zone.fatigue = Math.min(
+      100,
+      zone.fatigue + (BALANCE.trainingFatiguePerSecond + (zone.level - 1) * 0.3) * dt,
+    );
     if (zone.fatigue >= 100) {
       zone.active = false;
+      zone.stationTime = 0;
       game.host.toast(t('zone.trainingTired'), 'info');
       spawnText(game, game.hero.x, game.hero.y - 46, t('zone.trainingTired'), '#ffbc7a', 16);
+      return;
+    }
+    const station = Math.max(0, Math.min(TRAINING_STATIONS.length - 1, zone.station));
+    zone.exercise = trainingExerciseIndex(station, zone.laps);
+    const pad = trainingStationPoints(game)[station];
+    const onPad = !!pad && Math.hypot(game.hero.x - pad.x, game.hero.y - pad.y) <= TRAINING_STATION_RADIUS;
+    if (onPad && !moving && game.hero.hp > 0) {
+      zone.stationTime += dt;
+      if (Math.random() < dt * 3.5 && !game.reducedFx) {
+        spawnParticle(game, game.hero.x + (Math.random() - 0.5) * 18, game.hero.y, (Math.random() - 0.5) * 14, -12, zone.domain === 'speed' ? '#9fe3ff' : '#ffe2a0', 'dust', 0.4, 3, -18);
+      }
+      if (zone.stationTime >= BALANCE.trainingStationSeconds) {
+        zone.stationTime = 0;
+        zone.station = (station + 1) % TRAINING_STATIONS.length;
+        zone.streak += 1;
+        spawnShock(game, pad.x, pad.y, 52, '#ffe58a', 4, 0.4);
+        if (!game.reducedFx) {
+          for (let i = 0; i < 7; i++) {
+            const a = (i / 7) * Math.PI * 2;
+            spawnParticle(game, pad.x, pad.y, Math.cos(a) * 90, Math.sin(a) * 90, '#ffe58a', 'spark', 0.35, 3, 40);
+          }
+        }
+        audio.play('click', { volume: 0.55, pitch: 1.2 });
+        if (zone.station === 0) {
+          zone.laps += 1;
+          zone.streak = 0;
+          zone.exercise = trainingExerciseIndex(0, zone.laps);
+          spawnText(game, game.hero.x, game.hero.y - 58, t('zone.lapDone'), '#ffe58a', 19);
+          awardTrainingPoint(game, zone);
+        } else {
+          zone.exercise = trainingExerciseIndex(zone.station, zone.laps);
+          spawnText(game, pad.x, pad.y - 44, t('zone.stationDone'), '#e8f6c8', 16);
+        }
+      }
+    } else if (zone.stationTime > 0) {
+      // Stepping off the pad (or moving) resets the pose progress.
+      zone.stationTime = 0;
     }
     return;
   }
-  zone.fatigue = Math.max(0, zone.fatigue - 1 * dt);
+  zone.fatigue = Math.max(0, zone.fatigue - BALANCE.trainingRestPerSecond * dt);
   if (!inside || moving) {
     zone.dwell = 0;
     return;
@@ -322,14 +428,18 @@ export function updateTraining(game: Game, dt: number): void {
     zone.asked = true;
     game.host.showTrainingChoice(zone.domain);
   }
+  if (zone.fatigue >= 99) {
+    zone.dwell = 0;
+    return;
+  }
   zone.active = true;
   zone.dwell = 0;
   zone.time = 0;
-  zone.gainTimer = 0;
-  if (zone.fatigue >= 99) {
-    zone.active = false;
-    return;
-  }
+  zone.station = 0;
+  zone.stationTime = 0;
+  zone.laps = 0;
+  zone.streak = 0;
+  zone.exercise = trainingExerciseIndex(0, 0);
   game.host.toast(t('zone.trainingStart'), 'good');
   audio.play('click', { volume: 0.5 });
 }
@@ -387,6 +497,119 @@ export function upgradePit(game: Game): boolean {
   return true;
 }
 
+/**
+ * Crowd fervour: kills and eruptions fill the gauge. At 100 it fires an
+ * ovation immediately and resets to 0. Returns true when the ovation fired.
+ */
+export function addPitFerveur(game: Game, amount: number): boolean {
+  const zone = game.zones?.pit;
+  if (!zone || !zone.active || !(amount > 0)) return false;
+  zone.ferveur = Math.min(PIT_FERVEUR_MAX, zone.ferveur + amount);
+  if (zone.ferveur >= PIT_FERVEUR_MAX) return triggerPitOvation(game);
+  return false;
+}
+
+/**
+ * Ovation: heals the hero, shoves back and staggers every arena fighter and
+ * hands a small capped coin purse. Fired when the crowd's fervour hits 100.
+ */
+export function triggerPitOvation(game: Game): boolean {
+  const zone = game.zones.pit;
+  if (!zone.active) return false;
+  zone.ferveur = 0;
+  zone.ovations += 1;
+  game.save.flags.pitOvations = zone.ovations;
+  if (game.hero.hp > 0) {
+    const heal = Math.round(game.hero.maxHp * PIT_OVATION_HEAL);
+    game.hero.hp = Math.min(game.hero.maxHp, Math.round(game.hero.hp + heal));
+  }
+  const bonus = Math.round((12 + 6 * zone.level) * (1 + game.wave * 0.04));
+  game.save.coins += bonus;
+  game.save.stats.coinsEarned += bonus;
+  spawnShock(game, zone.x, zone.y, 210, '#ffd166', 8, 0.75);
+  spawnShock(game, zone.x, zone.y, 140, '#fff2b0', 4, 0.5);
+  spawnText(game, game.hero.x, game.hero.y - 64, t('zone.pitOvation'), '#ffe58a', 21);
+  spawnText(game, zone.x, zone.y - 28, `+${bonus}`, '#ffd166', 18);
+  for (const e of game.enemies) {
+    if (!e.alive || !e.pit) continue;
+    let dx = e.x - zone.x;
+    let dy = e.y - zone.y;
+    let d = Math.hypot(dx, dy);
+    if (d < 0.001) {
+      dx = 1;
+      dy = 0;
+      d = 1;
+    }
+    e.kbx += (dx / d) * 430;
+    e.kby += (dy / d) * 430;
+    e.attackCd = Math.max(e.attackCd, 1.3);
+    e.slowPct = Math.max(e.slowPct, 0.5);
+    e.slowT = Math.max(e.slowT, 1.4);
+    spawnParticle(game, e.x, e.y - 8, (dx / d) * 60, -50, '#ffe58a', 'spark', 0.4, 3);
+  }
+  game.shake = Math.max(game.shake, 8);
+  game.host.toast(t('zone.pitOvation'), 'good');
+  audio.play('levelup');
+  game.host.syncHud();
+  return true;
+}
+
+/**
+ * Ember eruption: heavy fire damage on every arena fighter inside the blast,
+ * knockback, shockwave, and fervour for the crowd. The hero is immune.
+ */
+export function eruptPitTrap(game: Game): { hit: number } {
+  const zone = game.zones.pit;
+  if (!zone.active) return { hit: 0 };
+  const tile = zone.activeTrap;
+  const center = pitTrapPoint(game, tile);
+  zone.trapFlash = 0.65;
+  zone.trapFlashTile = tile;
+  zone.trapArmed = 0;
+  zone.trapCooldown = PIT_TRAP_COOLDOWN;
+  zone.activeTrap = (tile + 1) % PIT_TRAP_COUNT;
+  spawnShock(game, center.x, center.y, PIT_TRAP_BLAST, '#ff9a3c', 7, 0.55);
+  spawnShock(game, center.x, center.y, PIT_TRAP_BLAST * 0.65, '#ffe08a', 4, 0.4);
+  spawnText(game, center.x, center.y - 20, t('zone.pitTrap'), '#ffb35c', 20);
+  game.shake = Math.max(game.shake, 6);
+  audio.play('explosion', { volume: 0.6 });
+  if (!game.reducedFx) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      spawnParticle(game, center.x + Math.cos(a) * 14, center.y + Math.sin(a) * 14, Math.cos(a) * 150, Math.sin(a) * 150 - 30, i % 2 ? '#ffb35c' : '#ffe08a', 'spark', 0.45, 3.4, 60);
+    }
+  }
+  const heroHit = Math.max(1, Number(game.hero.damage) || 1);
+  const dmg = heroHit * (2.2 + 0.2 * zone.level) + game.hero.maxHp * 0.04;
+  let hit = 0;
+  for (const e of game.enemies) {
+    if (!e.alive || !e.pit) continue;
+    const d = Math.hypot(e.x - center.x, e.y - center.y);
+    if (d > PIT_TRAP_BLAST + e.radius) continue;
+    hit += 1;
+    let dx = e.x - center.x;
+    let dy = e.y - center.y;
+    if (d < 0.001) {
+      dx = e.x - zone.x;
+      dy = e.y - zone.y;
+      if (Math.hypot(dx, dy) < 0.001) {
+        dx = 1;
+        dy = 0;
+      }
+    }
+    const dn = Math.hypot(dx, dy) || 1;
+    dx /= dn;
+    dy /= dn;
+    e.kbx += dx * 420;
+    e.kby += dy * 420;
+    damageEnemy(game, e, dmg, true, 'skill');
+  }
+  const gain = PIT_FERVEUR_ERUPTION + PIT_FERVEUR_EXTRA_HIT * Math.max(0, hit - 1);
+  addPitFerveur(game, gain);
+  game.host.syncHud();
+  return { hit };
+}
+
 /** E7 — one pit round: 3–6 weak attackers, 90 s cap, no loot outside rounds. */
 export function startPitRound(game: Game): void {
   const zone = game.zones.pit;
@@ -396,11 +619,19 @@ export function startPitRound(game: Game): void {
   zone.countdown = 0;
   zone.roundTime = BALANCE.pitRoundSeconds;
   zone.round += 1;
+  zone.trial = pitTrialForRound(zone.round);
+  zone.ferveur = 0;
+  zone.trapArmed = 0;
+  zone.trapCooldown = 0;
+  zone.trapFlash = 0;
+  zone.trapFlashTile = 0;
+  zone.activeTrap = (zone.round - 1) % PIT_TRAP_COUNT;
   game.save.flags.pitRounds = zone.round;
   const chapter = chapterOf(game.wave);
   // Only real ids: 'brute' never existed and the filter silently dropped it.
   const pool = ['bandit', 'pillard', 'loup'].filter((id) => ENEMIES[id] && ENEMIES[id].chapter <= Math.max(1, chapter));
   const count = Math.min(6, 3 + Math.floor(zone.level / 2) + (zone.round % 2));
+  const spawned: Enemy[] = [];
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2 + 0.3;
     const def = pool[Math.floor(Math.random() * pool.length)] ?? 'bandit';
@@ -411,7 +642,7 @@ export function startPitRound(game: Game): void {
     // the middle of the sand. The gate now faces the keep, so the muster line
     // is derived from that bearing; a fixed +Y line would put half the squad
     // through the palisade on every other bearing.
-    const entry = pitEntryPoint(zone, game.keepX, game.keepY, i, count);
+    const entry = pitEntryPoint(zone, game.keepX, game.keepY, spawned.length, count);
     e.x = entry.x;
     e.y = entry.y;
     e.pitEnter = 1.2 + i * 0.12;
@@ -427,9 +658,25 @@ export function startPitRound(game: Game): void {
     const heroHit = Math.max(1, Number(game.hero.damage) || 1);
     e.hp = Math.max(e.hp, heroHit * (3 + Math.ceil(zone.level / 2)));
     e.maxHp = e.hp;
+    spawned.push(e);
     spawnParticle(game, e.x, e.y - 10, 0, -40, '#e6d3a4', 'dust', 0.6, 5);
   }
-  game.host.toast(t('zone.pitStart', { n: String(count) }), 'bad');
+  // Every third round ends with a champion duel: the last fighter of the
+  // squad becomes an elite with more health and heavier blows.
+  if (zone.trial === 'champion') {
+    const champion = spawned[spawned.length - 1];
+    if (champion) {
+      champion.elite = true;
+      champion.scale = Math.max(champion.scale ?? 1, 1.25);
+      champion.hp = Math.round(champion.hp * 1.9);
+      champion.maxHp = champion.hp;
+      champion.damage *= 1.25;
+      spawnText(game, champion.x, champion.y - 50, t('zone.pitChampionName'), '#ffcf5e', 22);
+    }
+    game.host.toast(t('zone.pitChampion'), 'bad');
+  } else {
+    game.host.toast(t('zone.pitStart', { n: String(count) }), 'bad');
+  }
   audio.play('boss', { volume: 0.4 });
   game.host.syncHud();
 }
@@ -448,6 +695,7 @@ export function endPitRound(game: Game, reason: 'clear' | 'ko' | 'time' | 'wave'
   game.compact(game.enemies);
   game.enemyById.clear();
   for (const e of game.enemies) game.enemyById.set(e.id, e);
+  const leftoverFerveur = zone.ferveur;
   if (reason === 'clear') {
     zone.streak += 1;
     zone.best = Math.max(zone.best, zone.streak);
@@ -468,6 +716,13 @@ export function endPitRound(game: Game, reason: 'clear' | 'ko' | 'time' | 'wave'
       spawnText(game, zone.x, zone.y - 40, `Coffre +${bonus}`, '#ffe58a', 22);
       audio.play('coinBig');
     }
+    // Leftover fervour turns into a small purse at the bell.
+    const ferveurBonus = Math.round(leftoverFerveur * 0.3 * (1 + zone.level * 0.25) * (1 + game.wave * 0.02));
+    if (ferveurBonus > 0) {
+      game.save.coins += ferveurBonus;
+      game.save.stats.coinsEarned += ferveurBonus;
+      spawnText(game, zone.x, zone.y - 64, t('zone.pitFerveurBonus', { n: String(ferveurBonus) }), '#ffe58a', 16);
+    }
     game.host.toast(t('zone.pitClear', { n: String(zone.streak) }), 'good');
   } else if (reason === 'ko') {
     zone.streak = 0;
@@ -479,6 +734,9 @@ export function endPitRound(game: Game, reason: 'clear' | 'ko' | 'time' | 'wave'
   } else if (reason === 'wave') {
     game.host.toast(t('zone.pitClose'), 'bad');
   }
+  zone.ferveur = 0;
+  zone.trapArmed = 0;
+  zone.trapCooldown = 0;
   game.saveNow();
   game.host.syncHud();
 }
@@ -498,9 +756,12 @@ export function updatePit(game: Game, dt: number): void {
     zone.upgradeDwell = 0;
   }
   if (zone.cooldown > 0) zone.cooldown = Math.max(0, zone.cooldown - dt);
+  if (zone.trapFlash > 0) zone.trapFlash = Math.max(0, zone.trapFlash - dt);
   const heroDist = Math.hypot(game.hero.x - zone.x, game.hero.y - zone.y);
   const inside = heroDist <= Math.min(zone.rx, zone.ry) * 0.9;
   if (!zone.active) {
+    zone.trapArmed = 0;
+    if (zone.trapCooldown > 0) zone.trapCooldown = Math.max(0, zone.trapCooldown - dt);
     if (game.phase === 'prep' && game.prepLeft <= BALANCE.prepWarnLate) return;
     if (!inside || game.hero.moving || zone.cooldown > 0) {
       zone.dwell = 0;
@@ -537,6 +798,22 @@ export function updatePit(game: Game, dt: number): void {
   const clamped = pitClamp(zone, game.keepX, game.keepY, game.hero.x, game.hero.y, 0.92);
   game.hero.x = clamped.x;
   game.hero.y = clamped.y;
+  // Ember tiles: standing on the lit tile arms it, then it erupts.
+  if (zone.trapCooldown > 0) zone.trapCooldown = Math.max(0, zone.trapCooldown - dt);
+  const tile = pitTrapPoint(game, zone.activeTrap);
+  const onTile = Math.hypot(game.hero.x - tile.x, game.hero.y - tile.y) <= PIT_TRAP_RADIUS;
+  if (onTile && zone.trapCooldown <= 0) {
+    zone.trapArmed = Math.min(1, zone.trapArmed + dt / PIT_TRAP_ARM_SECONDS);
+    if (zone.trapArmed >= 1) {
+      eruptPitTrap(game);
+      if (!zone.active) return;
+      if (!game.enemies.some((e) => e.alive && e.pit)) {
+        endPitRound(game, 'clear');
+      }
+    }
+  } else if (zone.trapArmed > 0) {
+    zone.trapArmed = Math.max(0, zone.trapArmed - dt / Math.max(0.05, PIT_TRAP_ARM_SECONDS));
+  }
 }
 
 /**

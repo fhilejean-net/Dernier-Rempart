@@ -326,8 +326,18 @@ import('three').then((three) => {
     game.save.tutorial = 5;
     game.tutorialStep = 5;
     game.zones.training.active = false;
+    game.zones.training.station = 0;
+    game.zones.training.stationTime = 0;
+    game.zones.training.laps = 0;
+    game.zones.training.streak = 0;
+    game.zones.training.fatigue = 0;
     game.zones.pit.active = false;
     game.zones.pit.countdown = 0;
+    game.zones.pit.ferveur = 0;
+    game.zones.pit.trapArmed = 0;
+    game.zones.pit.trapCooldown = 0;
+    game.zones.pit.trapFlash = 0;
+    game.zones.pit.trial = 'melee';
     game.reducedFx = true;
     game.save.settings.reducedFx = true;
   };
@@ -415,6 +425,12 @@ import('three').then((three) => {
       p.round = 2;
       p.roundTime = 40;
       p.streak = 2;
+      p.ferveur = 64;
+      p.ovations = 1;
+      p.trial = 'melee';
+      p.activeTrap = 1;
+      p.trapArmed = 0.55;
+      p.trapCooldown = 0;
       game.phase = 'prep';
       game.prepLeft = 7;
       face(p.x, p.y);
@@ -433,11 +449,19 @@ import('three').then((three) => {
     }
     case 'training': {
       village(5);
+      // The visual state must show the yard: training unlocks at wave 2.
+      game.save.maxWave = Math.max(5, game.save.maxWave);
+      game.refreshAll();
       const t = game.zones.training;
       t.level = 3;
       t.active = true;
-      t.time = 0.8;
-      t.exercise = 0;
+      t.time = 6.5;
+      t.station = 1;
+      t.stationTime = 1.4;
+      t.laps = 2;
+      t.streak = 1;
+      t.fatigue = 44;
+      t.exercise = 2;
       face(t.x, t.y);
       break;
     }

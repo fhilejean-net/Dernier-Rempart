@@ -55,6 +55,7 @@ describe('G7 — équilibrage long terme', () => {
   it('le profil actif tient le plafond d’entraînement et les paliers précoces', async () => {
     const run = await runProfile('actif', 0.03);
     expect(run.training.capHeld).toBe(true);
+    expect(run.training.points).toBeGreaterThan(0);
     expect(run.training.points).toBeLessThanOrEqual(run.training.maxCap);
     // A 108 s window cannot reach the Donjon 3; the first upgrade must still be
     // reachable within the documented 2–8 min band.

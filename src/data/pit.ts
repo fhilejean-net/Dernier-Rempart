@@ -1,3 +1,5 @@
+import { HERO_HEIGHT } from './balance';
+
 /**
  * The pit's +Z gate, in one place.
  *
@@ -109,4 +111,48 @@ export function pitEntryPoint(
   // back of the ellipse: the old `- gate * out` put the squad behind the
   // palisade, so their walk-in crossed the back fence instead of the portal.
   return { ...pitWorldPoint(zone, angle, pitEntryOffset(index, count), zone.ry + 24), angle };
+}
+
+/** ——— Fosse des Dalles ——— */
+
+/** Number of ember tiles set into the sand. */
+export const PIT_TRAP_COUNT = 3;
+
+/** Radius in which the hero lights the active tile. */
+export const PIT_TRAP_RADIUS = 34;
+
+/** Radius of the flame eruption. */
+export const PIT_TRAP_BLAST = 82;
+
+/** Seconds the hero must stay on the active tile before the eruption. */
+export const PIT_TRAP_ARM_SECONDS = 0.45;
+
+/** Seconds before the next tile can be lit. */
+export const PIT_TRAP_COOLDOWN = 1.1;
+
+/** Public fervour gauge: kills and eruptions fill it, 100 triggers an ovation. */
+export const PIT_FERVEUR_MAX = 100;
+export const PIT_FERVEUR_KILL = 12;
+export const PIT_FERVEUR_ERUPTION = 26;
+export const PIT_FERVEUR_EXTRA_HIT = 10;
+export const PIT_OVATION_HEAL = 0.15;
+
+export type PitTrial = 'melee' | 'champion';
+
+/** Every third round is a champion duel. */
+export function pitTrialForRound(round: number): PitTrial {
+  return round > 0 && round % 3 === 0 ? 'champion' : 'melee';
+}
+
+/**
+ * Local positions of the three ember tiles, as a triangle around the arena
+ * centre. Stored once so the arena art, the renderer marker and the gameplay
+ * eruption all share the exact same spots.
+ */
+export function pitTrapSpots(): { x: number; y: number }[] {
+  return [
+    { x: -1.6 * HERO_HEIGHT, y: 0.65 * HERO_HEIGHT },
+    { x: 1.6 * HERO_HEIGHT, y: 0.65 * HERO_HEIGHT },
+    { x: 0, y: -1.45 * HERO_HEIGHT },
+  ];
 }

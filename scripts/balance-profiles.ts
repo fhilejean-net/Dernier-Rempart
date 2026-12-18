@@ -15,6 +15,7 @@
  */
 import { createSave } from '../src/core/save';
 import { approachLanes, gateRadius } from '../src/data/lanes';
+import { baileyWallRadius } from '../src/data/bailey';
 import type { GameHost, WaveResult } from '../src/game/game';
 import type { CardId, LevelCard, SaveData, SlotRuntime } from '../src/types';
 import type { TrainingDomain } from '../src/game/field-zones';
@@ -218,6 +219,7 @@ class Nav {
   private gateKey = '';
   private gates: { x: number; y: number }[] = [];
   private viaGate: { x: number; y: number } | null = null;
+  private viaExit: { x: number; y: number } | null = null;
 
   tick(t: number): void {
     this.t = t;
@@ -231,6 +233,8 @@ class Nav {
     this.detourUntil = 0;
     this.sign = 1;
     this.nearUntil = 0;
+    this.viaGate = null;
+    this.viaExit = null;
     this.t = 0;
   }
 
@@ -258,9 +262,23 @@ class Nav {
     }
     // Inside/outside transition: walk to the nearest gate first. The hero has
     // no pathfinder and a straight line through the rampart is a dead end.
-    const wall = gateRadius(game.worldSize, game.save.dungeon);
-    const heroInside = Math.hypot(game.hero.x - game.keepX, game.hero.y - game.keepY) < wall * 0.92;
-    const targetInside = Math.hypot(x - game.keepX, y - game.keepY) < wall * 0.92;
+    // The bailey is an irregular octagon, so the side test uses the same
+    // `baileyWallRadius` as the collision instead of a round approximation.
+    const insideOf = (px: number, py: number): boolean => {
+      const rx = px - game.keepX;
+      const ry = py - game.keepY;
+      const r = Math.hypot(rx, ry);
+      if (r < 1) return true;
+      return r < baileyWallRadius(Math.atan2(ry, rx), game.worldSize, game.save.dungeon) - 3;
+    };
+    const heroInside = insideOf(game.hero.x, game.hero.y);
+    const targetInside = insideOf(x, y);
+    const moveTo = (tx: number, ty: number): void => {
+      const gx = tx - game.hero.x;
+      const gy = ty - game.hero.y;
+      const gd = Math.hypot(gx, gy) || 1;
+      game.input.axis = () => ({ x: gx / gd, y: gy / gd });
+    };
     if (heroInside !== targetInside) {
       if (!this.viaGate) {
         let best: { x: number; y: number } | null = null;
@@ -273,17 +291,58 @@ class Nav {
           }
         }
         this.viaGate = best;
+        this.viaExit = best
+          ? (() => {
+              const nx = best.x - game.keepX;
+              const ny = best.y - game.keepY;
+              const nd = Math.hypot(nx, ny) || 1;
+              return { x: best.x + (nx / nd) * 80, y: best.y + (ny / nd) * 80 };
+            })()
+          : null;
       }
       const gate = this.viaGate;
-      if (gate && Math.hypot(gate.x - game.hero.x, gate.y - game.hero.y) > 30) {
-        const gx = gate.x - game.hero.x;
-        const gy = gate.y - game.hero.y;
-        const gd = Math.hypot(gx, gy) || 1;
-        game.input.axis = () => ({ x: gx / gd, y: gy / gd });
+      if (gate && heroInside) {
+        // Leaving the bailey: reach the gate, then step through it along its
+        // radial before heading to the outside target.
+        const target = Math.hypot(gate.x - game.hero.x, gate.y - game.hero.y) > 24 ? gate : this.viaExit;
+        if (target) {
+          moveTo(target.x, target.y);
+          return;
+        }
+      } else if (gate && Math.hypot(gate.x - game.hero.x, gate.y - game.hero.y) > 30) {
+        // Entering the bailey: walk to the gate first, then straight in.
+        moveTo(gate.x, gate.y);
         return;
       }
     } else {
       this.viaGate = null;
+      this.viaExit = null;
+      if (!heroInside && !targetInside) {
+        // Two points outside the bailey: a straight chord can cut through the
+        // wall and glue the hero to the rampart. If the chord crosses the
+        // octagon, orbit outside the wall toward the target bearing first.
+        const hx = game.hero.x - game.keepX;
+        const hy = game.hero.y - game.keepY;
+        const tx = x - game.keepX;
+        const ty = y - game.keepY;
+        const hr = Math.hypot(hx, hy) || 1;
+        const angHero = Math.atan2(hy, hx);
+        const angTarget = Math.atan2(ty, tx);
+        const delta = Math.atan2(Math.sin(angTarget - angHero), Math.cos(angTarget - angHero));
+        const sx = x - game.hero.x;
+        const sy = y - game.hero.y;
+        const len2 = sx * sx + sy * sy || 1;
+        const u = Math.max(0, Math.min(1, ((game.keepX - game.hero.x) * sx + (game.keepY - game.hero.y) * sy) / len2));
+        const minR = Math.hypot(game.hero.x + sx * u - game.keepX, game.hero.y + sy * u - game.keepY);
+        const clearance = gateRadius(game.worldSize, game.save.dungeon) * 1.13 + 8;
+        if (minR < clearance && Math.abs(delta) > 0.12) {
+          const step = Math.max(-0.32, Math.min(0.32, delta));
+          const ang = angHero + step;
+          const orbitR = Math.max(baileyWallRadius(ang, game.worldSize, game.save.dungeon) + 44, Math.min(hr, baileyWallRadius(ang, game.worldSize, game.save.dungeon) + 96));
+          moveTo(game.keepX + Math.cos(ang) * orbitR, game.keepY + Math.sin(ang) * orbitR);
+          return;
+        }
+      }
     }
     if (this.t < this.nearUntil) {
       const nx = this.nearX - game.hero.x;
@@ -511,14 +570,16 @@ export async function runProfile(profile: ProfileId, hours = 3, stepSeconds = 0.
         // The active player opens the preparation with a field session, then
         // spends the remainder improving the base. That is what the long
         // 90/100/120 s windows are for, and it exercises both zones.
-        const zoneWindow = game.prepLeft > 55;
+        const zoneWindow = game.prepLeft > 35;
         if (profile === 'actif' && zoneWindow && !taskSlot) {
           if (training.active && training.fatigue >= 70) {
             trainingRestUntil = t + 40;
             moveToward(game, game.keepX, game.keepY + 90, 20);
             handled = true;
           } else if (canTrain) {
-            moveToward(game, training.x, training.y, 8);
+            // Circuit des Trois Maîtres: run to the lit workshop, not the centre.
+            const pad = zones.trainingStationPoints(game)[training.station];
+            moveToward(game, pad ? pad.x : training.x, pad ? pad.y : training.y, 8);
             handled = true;
           } else if (canPit) {
             moveToward(game, pit.x, pit.y, 10);
@@ -553,7 +614,8 @@ export async function runProfile(profile: ProfileId, hours = 3, stepSeconds = 0.
             moveToward(game, point.x, point.y, 10);
             handled = true;
           } else if (canTrain) {
-            moveToward(game, training.x, training.y, 8);
+            const pad = zones.trainingStationPoints(game)[training.station];
+            moveToward(game, pad ? pad.x : training.x, pad ? pad.y : training.y, 8);
             handled = true;
           } else if (canPit) {
             moveToward(game, pit.x, pit.y, 10);

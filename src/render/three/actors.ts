@@ -1339,7 +1339,9 @@ export class EnemyViews {
       root = SkeletonUtils.clone(ASSETS.human.scene) as THREE.Group;
       dressEnemy(root, art, !!enemy.def.boss);
     }
-    if (enemy.elite) root.scale.multiplyScalar(1.12);
+    // Elite waves are slightly bigger; a pit champion carries its own scale
+    // (1.25 in the arena) and reads clearly larger than the rest of the squad.
+    if (enemy.elite) root.scale.multiplyScalar(1.12 * Math.max(1, Number(enemy.scale) || 1));
     const mixer = new THREE.AnimationMixer(root);
     const fighter: Fighter = {
       root,

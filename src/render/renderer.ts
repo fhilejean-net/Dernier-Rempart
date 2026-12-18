@@ -16,6 +16,8 @@ import { dayPartOf, formatClock, hourAt, lightingAt, mixHex, seasonDef, seasonOf
 import { WarmLights, type LightAnchor } from './three/lights';
 import { Weather } from './three/weather';
 import { buildPit, buildTrainingGround, pitTorchSpots, trainingTorchSpots } from './three/zones';
+import { TRAINING_STATIONS } from '../data/training-circuit';
+import { PIT_TRAP_COUNT, pitTrapSpots } from '../data/pit';
 import { trainingUnlocked, pitUnlocked, trainingUpgradePoint, pitUpgradePoint, trainingUpgradeCost, pitUpgradeCost, upgradeTraining, upgradePit, trainingRooms } from '../game/field-zones';
 import { defenseRangeAt } from '../game/defense-range';
 import { geometryIssues, geometryProfile } from './three/merge';
@@ -80,6 +82,33 @@ function dashedRingTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   dashedRingTex = tex;
+  return tex;
+}
+
+/** Bold white dashed ring for the zone ground markers (ember tile, lit workshop). */
+let zoneRingTex: THREE.CanvasTexture | null = null;
+function zoneRingTexture(): THREE.CanvasTexture {
+  if (zoneRingTex) return zoneRingTex;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const radius = size / 2 - 24;
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 17;
+  ctx.setLineDash([30, 15]);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  zoneRingTex = tex;
   return tex;
 }
 
@@ -242,6 +271,11 @@ export class Renderer {
   private pitLevel = 0;
   private pitAnimated: THREE.Object3D[] = [];
   private upgradeRings: THREE.Mesh[] = [];
+  /** Ground markers for the active ember tile and the lit training workshop. */
+  private zoneMarkers: THREE.InstancedMesh | null = null;
+  private zoneMarkerDummy = new THREE.Object3D();
+  private zoneMarkerHot = new THREE.Color(0xffe8a0);
+  private zoneMarkerTmp = new THREE.Color();
   private trainingZoom = 1;
   /** Current shadow box half size, fitted to the visible ground on every frame. */
   private shadowHalf = 640;
@@ -1586,8 +1620,7 @@ export class Renderer {
     // same positions here so each one gets a halo and a light pool.
     this.gateLights.length = 0;
     if (g.save.dungeon >= 3) {
-      const gateR = gateRadius(g.worldSize, g.save.dungeon);
-      for (const spot of gateTorchSpots(g.keepX, g.keepY, gateR, gateAngles(lanesForGates))) {
+      for (const spot of gateTorchSpots(g.keepX, g.keepY, g.worldSize, g.save.dungeon, gateAngles(lanesForGates))) {
         this.gateLights.push({
           key: 'gate',
           x: spot.x,
@@ -2071,6 +2104,94 @@ export class Renderer {
     if (pitVisible) {
       const angle = keepFacing(pit.x, pit.y);
       for (const spot of pitTorchSpots()) addZoneTorch(pit.x, pit.y, angle, spot);
+    }
+    // Ground markers: one InstancedMesh carries the lit workshop ring, the
+    // active ember tile ring (which shrinks as it arms) and the eruption
+    // flash. Additive blending lets the colour brightness act as fade.
+    if (!this.zoneMarkers) {
+      const mesh = new THREE.InstancedMesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({
+          map: zoneRingTexture(),
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+          side: THREE.DoubleSide,
+        }),
+        6,
+      );
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.scene.add(mesh);
+      this.zoneMarkers = mesh;
+    }
+    const markers = this.zoneMarkers;
+    let markerCount = 0;
+    const addMarker = (x: number, z: number, size: number, color: THREE.Color): void => {
+      if (!markers || markerCount >= 6) return;
+      const dummy = this.zoneMarkerDummy;
+      dummy.position.set(x, 0.55, z);
+      dummy.rotation.set(-Math.PI / 2, 0, 0);
+      dummy.scale.set(size, size, 1);
+      dummy.updateMatrix();
+      markers.setMatrixAt(markerCount, dummy.matrix);
+      markers.setColorAt(markerCount, color);
+      markerCount += 1;
+    };
+    const localToWorld = (angle: number, ox: number, oz: number, lx: number, lz: number): { x: number; z: number } => {
+      const c = Math.cos(angle);
+      const s = Math.sin(angle);
+      return { x: ox + lx * c + lz * s, z: oz - lx * s + lz * c };
+    };
+    if (trainingVisible && training.active) {
+      const station = TRAINING_STATIONS[Math.max(0, Math.min(TRAINING_STATIONS.length - 1, training.station))];
+      const angle = keepFacing(training.x, training.y);
+      const p = localToWorld(angle, training.x, training.y, station.localX, station.localY);
+      const hex = station.id === 'force' ? 0xff6b4a : station.id === 'endurance' ? 0x5fe07c : 0x4fa8ff;
+      const pulse = 1 + Math.sin(this.time * 3.4) * 0.035;
+      const progress = Math.max(0, Math.min(1, training.stationTime / Math.max(0.1, BALANCE.trainingStationSeconds)));
+      this.zoneMarkerTmp.setHex(hex).multiplyScalar(0.82 + progress * 0.18);
+      addMarker(p.x, p.z, 104 * pulse, this.zoneMarkerTmp);
+      this.zoneLights.push({ key: 'zone', x: p.x, y: 26, z: p.z, halo: 62, pool: 96, alpha: 0.85, warmth: 0.22, priority: 6 });
+    }
+    if (pitVisible && pit.active) {
+      const angle = keepFacing(pit.x, pit.y);
+      const tiles = pitTrapSpots();
+      const tileAt = (index: number): { x: number; z: number } => {
+        const local = tiles[((index % PIT_TRAP_COUNT) + PIT_TRAP_COUNT) % PIT_TRAP_COUNT];
+        return localToWorld(angle, pit.x, pit.y, local.x, local.y);
+      };
+      const arm = Math.max(0, Math.min(1, pit.trapArmed));
+      const tile = tileAt(pit.activeTrap);
+      const size = 100 * (1 - 0.5 * arm) * (1 + Math.sin(this.time * 4.6) * 0.03);
+      const cool = pit.trapCooldown > 0 ? 0.55 : 1;
+      this.zoneMarkerTmp.setHex(0xff6424).lerp(this.zoneMarkerHot, arm).multiplyScalar(cool * (0.88 + 0.12 * arm));
+      addMarker(tile.x, tile.z, size, this.zoneMarkerTmp);
+      // The armed tile is the brightest fire anchor of the arena.
+      this.zoneLights.push({
+        key: 'zone',
+        x: tile.x,
+        y: 20,
+        z: tile.z,
+        halo: 54 + arm * 26,
+        pool: 86 + arm * 22,
+        alpha: 0.78 + arm * 0.2,
+        warmth: 0.42,
+        priority: 7,
+      });
+      if (pit.trapFlash > 0) {
+        const flashTile = tileAt(pit.trapFlashTile);
+        const k = Math.max(0, Math.min(1, pit.trapFlash / 0.65));
+        this.zoneMarkerTmp.setHex(0xffd166).multiplyScalar(0.55 + 0.45 * k);
+        addMarker(flashTile.x, flashTile.z, 100 + (1 - k) * 170, this.zoneMarkerTmp);
+      }
+    }
+    markers.visible = markerCount > 0;
+    markers.count = markerCount;
+    if (markerCount > 0) {
+      markers.instanceMatrix.needsUpdate = true;
+      if (markers.instanceColor) markers.instanceColor.needsUpdate = true;
     }
     // Upgrade circles beside each zone: stand still to pay and improve.
     const spots = [
@@ -2866,10 +2987,13 @@ export class Renderer {
       machine.rotation.z += dt * (machine.name.includes('fan') ? 1.65 : 1.05);
     }
     // F1a — pass the current drill so the six exercises are visible on the
-    // actual rig, not only in the test rig.
-    const drill = g.zones?.training.active
-      ? { index: g.zones.training.exercise, time: g.zones.training.time }
-      : undefined;
+    // actual rig, not only in the test rig. Only while the hero is holding a
+    // workshop pose (stationTime > 0): running between pads must not play a
+    // punch or a squat.
+    const drill =
+      g.zones?.training.active && g.zones.training.stationTime > 0
+        ? { index: g.zones.training.exercise, time: g.zones.training.time }
+        : undefined;
     this.heroView.update(g.hero, g.save, this.visualFrozen ? 0 : dt, g.frenzy, drill);
     this.updateGuide(g);
     this.enemies.update(g.enemies, dt, g.hero);

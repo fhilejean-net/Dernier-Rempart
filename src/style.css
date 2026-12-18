@@ -1985,6 +1985,8 @@ body.tier-studio .debug-version {
 .zone-hud .progress { width: 84px; height: 5px; }
 .zone-hud .progress i { display: block; height: 100%; background: var(--gold-2); border-radius: 99px; }
 .zone-hud.pit { border-color: rgba(255, 120, 90, 0.5); }
+.zone-hud.pit .progress i { background: linear-gradient(90deg, #ff8a4c, #ffd166); }
+.zone-hud .progress { min-width: 60px; }
 
 .overlay.cards-overlay {
   position: fixed;

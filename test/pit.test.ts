@@ -1,7 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
-import { PIT_PORTAL_HALF, pitEntryPoint, pitLocalPoint } from '../src/data/pit';
-import { endPitRound, pitLootMultiplier, startPitRound, updatePit } from '../src/game/field-zones';
+import {
+  PIT_FERVEUR_KILL,
+  PIT_FERVEUR_MAX,
+  PIT_OVATION_HEAL,
+  PIT_PORTAL_HALF,
+  PIT_TRAP_ARM_SECONDS,
+  PIT_TRAP_COUNT,
+  PIT_FERVEUR_ERUPTION,
+  pitEntryPoint,
+  pitLocalPoint,
+  pitTrialForRound,
+} from '../src/data/pit';
+import { addPitFerveur, endPitRound, pitLootMultiplier, pitTrapPoint, startPitRound, updatePit } from '../src/game/field-zones';
 import { damageEnemy } from '../src/game/world';
 import { makeGame } from './helpers/game';
 
@@ -239,5 +250,117 @@ describe('E7 — fosse à ennemis', () => {
     expect(save.coins).toBeGreaterThanOrEqual(before);
     // The streak counter is the only thing that improves outside a round.
     expect(game.zones.pit.streak).toBe(1);
+  });
+
+  it('les dalles ardentes s’arment sous les pieds et infligent des dégâts sans toucher le héros', () => {
+    startPitRound(game);
+    const zone = game.zones.pit;
+    expect(zone.activeTrap).toBe(0);
+    expect(zone.trial).toBe('melee');
+    const tile = pitTrapPoint(game, 0);
+    const target = game.enemies.find((e) => e.alive && e.pit)!;
+    target.x = tile.x;
+    target.y = tile.y;
+    target.pitEnter = 0;
+    target.kbx = 0;
+    target.kby = 0;
+    const hpBefore = target.hp;
+    game.hero.x = tile.x;
+    game.hero.y = tile.y;
+    game.hero.moving = false;
+    const heroHp = game.hero.hp;
+    // A bit more than the arming time: the tile lights and erupts.
+    for (let t = 0; t < PIT_TRAP_ARM_SECONDS + 0.3; t += 0.05) updatePit(game, 0.05);
+    expect(zone.activeTrap).toBe(1);
+    expect(zone.trapFlash).toBeGreaterThan(0);
+    expect(zone.trapCooldown).toBeGreaterThan(0);
+    expect(zone.trapArmed).toBe(0);
+    expect(target.hp).toBeLessThan(hpBefore);
+    expect(target.kbx !== 0 || target.kby !== 0).toBe(true);
+    expect(zone.ferveur).toBeGreaterThanOrEqual(PIT_FERVEUR_ERUPTION);
+    // The eruption is the crowd's fire: the hero standing on the tile is safe.
+    expect(game.hero.hp).toBe(heroHp);
+  });
+
+  it('la ferveur remplit la jauge à 100, déclenche une ovation et se vide', () => {
+    startPitRound(game);
+    const zone = game.zones.pit;
+    game.hero.hp = Math.round(game.hero.maxHp * 0.4);
+    const lowHp = game.hero.hp;
+    const coins = save.coins;
+    const target = game.enemies.find((e) => e.alive && e.pit)!;
+    target.attackCd = 0.2;
+    target.slowPct = 0;
+    target.kbx = 0;
+    target.kby = 0;
+    const ovations = zone.ovations;
+    expect(addPitFerveur(game, PIT_FERVEUR_MAX * 0.5)).toBe(false);
+    expect(zone.ferveur).toBeCloseTo(PIT_FERVEUR_MAX * 0.5, 5);
+    expect(addPitFerveur(game, PIT_FERVEUR_MAX * 0.6)).toBe(true);
+    expect(zone.ferveur).toBe(0);
+    expect(zone.ovations).toBe(ovations + 1);
+    expect(save.flags.pitOvations).toBe(zone.ovations);
+    expect(game.hero.hp).toBeGreaterThan(lowHp);
+    expect(game.hero.hp).toBeLessThanOrEqual(Math.round(game.hero.maxHp * (0.4 + PIT_OVATION_HEAL)) + 1);
+    expect(save.coins).toBeGreaterThan(coins);
+    // Every arena fighter is shoved back and staggered.
+    expect(target.attackCd).toBeGreaterThanOrEqual(1.3);
+    expect(target.slowPct).toBeGreaterThanOrEqual(0.5);
+    expect(target.kbx !== 0 || target.kby !== 0).toBe(true);
+  });
+
+  it('un combattant de fosse tué remplit la ferveur', () => {
+    startPitRound(game);
+    const zone = game.zones.pit;
+    const target = game.enemies.find((e) => e.alive && e.pit)!;
+    zone.ferveur = 0;
+    game.killEnemy(target);
+    expect(target.alive).toBe(false);
+    expect(zone.ferveur).toBe(PIT_FERVEUR_KILL);
+  });
+
+  it('toutes les trois manches, le dernier combattant est un champion', () => {
+    const zone = game.zones.pit;
+    expect(pitTrialForRound(1)).toBe('melee');
+    expect(pitTrialForRound(2)).toBe('melee');
+    expect(pitTrialForRound(3)).toBe('champion');
+    expect(pitTrialForRound(6)).toBe('champion');
+    zone.round = 2;
+    startPitRound(game);
+    expect(zone.round).toBe(3);
+    expect(zone.trial).toBe('champion');
+    const fighters = game.enemies.filter((e) => e.pit);
+    const champion = fighters[fighters.length - 1];
+    const others = fighters.slice(0, -1);
+    expect(champion.elite).toBe(true);
+    expect(champion.scale ?? 1).toBeGreaterThanOrEqual(1.25);
+    expect(others.every((e) => !e.elite)).toBe(true);
+    // Four hits of a level-1 hero, boosted by the champion multiplier.
+    const baseHp = Math.max(1, Number(game.hero.damage) || 1) * 4;
+    expect(champion.maxHp).toBeGreaterThanOrEqual(Math.round(baseHp * 1.9) - 1);
+    // The next round returns to a normal rush.
+    endPitRound(game, 'clear');
+    zone.cooldown = 0;
+    startPitRound(game);
+    expect(zone.trial).toBe('melee');
+    expect(game.enemies.filter((e) => e.pit).every((e) => !e.elite)).toBe(true);
+  });
+
+  it('la ferveur restante est convertie en pièces et la manche remet la jauge et les dalles à zéro', () => {
+    const zone = game.zones.pit;
+    zone.round = 4; // next round is 5: the leftover purse uses that level/wave
+    startPitRound(game);
+    expect(zone.ferveur).toBe(0);
+    expect(zone.trapArmed).toBe(0);
+    expect(zone.activeTrap).toBe((zone.round - 1) % PIT_TRAP_COUNT);
+    zone.ferveur = 80;
+    zone.trapArmed = 0.7;
+    const coins = save.coins;
+    const expected = Math.round(80 * 0.3 * (1 + zone.level * 0.25) * (1 + game.wave * 0.02));
+    endPitRound(game, 'clear');
+    expect(save.coins - coins).toBe(expected);
+    expect(zone.ferveur).toBe(0);
+    expect(zone.trapArmed).toBe(0);
+    expect(zone.trapCooldown).toBe(0);
   });
 });

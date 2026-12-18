@@ -332,15 +332,22 @@ export class UI implements GameHost {
     if (z?.training.active) {
       this.zoneHud.hidden = false;
       this.zoneHud.classList.remove('pit');
-      this.zoneTitle.textContent = t('zone.training');
-      this.zoneBar.style.width = `${Math.min(100, z.training.fatigue)}%`;
+      const stations = ['force', 'endurance', 'speed'] as const;
+      const station = stations[z.training.station] ?? 'force';
+      const stationPct = Math.max(0, Math.min(100, (z.training.stationTime / Math.max(0.1, BALANCE.trainingStationSeconds)) * 100));
+      this.zoneTitle.textContent = `${t('zone.training')} · ${t(`zone.station.${station}`)} ${z.training.station + 1}/3`;
+      this.zoneBar.style.width = `${stationPct}%`;
       this.zoneValue.textContent = `${t('zone.fatigue')} ${Math.round(z.training.fatigue)} %`;
     } else if (z?.pit.active) {
       this.zoneHud.hidden = false;
       this.zoneHud.classList.add('pit');
-      this.zoneTitle.textContent = `${t('zone.pit')} · ${t('zone.streak')} ${z.pit.streak}`;
-      this.zoneBar.style.width = `${Math.max(0, Math.min(100, (z.pit.roundTime / 90) * 100))}%`;
-      this.zoneValue.textContent = `${Math.ceil(z.pit.roundTime)} s`;
+      const trialKey = z.pit.trial === 'champion' ? 'zone.trial.champion' : 'zone.trial.melee';
+      this.zoneTitle.textContent = `${t('zone.pit')} · ${t(trialKey)} · ${t('zone.streak')} ${z.pit.streak}`;
+      this.zoneBar.style.width = `${Math.max(0, Math.min(100, z.pit.ferveur))}%`;
+      this.zoneValue.textContent =
+        z.pit.trapArmed > 0.02
+          ? t('zone.pitArmed')
+          : `${Math.round(z.pit.ferveur)} % · ${Math.ceil(Math.max(0, z.pit.roundTime))} s`;
     } else {
       this.zoneHud.hidden = true;
     }
@@ -720,10 +727,10 @@ export class UI implements GameHost {
       html = `<div class="overlay" data-overlay="1"><div class="sheet small" role="dialog" aria-modal="true">
         <div class="sheet-head"><h2>${t('zone.chooseDomain')}</h2></div>
         <div class="sheet-body pause-body">
-          <p class="muted">${t('common.pauseDesc')}</p>
-          <button class="btn ${g.zones.training.domain === 'force' ? 'gold' : ''}" data-action="domain" data-arg="force">${t('zone.force')} · +0,5 % dégâts</button>
-          <button class="btn ${g.zones.training.domain === 'endurance' ? 'gold' : ''}" data-action="domain" data-arg="endurance">${t('zone.endurance')} · +1 % PV</button>
-          <button class="btn ${g.zones.training.domain === 'speed' ? 'gold' : ''}" data-action="domain" data-arg="speed">${t('zone.speed')} · +0,5 % vitesse</button>
+          <p class="muted">${esc(t('zone.circuitHelp'))}</p>
+          <button class="btn ${g.zones.training.domain === 'force' ? 'gold' : ''}" data-action="domain" data-arg="force">${esc(t('zone.forceBonus'))}</button>
+          <button class="btn ${g.zones.training.domain === 'endurance' ? 'gold' : ''}" data-action="domain" data-arg="endurance">${esc(t('zone.enduranceBonus'))}</button>
+          <button class="btn ${g.zones.training.domain === 'speed' ? 'gold' : ''}" data-action="domain" data-arg="speed">${esc(t('zone.speedBonus'))}</button>
         </div>
       </div></div>`;
     } else if (this.modalKind === 'reward') {

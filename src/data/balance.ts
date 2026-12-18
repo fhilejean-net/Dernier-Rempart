@@ -10,10 +10,10 @@ export const BALANCE = {
   /** Seconds at which the preparation warning fires. */
   prepWarnEarly: 15,
   prepWarnLate: 5,
-  /** Training: seconds per point, fatigue slopes and caps. */
+  /** Training: three-station circuit, fatigue slopes and caps. */
   trainingDwell: 0.6,
-  trainingGainSeconds: 12,
-  trainingFatiguePerSecond: 6.5,
+  trainingStationSeconds: 3,
+  trainingFatiguePerSecond: 4.2,
   trainingRestPerSecond: 9,
   /** Pit: round cadence and loot share of an equivalent wave. */
   pitDwell: 0.6,
