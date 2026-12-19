@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
 import {
+  PIT_BURN_RADIUS,
+  PIT_BURN_SECONDS,
+  PIT_COMBO_STEP,
+  PIT_COMBO_WINDOW,
+  PIT_FERVEUR_CHAMPION,
+  PIT_FERVEUR_ERUPTION,
   PIT_FERVEUR_KILL,
   PIT_FERVEUR_MAX,
   PIT_OVATION_HEAL,
   PIT_PORTAL_HALF,
   PIT_TRAP_ARM_SECONDS,
   PIT_TRAP_COUNT,
-  PIT_FERVEUR_ERUPTION,
   pitEntryPoint,
   pitLocalPoint,
   pitTrialForRound,
@@ -52,12 +57,12 @@ describe('E7 — fosse à ennemis', () => {
     expect(game.enemies.every((e) => e.pit)).toBe(true);
   });
 
-  it('une manche fait entrer 3 à 6 ennemis par la porte, tous marqués pit', () => {
+  it('une manche fait entrer 4 à 8 ennemis par la porte, tous marqués pit', () => {
     startPitRound(game);
     expect(game.zones.pit.active).toBe(true);
     expect(game.zones.pit.gateOpen).toBe(false);
-    expect(game.enemies.length).toBeGreaterThanOrEqual(3);
-    expect(game.enemies.length).toBeLessThanOrEqual(6);
+    expect(game.enemies.length).toBeGreaterThanOrEqual(4);
+    expect(game.enemies.length).toBeLessThanOrEqual(8);
     const zone = game.zones.pit;
     for (const e of game.enemies) {
       expect(e.pit).toBe(true);
@@ -317,6 +322,60 @@ describe('E7 — fosse à ennemis', () => {
     game.killEnemy(target);
     expect(target.alive).toBe(false);
     expect(zone.ferveur).toBe(PIT_FERVEUR_KILL);
+    expect(zone.combo).toBe(1);
+  });
+
+  it('le combo amplifie les gains de ferveur et retombe après une pause', () => {
+    startPitRound(game);
+    const zone = game.zones.pit;
+    zone.ferveur = 0;
+    expect(addPitFerveur(game, PIT_FERVEUR_KILL)).toBe(false);
+    expect(zone.combo).toBe(1);
+    expect(zone.ferveur).toBeCloseTo(PIT_FERVEUR_KILL, 5);
+    const afterFirst = zone.ferveur;
+    expect(addPitFerveur(game, PIT_FERVEUR_KILL)).toBe(false);
+    expect(zone.combo).toBe(2);
+    // Second hit in the chain is worth 12 % more.
+    expect(zone.ferveur - afterFirst).toBeCloseTo(PIT_FERVEUR_KILL * (1 + PIT_COMBO_STEP), 5);
+    // A pause longer than the combo window drops the chain back to zero.
+    zone.comboT = 0.05;
+    updatePit(game, 0.1);
+    expect(zone.combo).toBe(0);
+    expect(zone.comboT).toBe(0);
+    zone.ferveur = 0;
+    addPitFerveur(game, PIT_FERVEUR_KILL);
+    expect(zone.ferveur).toBeCloseTo(PIT_FERVEUR_KILL, 5);
+    expect(addPitFerveur(game, 1e-6)).toBe(false);
+    expect(zone.comboT).toBeGreaterThan(PIT_COMBO_WINDOW - 0.01);
+  });
+
+  it('la dalle qui vient d’éclater brûle les ennemis dans son rayon, jamais le héros', () => {
+    startPitRound(game);
+    const zone = game.zones.pit;
+    const tile = pitTrapPoint(game, 0);
+    const inside = game.enemies.find((e) => e.alive && e.pit)!;
+    inside.x = tile.x + PIT_BURN_RADIUS * 0.4;
+    inside.y = tile.y;
+    inside.pitEnter = 0;
+    inside.kbx = 0;
+    inside.kby = 0;
+    const far = game.enemies.filter((e) => e.alive && e.pit && e !== inside)[0]!;
+    far.x = tile.x + PIT_BURN_RADIUS * 4;
+    far.y = tile.y;
+    far.pitEnter = 0;
+    const hpInside = inside.hp;
+    const hpFar = far.hp;
+    const heroHp = game.hero.hp;
+    // Eruption at zero health-free tile: hero stands in the flames unharmed.
+    game.hero.x = tile.x;
+    game.hero.y = tile.y;
+    zone.trapFlash = PIT_BURN_SECONDS;
+    zone.trapFlashTile = 0;
+    zone.trapBurnTick = 0;
+    updatePit(game, 0.05);
+    expect(inside.hp, 'l’ennemi dans les flammes brûle').toBeLessThan(hpInside);
+    expect(far.hp, 'l’ennemi hors du rayon est épargné').toBe(hpFar);
+    expect(game.hero.hp, 'le héros ne brûle jamais').toBe(heroHp);
   });
 
   it('toutes les trois manches, le dernier combattant est un champion', () => {
@@ -338,12 +397,43 @@ describe('E7 — fosse à ennemis', () => {
     // Four hits of a level-1 hero, boosted by the champion multiplier.
     const baseHp = Math.max(1, Number(game.hero.damage) || 1) * 4;
     expect(champion.maxHp).toBeGreaterThanOrEqual(Math.round(baseHp * 1.9) - 1);
+    zone.ferveur = 0;
+    zone.combo = 0;
+    game.killEnemy(champion);
+    // Kill gain first, then the champion bonus boosted by the fresh combo step.
+    expect(zone.ferveur).toBeCloseTo(PIT_FERVEUR_KILL + PIT_FERVEUR_CHAMPION * (1 + PIT_COMBO_STEP), 5);
     // The next round returns to a normal rush.
     endPitRound(game, 'clear');
     zone.cooldown = 0;
     startPitRound(game);
     expect(zone.trial).toBe('melee');
     expect(game.enemies.filter((e) => e.pit).every((e) => !e.elite)).toBe(true);
+    expect(zone.combo).toBe(0);
+  });
+
+  it('les combattants de fosse tiennent tous entre les piliers du portail, même aux chapitres avancés', () => {
+    // Chapter 4 (wave 31+): the pool must never pick a body wider than the
+    // doorway (crapaud, orc...), or its shoulders would clip the masonry.
+    game.wave = 31;
+    const zone = game.zones.pit;
+    for (let round = 0; round < 12; round++) {
+      zone.cooldown = 0;
+      startPitRound(game);
+      for (const e of game.enemies) {
+        if (!e.alive || !e.pit) continue;
+        expect(e.radius, `${e.def.id} trop large pour la porte`).toBeLessThanOrEqual(13);
+        const local = pitLocalPoint(zone, game.keepX, game.keepY, e.x, e.y);
+        expect(Math.abs(local.x) + e.radius, `${e.def.id} mord un pilier`).toBeLessThanOrEqual(PIT_PORTAL_HALF + 0.01);
+      }
+      endPitRound(game, 'clear');
+    }
+  });
+
+  it('la manche suivante s’enchaîne vite : cooldown court après une victoire', () => {
+    startPitRound(game);
+    endPitRound(game, 'clear');
+    expect(game.zones.pit.cooldown).toBeLessThanOrEqual(3);
+    expect(game.zones.pit.cooldown).toBeGreaterThan(0);
   });
 
   it('la ferveur restante est convertie en pièces et la manche remet la jauge et les dalles à zéro', () => {

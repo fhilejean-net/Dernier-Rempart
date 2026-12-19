@@ -135,7 +135,20 @@ export const PIT_FERVEUR_MAX = 100;
 export const PIT_FERVEUR_KILL = 12;
 export const PIT_FERVEUR_ERUPTION = 26;
 export const PIT_FERVEUR_EXTRA_HIT = 10;
-export const PIT_OVATION_HEAL = 0.15;
+export const PIT_FERVEUR_CHAMPION = 30;
+export const PIT_OVATION_HEAL = 0.18;
+
+/** Crowd combo: each kill or eruption in a chain boosts the next gain. */
+export const PIT_COMBO_WINDOW = 3.5;
+export const PIT_COMBO_STEP = 0.12;
+export const PIT_COMBO_MAX_BONUS = 1.2;
+
+/** The tile that just erupted keeps burning: area damage over time. */
+export const PIT_BURN_SECONDS = 2.4;
+export const PIT_BURN_RADIUS = PIT_TRAP_BLAST * 0.85;
+export const PIT_BURN_TICK_SECONDS = 0.4;
+export const PIT_BURN_TICK_DAMAGE = 0.3;
+export const PIT_BURN_TICK_PER_LEVEL = 0.04;
 
 export type PitTrial = 'melee' | 'champion';
 

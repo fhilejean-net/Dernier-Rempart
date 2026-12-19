@@ -1,4 +1,5 @@
 import { approachLanes, gateAngles } from './lanes';
+import { zoneAnchors } from './zone-anchors';
 
 /**
  * The outer bailey as a solid wall for the simulation.
@@ -72,18 +73,83 @@ export function baileyTowerHeight(level: number, variation = 0): number {
 
 const GATE_CACHE = new Map<string, number[]>();
 
-/** Gate bearings for this bailey, computed once per world/dungeon pair. */
+/** Minimum bearing gap between a zone postern and any gate or other postern. */
+const POSTERN_GAP = 0.22;
+
+function wrapAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+/**
+ * Secondary exits of the village: one postern facing the training ground and
+ * one facing the arena. Each zone already has its own gate turned toward the
+ * keep; this puts the matching doorway in the bailey wall on that exact ray
+ * (keep → zone centre), so the path from the courtyard to the camp gate is a
+ * straight line and the three main gates are no longer the only ways out.
+ */
+function zonePosterns(world: BaileyWorld): number[] {
+  const laneGates = gateAngles(approachLanes(world.worldSize, world.keepX, world.keepY, world.dungeon));
+  const spots = zoneAnchors(world.worldSize, world.keepX, world.keepY, world.dungeon);
+  const posterns: number[] = [];
+  for (const zone of [spots.training, spots.pit]) {
+    const angle = Math.atan2(zone.y - world.keepY, zone.x - world.keepX);
+    // A zone that happens to sit in front of an attack gate needs no extra
+    // doorway: the main gate already opens that ray.
+    const clear = [...laneGates, ...posterns].every((gate) => Math.abs(wrapAngle(angle - gate)) > POSTERN_GAP);
+    if (clear) posterns.push(angle);
+  }
+  return posterns;
+}
+
+/** All gate bearings in ramp order: the three attack gates first, then the
+ * zone posterns. Gate 0 stays the main gate (widest opening). */
 export function baileyGates(world: Pick<BaileyWorld, 'worldSize' | 'keepX' | 'keepY' | 'dungeon'>): number[] {
   const key = `${world.worldSize}|${world.keepX.toFixed(1)}|${world.keepY.toFixed(1)}|${world.dungeon}`;
   const cached = GATE_CACHE.get(key);
   if (cached) return cached;
-  const gates = gateAngles(approachLanes(world.worldSize, world.keepX, world.keepY, world.dungeon));
+  const gates = [...gateAngles(approachLanes(world.worldSize, world.keepX, world.keepY, world.dungeon)), ...zonePosterns(world)];
   GATE_CACHE.set(key, gates);
   if (GATE_CACHE.size > 12) {
     const oldest = GATE_CACHE.keys().next();
     if (!oldest.done) GATE_CACHE.delete(oldest.value);
   }
   return gates;
+}
+
+/**
+ * True when a body stands outside the wall and is not inside a doorway.
+ * `resolveBailey` pins such a body on the field side whatever it pushes.
+ */
+export function outsideBailey(x: number, y: number, world: BaileyWorld): boolean {
+  if (isBaileyGateOpening(x, y, world)) return false;
+  const dx = x - world.keepX;
+  const dy = y - world.keepY;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 0.001) return false;
+  const wall = baileyWallRadius(Math.atan2(dy, dx), world.worldSize, world.dungeon);
+  return distance > wall;
+}
+
+/**
+ * Point just inside the nearest gate. Routing a body that stands outside the
+ * wall without a lane toward it lets the slide along the wall carry it through
+ * the doorway instead of freezing it against the stone.
+ */
+export function nearestGateInsidePoint(x: number, y: number, world: BaileyWorld): { x: number; y: number; angle: number } {
+  const gates = baileyGates(world);
+  const bearing = Math.atan2(y - world.keepY, x - world.keepX);
+  let best = gates[0] ?? bearing;
+  let bestDelta = Infinity;
+  for (const gate of gates) {
+    const delta = Math.abs(wrapAngle(bearing - gate));
+    if (delta < bestDelta) {
+      bestDelta = delta;
+      best = gate;
+    }
+  }
+  const wall = baileyWallRadius(best, world.worldSize, world.dungeon);
+  const inside = Math.max(40, wall - 46);
+  return { x: world.keepX + Math.cos(best) * inside, y: world.keepY + Math.sin(best) * inside, angle: best };
 }
 
 /** True when a bearing falls inside a gate opening. */
@@ -111,8 +177,16 @@ export function gateLateral(x: number, y: number, world: BaileyWorld, angle: num
  */
 export function isBaileyGateOpening(x: number, y: number, world: BaileyWorld): boolean {
   const gates = baileyGates(world);
+  const dx = x - world.keepX;
+  const dy = y - world.keepY;
   for (let i = 0; i < gates.length; i++) {
-    if (Math.abs(gateLateral(x, y, world, gates[i])) <= baileyGateClear(i) / 2) return true;
+    const gate = gates[i];
+    // `gateLateral` measures distance to the whole axis line: without the
+    // forward test, the ray opposite each gate was treated as a doorway too,
+    // leaving an invisible hole in the wall on the far side of the bailey.
+    const along = Math.cos(gate) * dx + Math.sin(gate) * dy;
+    if (along <= 0) continue;
+    if (Math.abs(gateLateral(x, y, world, gate)) <= baileyGateClear(i) / 2) return true;
   }
   return false;
 }

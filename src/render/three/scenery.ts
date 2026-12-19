@@ -13,9 +13,10 @@ import { makeGrassDetailTexture, makeMeadowTexture, makeSplatTexture } from './g
 import { ASSETS } from './assets';
 import { bakeCrowd } from './actors';
 import { villagerPlans, villagerPose, type VillagerPlan } from './villagers';
-import { zoneAnchors } from '../../game/field-zones';
+import { zoneAnchors } from '../../data/zone-anchors';
 import { seasonDef, type SeasonId } from '../environment';
 import { baileyWallRadius } from '../../data/bailey';
+import { HERO_HEIGHT } from '../../data/balance';
 
 type ModelName = 'tree_default' | 'tree_detailed' | 'tree_cone' | 'tree_oak' | 'rock_largeA' | 'rock_largeC' | 'rock_smallA' | 'plant_bushDetailed' | 'grass' | 'stump_round';
 type LoadedModel = { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] };
@@ -542,6 +543,35 @@ export class Scenery {
         after: [walk(1), ...points.slice(index + 1)],
       };
     };
+    // Secondary exits: a dirt track links each zone postern to the training
+    // ground or arena gate, so the camps outside the wall have their own
+    // visible way out of the village. Both strips are folded into the first
+    // lane's meshes below, so they cost no extra draw call.
+    const zonePosternParts = (wide: boolean): THREE.BufferGeometry[] => {
+      const zones = zoneAnchors(size, this.keepX, this.keepY, dungeon);
+      const camps: [{ x: number; y: number }, number][] = [
+        [zones.training, 2.82 * HERO_HEIGHT - 40],
+        [zones.pit, 3.4 * HERO_HEIGHT + 10 - 26],
+      ];
+      const out: THREE.BufferGeometry[] = [];
+      for (const [zone, gateOffset] of camps) {
+        const angle = Math.atan2(zone.y - this.keepY, zone.x - this.keepX);
+        const dx = Math.cos(angle);
+        const dz = Math.sin(angle);
+        const wall = baileyWallRadius(angle, size, dungeon);
+        // Start at the inner face of the wall: the path emerges from the
+        // gatehouse onto the camp road and leaves no dead-end stub in the
+        // courtyard grass.
+        const innerR = Math.max(40, wall - 12);
+        const inner = { x: this.keepX + dx * innerR, y: this.keepY + dz * innerR };
+        const outer = { x: zone.x - dx * gateOffset, y: zone.y - dz * gateOffset };
+        if (Math.hypot(outer.x - inner.x, outer.y - inner.y) < 70) continue;
+        out.push(prepareForMerge(this.roadGeometry([inner, outer], wide ? 34 : 24, wide ? 0.5 : 0.58, 60)));
+      }
+      return out;
+    };
+    const posternEarth = zonePosternParts(true);
+    const posternRoad = zonePosternParts(false);
     for (const lane of lanes) {
       // The roads used to stop dead on a square edge at the far spawn. They
       // now taper over their last metres into a mustering clearing: a pale
@@ -560,6 +590,7 @@ export class Scenery {
           : [lane.points];
       addMerged(
         [
+          ...(lane === lanes[0] ? posternEarth : []),
           ...segments.map((segment) => prepareForMerge(this.roadGeometry(segment, lane.width + 22, 0.5, lane.width * 2.4))),
           disc(lane.width * 1.35, 22, (lane.width * 2.7) / 44, 0.56, 1.18, 0.92, start.x, start.y),
         ],
@@ -567,6 +598,7 @@ export class Scenery {
       );
       addMerged(
         [
+          ...(lane === lanes[0] ? posternRoad : []),
           ...segments.map((segment) => prepareForMerge(this.roadGeometry(segment, lane.width, 0.58, lane.width * 2))),
           disc(lane.width * 1.02, 20, (lane.width * 2.04) / 44, 0.62, 1.15, 0.88, start.x, start.y),
           disc(lane.width * 0.72, 18, (lane.width * 1.44) / 44, 0.66, 1.12, 1, gate.x, gate.y),

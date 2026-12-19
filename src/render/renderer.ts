@@ -17,7 +17,7 @@ import { WarmLights, type LightAnchor } from './three/lights';
 import { Weather } from './three/weather';
 import { buildPit, buildTrainingGround, pitTorchSpots, trainingTorchSpots } from './three/zones';
 import { TRAINING_STATIONS } from '../data/training-circuit';
-import { PIT_TRAP_COUNT, pitTrapSpots } from '../data/pit';
+import { PIT_BURN_SECONDS, PIT_TRAP_COUNT, pitTrapSpots } from '../data/pit';
 import { trainingUnlocked, pitUnlocked, trainingUpgradePoint, pitUpgradePoint, trainingUpgradeCost, pitUpgradeCost, upgradeTraining, upgradePit, trainingRooms } from '../game/field-zones';
 import { defenseRangeAt } from '../game/defense-range';
 import { geometryIssues, geometryProfile } from './three/merge';
@@ -30,6 +30,7 @@ import { Scenery } from './three/scenery';
 import { gateTorchSpots, rampartModel, rampartYardModel, type FortState } from './three/ramparts';
 import { rampartDescription, rampartName } from '../data/rampart';
 import { approachLanes, gateAngles, gateRadius } from '../data/lanes';
+import { baileyGates } from '../data/bailey';
 import { animateWater } from './three/water';
 import { SUN_OFFSET, fitShadowBox, lightSpacePoint, shadowTexelSize, visibleGroundBox } from './shadow-fit';
 import { planCanvas, samePlan, type CanvasPlan } from './canvas-size';
@@ -1614,13 +1615,13 @@ export class Renderer {
       this.ramparts = null;
     }
     this.rampartKey = key;
-    const lanesForGates = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
-    const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY, gateAngles(lanesForGates), fort, g.save.rampart);
+    const gateBearings = baileyGates({ worldSize: g.worldSize, keepX: g.keepX, keepY: g.keepY, dungeon: g.save.dungeon });
+    const group = rampartModel(g.save.dungeon, g.worldSize, g.keepX, g.keepY, gateBearings, fort, g.save.rampart);
     // The model plants a torch beside each gate from Donjon 3 on; mirror the
     // same positions here so each one gets a halo and a light pool.
     this.gateLights.length = 0;
     if (g.save.dungeon >= 3) {
-      for (const spot of gateTorchSpots(g.keepX, g.keepY, g.worldSize, g.save.dungeon, gateAngles(lanesForGates))) {
+      for (const spot of gateTorchSpots(g.keepX, g.keepY, g.worldSize, g.save.dungeon, gateBearings)) {
         this.gateLights.push({
           key: 'gate',
           x: spot.x,
@@ -2154,6 +2155,13 @@ export class Renderer {
       this.zoneMarkerTmp.setHex(hex).multiplyScalar(0.82 + progress * 0.18);
       addMarker(p.x, p.z, 104 * pulse, this.zoneMarkerTmp);
       this.zoneLights.push({ key: 'zone', x: p.x, y: 26, z: p.z, halo: 62, pool: 96, alpha: 0.85, warmth: 0.22, priority: 6 });
+      // The next workshop glows faintly so the runner reads the sequence
+      // before the current drill ends.
+      const nextDef = TRAINING_STATIONS[(training.station + 1) % TRAINING_STATIONS.length];
+      const np = localToWorld(angle, training.x, training.y, nextDef.localX, nextDef.localY);
+      const nextHex = nextDef.id === 'force' ? 0xff6b4a : nextDef.id === 'endurance' ? 0x5fe07c : 0x4fa8ff;
+      this.zoneMarkerTmp.setHex(nextHex).multiplyScalar(0.36 + Math.sin(this.time * 2.2) * 0.06);
+      addMarker(np.x, np.z, 78, this.zoneMarkerTmp);
     }
     if (pitVisible && pit.active) {
       const angle = keepFacing(pit.x, pit.y);
@@ -2181,10 +2189,12 @@ export class Renderer {
         priority: 7,
       });
       if (pit.trapFlash > 0) {
+        // The erupted tile keeps burning for PIT_BURN_SECONDS: the ring marks
+        // the actual damage zone (PIT_BURN_RADIUS) while the burn lasts.
         const flashTile = tileAt(pit.trapFlashTile);
-        const k = Math.max(0, Math.min(1, pit.trapFlash / 0.65));
-        this.zoneMarkerTmp.setHex(0xffd166).multiplyScalar(0.55 + 0.45 * k);
-        addMarker(flashTile.x, flashTile.z, 100 + (1 - k) * 170, this.zoneMarkerTmp);
+        const k = Math.max(0, Math.min(1, pit.trapFlash / PIT_BURN_SECONDS));
+        this.zoneMarkerTmp.setHex(0xffd166).lerp(this.zoneMarkerHot, 1 - k).multiplyScalar(0.5 + 0.4 * k);
+        addMarker(flashTile.x, flashTile.z, 128 + Math.sin(this.time * 9) * 5, this.zoneMarkerTmp);
       }
     }
     markers.visible = markerCount > 0;

@@ -337,17 +337,18 @@ export class UI implements GameHost {
       const stationPct = Math.max(0, Math.min(100, (z.training.stationTime / Math.max(0.1, BALANCE.trainingStationSeconds)) * 100));
       this.zoneTitle.textContent = `${t('zone.training')} · ${t(`zone.station.${station}`)} ${z.training.station + 1}/3`;
       this.zoneBar.style.width = `${stationPct}%`;
-      this.zoneValue.textContent = `${t('zone.fatigue')} ${Math.round(z.training.fatigue)} %`;
+      this.zoneValue.textContent = `${t('zone.lapClock', { t: z.training.lapTime.toFixed(1), par: BALANCE.trainingLapParSeconds })} · ${t('zone.fatigue')} ${Math.round(z.training.fatigue)} %`;
     } else if (z?.pit.active) {
       this.zoneHud.hidden = false;
       this.zoneHud.classList.add('pit');
       const trialKey = z.pit.trial === 'champion' ? 'zone.trial.champion' : 'zone.trial.melee';
       this.zoneTitle.textContent = `${t('zone.pit')} · ${t(trialKey)} · ${t('zone.streak')} ${z.pit.streak}`;
       this.zoneBar.style.width = `${Math.max(0, Math.min(100, z.pit.ferveur))}%`;
+      const combo = z.pit.combo >= 2 ? ` · ${t('zone.comboShort', { n: z.pit.combo })}` : '';
       this.zoneValue.textContent =
         z.pit.trapArmed > 0.02
           ? t('zone.pitArmed')
-          : `${Math.round(z.pit.ferveur)} % · ${Math.ceil(Math.max(0, z.pit.roundTime))} s`;
+          : `${Math.round(z.pit.ferveur)} % · ${Math.ceil(Math.max(0, z.pit.roundTime))} s${combo}`;
     } else {
       this.zoneHud.hidden = true;
     }
@@ -449,12 +450,15 @@ export class UI implements GameHost {
     this.buildTip.classList.add('show');
     let title = '';
     let desc = '';
-    let label = '';
+    // `action` is markup: plain values are escaped here, the coin icon is the
+    // only trusted HTML. Escaping the whole action used to print the icon's
+    // <span class="inline-coin"> markup whenever a tower offer was shown.
+    let action = '';
     if (slot.task) {
       const def = BUILDINGS[slot.task.type];
       title = pick({ fr: def.names.fr[0], en: def.names.en[0] });
       desc = t('build.inProgress');
-      label = `${Math.round(slot.task.progress * 100)} %`;
+      action = esc(`${Math.round(slot.task.progress * 100)} %`);
     } else if (offer) {
       const def = BUILDINGS[offer.type];
       const tier = slot.building?.tier ?? 0;
@@ -463,20 +467,20 @@ export class UI implements GameHost {
         en: def.names.en[Math.min(def.names.en.length - 1, Math.max(0, tier - 1))],
       });
       desc = this.save.settings.confirmBuy ? t('build.confirmDesc') : t('build.stand');
-      label = this.save.settings.confirmBuy ? t('build.confirm') : `${icon('coin', 'ui-ico tiny')} ${fmt(offer.cost)}`;
+      action = this.save.settings.confirmBuy ? esc(t('build.confirm')) : `${icon('coin', 'ui-ico tiny')} ${esc(fmt(offer.cost))}`;
     } else {
       const b = slot.building;
       title = b
         ? pick({ fr: BUILDINGS[b.type].names.fr[Math.min(BUILDINGS[b.type].names.fr.length - 1, b.tier - 1)], en: BUILDINGS[b.type].names.en[Math.min(BUILDINGS[b.type].names.en.length - 1, b.tier - 1)] })
         : t('build.maxed');
       desc = t('build.maxedDesc');
-      label = t('info.title');
+      action = esc(t('info.title'));
     }
     // updateBuildTip runs ten times a second: don't reparse the same markup.
-    const sig = `${title}|${desc}|${label}|${this.save.settings.confirmBuy ? 1 : 0}`;
+    const sig = `${title}|${desc}|${action}|${this.save.settings.confirmBuy ? 1 : 0}`;
     if (sig !== this.buildTipSig) {
       this.buildTipSig = sig;
-      this.buildTip.innerHTML = `<span class="build-tip-copy"><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="build-tip-action">${esc(label)}</span>`;
+      this.buildTip.innerHTML = `<span class="build-tip-copy"><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="build-tip-action">${action}</span>`;
     }
     this.buildTip.disabled = false;
   }
@@ -727,7 +731,7 @@ export class UI implements GameHost {
       html = `<div class="overlay" data-overlay="1"><div class="sheet small" role="dialog" aria-modal="true">
         <div class="sheet-head"><h2>${t('zone.chooseDomain')}</h2></div>
         <div class="sheet-body pause-body">
-          <p class="muted">${esc(t('zone.circuitHelp'))}</p>
+          <p class="muted">${esc(t('zone.circuitHelp', { n: BALANCE.trainingLapParSeconds }))}</p>
           <button class="btn ${g.zones.training.domain === 'force' ? 'gold' : ''}" data-action="domain" data-arg="force">${esc(t('zone.forceBonus'))}</button>
           <button class="btn ${g.zones.training.domain === 'endurance' ? 'gold' : ''}" data-action="domain" data-arg="endurance">${esc(t('zone.enduranceBonus'))}</button>
           <button class="btn ${g.zones.training.domain === 'speed' ? 'gold' : ''}" data-action="domain" data-arg="speed">${esc(t('zone.speedBonus'))}</button>

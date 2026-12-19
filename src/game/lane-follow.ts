@@ -108,7 +108,12 @@ export function laneTarget(walker: LaneWalker, lanes: ApproachLane[], dt: number
     const b = points[walker.laneStep + 1];
     const projection = projectOnSegment(walker.x, walker.y, a, b);
     const nearNode = Math.hypot(a.x - walker.x, a.y - walker.y) < 46;
-    if (projection.t > 0.9 || nearNode) walker.laneStep += 1;
+    const lastSegment = walker.laneStep === lastStep;
+    // The final segment is the doorway: never skip it because the body is
+    // merely near its start. A walker pressed against the wall beside the
+    // door must still be steered to the doorway axis, or it would switch to
+    // "target the keep" outside the wall and freeze there for the whole wave.
+    if (projection.t > (lastSegment ? 0.92 : 0.9) || (!lastSegment && nearNode)) walker.laneStep += 1;
     else break;
   }
   if (walker.laneStep > lastStep) return null;

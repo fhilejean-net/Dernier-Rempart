@@ -10,16 +10,22 @@ export const BALANCE = {
   /** Seconds at which the preparation warning fires. */
   prepWarnEarly: 15,
   prepWarnLate: 5,
-  /** Training: three-station circuit, fatigue slopes and caps. */
+  /** Training: fast three-station circuit, fatigue slopes and caps. */
   trainingDwell: 0.6,
-  trainingStationSeconds: 3,
-  trainingFatiguePerSecond: 4.2,
-  trainingRestPerSecond: 9,
+  trainingStationSeconds: 1.2,
+  trainingFatiguePerSecond: 3,
+  trainingRestPerSecond: 10,
+  /** A lap finished under this time is a blazing lap: bonus point and coins.
+   *  Three 1.2 s drills plus the run between pads take about 5.5 s, so only a
+   *  clean, direct lap beats the par. */
+  trainingLapParSeconds: 5,
+  trainingFastCoinBase: 8,
+  trainingFastCoinPerLevel: 4,
   /** Pit: round cadence and loot share of an equivalent wave. */
   pitDwell: 0.6,
   pitCountdown: 3,
   pitRoundSeconds: 90,
-  pitCooldown: 10,
+  pitCooldown: 2.5,
   pitLootShare: 0.35,
   /** Pause resume countdown. */
   resumeCountdown: 3,

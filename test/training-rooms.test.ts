@@ -72,9 +72,10 @@ describe('G — les pièces du terrain se gagnent dans la fosse', () => {
     startPitRound(made.game);
     const fighters = made.game.enemies.filter((enemy) => enemy.alive && enemy.pit);
     const zone = made.game.zones.pit;
-    // Level 5 gives exactly six fighters, and each body (not just its centre)
-    // must fit between the pillars: a wider spread walked through the fence.
-    expect(fighters.length).toBe(6);
+    // Level 5, round 1 gives 4 + 2 + 1 = 7 fighters (capped at 8), and each
+    // body (not just its centre) must fit between the pillars: a wider spread
+    // walked through the fence.
+    expect(fighters.length).toBe(7);
     // H — the gate faces the keep; use the same local frame as the renderer
     // and the clamp. The squad musters outside the +Z doorway, then walks in
     // through it, never through the back palisade.
@@ -95,7 +96,7 @@ describe('G — les pièces du terrain se gagnent dans la fosse', () => {
       expect(Math.abs(crossX) + enemy.radius, `ennemi ${index} traverse la herse`).toBeLessThanOrEqual(PIT_PORTAL_HALF);
       used.add(Math.round(local.x));
     });
-    expect(used.size).toBe(6);
+    expect(used.size).toBe(7);
   });
 });
 

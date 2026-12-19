@@ -23,6 +23,20 @@ function world() {
   };
 }
 
+/** Bearing in the middle of the widest stretch of solid wall (far from all gates). */
+function solidWallBearing(gates: number[]): number {
+  const tau = Math.PI * 2;
+  const sorted = gates.map((g) => ((g % tau) + tau) % tau).sort((x, y) => x - y);
+  let best = { gap: 0, mid: 0 };
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i];
+    const b = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + Math.PI * 2;
+    const gap = b - a;
+    if (gap > best.gap) best = { gap, mid: a + gap / 2 };
+  }
+  return Math.atan2(Math.sin(best.mid), Math.cos(best.mid));
+}
+
 /** Walk the hero for `seconds` with a fixed stick direction. */
 function walk(game: ReturnType<typeof makeGame>['game'], x: number, y: number, ax: number, ay: number, seconds: number): void {
   game.hero.x = x;
@@ -77,9 +91,8 @@ describe('A1 — chaque porte de l’enceinte se traverse', () => {
 
   it('le long d’un mur, le héros glisse au lieu de s’arrêter net', () => {
     const w = world();
-    // Between two gates, well away from any doorway.
-    const gates = baileyGates(w);
-    const bearing = gates[0] + (gates[1] - gates[0]) / 2;
+    // On the widest stretch of solid wall, away from every gate and postern.
+    const bearing = solidWallBearing(baileyGates(w));
     const wall = baileyWallRadius(bearing, w.worldSize, w.dungeon);
     const start = { x: w.keepX + Math.cos(bearing) * (wall - 20), y: w.keepY + Math.sin(bearing) * (wall - 20) };
     const { game } = makeGame();
@@ -131,10 +144,9 @@ describe('A1 — chaque porte de l’enceinte se traverse', () => {
 
   it('le glissement ne traverse jamais la paroi d’un coup', () => {
     const w = world();
-    const gate = baileyGates(w)[0];
-    const wall = baileyWallRadius(gate, w.worldSize, w.dungeon);
-    // A large step straight at the wall, off the doorway.
-    const angle = gate + 1;
+    // A large step straight at the wall, off every doorway.
+    const angle = solidWallBearing(baileyGates(w));
+    const wall = baileyWallRadius(angle, w.worldSize, w.dungeon);
     const inside = { x: w.keepX + Math.cos(angle) * (wall - 30), y: w.keepY + Math.sin(angle) * (wall - 30) };
     const out = {
       x: w.keepX + Math.cos(angle) * (wall + 200),

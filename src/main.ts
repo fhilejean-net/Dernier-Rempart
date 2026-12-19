@@ -15,7 +15,7 @@ import { measurePenumbra, runStabilityProbe } from './render/stability-probe';
 import { BUILD_HASH, BUILD_LABEL, BUILD_TIME } from './core/build-info';
 import { loadAssets } from './render/three/assets';
 import { approachLanes, gateAngles, gateRadius, laneBridge } from './data/lanes';
-import { baileyGateClear, baileyWallRadius } from './data/bailey';
+import { baileyGates, baileyGateClear, baileyWallRadius } from './data/bailey';
 import { HERO_HEIGHT } from './data/balance';
 import { STYLES, TRACKS } from './audio/manifest';
 import { mountTitle, type TitleScreen } from './ui/title';
@@ -205,7 +205,9 @@ import('three').then((three) => {
 // and just outside it. The keyboard e2e walks out and back through each one
 // at three viewports; the unit test measures the same geometry.
 (window as unknown as { __drDoors?: () => unknown }).__drDoors = () => {
-  const gates = gateAngles(approachLanes(game.worldSize, game.keepX, game.keepY, game.save.dungeon));
+  // Every way out of the bailey: the three attack gates first, then one
+  // postern facing the training ground and one facing the arena.
+  const gates = baileyGates({ worldSize: game.worldSize, keepX: game.keepX, keepY: game.keepY, dungeon: game.save.dungeon });
   const towardKeep = (zone: { x: number; y: number }, distance: number) => {
     const angle = Math.atan2(game.keepX - zone.x, game.keepY - zone.y);
     return { x: zone.x + Math.sin(angle) * distance, y: zone.y + Math.cos(angle) * distance, angle };

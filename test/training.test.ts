@@ -16,8 +16,14 @@ function goToStation(game: ReturnType<typeof makeGame>['game'], index: number): 
 }
 
 /** Holds each workshop in order for its full drill, without the float drift. */
-function runLap(game: ReturnType<typeof makeGame>['game']): void {
+function runLap(game: ReturnType<typeof makeGame>['game'], slow = false): void {
   for (const index of [0, 1, 2]) {
+    if (slow && index === 1) {
+      // Wait on the centre slab: the lap runs past the par time.
+      game.hero.x = game.zones.training.x;
+      game.hero.y = game.zones.training.y;
+      tick(game, BALANCE.trainingLapParSeconds);
+    }
     goToStation(game, index);
     tick(game, BALANCE.trainingStationSeconds + 0.15);
   }
@@ -72,7 +78,7 @@ describe('E6 — zone d’entraînement', () => {
     }
   });
 
-  it('un tour des trois ateliers donne +1 point, pas avant, et le gain est permanent dans la sauvegarde', () => {
+  it('un tour rapide des trois ateliers donne +2 points (base + tour éclair), pas avant, et le gain est permanent dans la sauvegarde', () => {
     updateTraining(game, BALANCE.trainingDwell);
     expect(game.zones.training.active).toBe(true);
     goToStation(game, 0);
@@ -90,26 +96,54 @@ describe('E6 — zone d’entraînement', () => {
     goToStation(game, 2);
     tick(game, BALANCE.trainingStationSeconds - 0.2);
     expect(save.flags.trainForce ?? 0).toBe(0);
+    const coins = save.coins;
     tick(game, 0.4);
-    expect(save.flags.trainForce).toBe(1);
-    expect(game.zones.training.points).toBe(1);
+    expect(game.zones.training.lapTime).toBeLessThan(BALANCE.trainingLapParSeconds);
+    // The lap was under the par time: base point plus blazing-lap bonus point,
+    // and a small coin purse.
+    expect(save.flags.trainForce).toBe(2);
+    expect(game.zones.training.points).toBe(2);
     expect(game.zones.training.laps).toBe(1);
+    expect(game.zones.training.fastLaps).toBe(1);
+    expect(save.coins).toBeGreaterThan(coins);
     expect(game.zones.training.station).toBe(0);
-    // The bonus is read from the save by refreshDerived: +0.5 % damage.
-    expect(game.hero.damage).toBeGreaterThan(game.derived.damage);
+    // The next lap starts with a fresh clock.
+    expect(game.zones.training.lapTime).toBeLessThan(0.5);
+    // The bonus is read from the save by refreshDerived: +0.5 % damage per point.
+    expect(game.hero.damage).toBeGreaterThan(game.derived.damage * 1.004);
+  });
+
+  it('un tour lent donne +1 point, sans bonus de tour éclair, et remet le chrono à zéro', () => {
+    updateTraining(game, BALANCE.trainingDwell);
+    runLap(game, true);
+    expect(game.zones.training.laps).toBe(1);
+    expect(game.zones.training.fastLaps).toBe(0);
+    expect(game.zones.training.points).toBe(1);
+    expect(save.flags.trainForce).toBe(1);
+    expect(game.zones.training.lapTime).toBeLessThan(0.5);
+  });
+
+  it('le bonus de tour éclair ne dépasse pas le plafond d’entraînement', () => {
+    const cap = trainingCap(game);
+    save.flags.trainForce = cap - 1;
+    updateTraining(game, BALANCE.trainingDwell);
+    runLap(game);
+    // Only one point fits under the cap: the second (blazing) point is refused.
+    expect(save.flags.trainForce).toBe(cap);
+    expect(game.zones.training.points).toBe(1);
+    expect(game.zones.training.fastLaps).toBe(1);
   });
 
   it('quitter l’atelier ou bouger remet la pose à zéro, sans arrêter la séance', () => {
     updateTraining(game, BALANCE.trainingDwell);
     goToStation(game, 0);
-    tick(game, 2);
-    expect(game.zones.training.stationTime).toBeGreaterThan(1.5);
+    tick(game, BALANCE.trainingStationSeconds - 0.2);
+    expect(game.zones.training.stationTime).toBeGreaterThan(0.5);
     // Moving between workshops never ends the session, only resets the pose.
     game.hero.moving = true;
     tick(game, 0.2);
     expect(game.zones.training.active).toBe(true);
     expect(game.zones.training.stationTime).toBe(0);
-    //
     // Walking off the pad resets it too.
     game.hero.moving = false;
     game.hero.x = game.zones.training.x;
@@ -153,7 +187,7 @@ describe('E6 — zone d’entraînement', () => {
   it('le domaine choisi décide du gain (Force / Endurance / Vitesse)', () => {
     game.zones.training.domain = 'speed';
     updateTraining(game, BALANCE.trainingDwell);
-    runLap(game);
+    runLap(game, true);
     expect(save.flags.trainSpeed).toBe(1);
     expect(save.flags.trainForce ?? 0).toBe(0);
     expect(game.zones.training.laps).toBe(1);

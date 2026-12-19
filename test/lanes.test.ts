@@ -214,4 +214,29 @@ describe('suivi des routes', () => {
     const after = distanceToLane(walker.x, walker.y, lane);
     expect(after, 'le recalage doit ramener l’ennemi sur la route').toBeLessThan(2);
   });
+
+  it('le dernier tronçon vers la porte n’est jamais sauté : un ennemi bousculé devant le seuil garde sa cible', () => {
+    for (const laneIndex of [0, 3]) {
+      const lane = LANES[laneIndex];
+      const gateNode = lane.points[lane.points.length - 2];
+      const doorNode = lane.points[lane.points.length - 1];
+      const ux = doorNode.x - gateNode.x;
+      const uy = doorNode.y - gateNode.y;
+      const len = Math.hypot(ux, uy) || 1;
+      // Shoved sideways just before the doorway: still outside the wall and
+      // 30 u from the gate node (closer than the old 46 u skip radius).
+      const walker: LaneWalker = {
+        x: gateNode.x - (ux / len) * 30 - (uy / len) * 40,
+        y: gateNode.y - (uy / len) * 30 + (ux / len) * 40,
+        lane: laneIndex,
+        laneStep: lane.points.length - 2,
+      };
+      for (let i = 0; i < 4; i++) {
+        expect(laneTarget(walker, LANES, DT), `route ${laneIndex} : cible perdue au seuil`).toBeTruthy();
+      }
+      // Truly past the door node (inside the bailey), the lane is finished.
+      const inside: LaneWalker = { x: doorNode.x, y: doorNode.y, lane: laneIndex, laneStep: lane.points.length - 1 };
+      expect(laneTarget(inside, LANES, DT)).toBeNull();
+    }
+  });
 });

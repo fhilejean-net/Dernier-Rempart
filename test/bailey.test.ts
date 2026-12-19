@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { baileyGates, baileyWallRadius, isBaileyGate, resolveBailey, type BaileyWorld } from '../src/data/bailey';
-import { gateRadius } from '../src/data/lanes';
+import {
+  baileyGates,
+  baileyWallRadius,
+  isBaileyGate,
+  nearestGateInsidePoint,
+  outsideBailey,
+  resolveBailey,
+  resolveBaileyMove,
+  type BaileyWorld,
+} from '../src/data/bailey';
+import { approachLanes, gateAngles, gateRadius } from '../src/data/lanes';
 import { makeGame } from './helpers/game';
 
 function world(): BaileyWorld {
@@ -78,7 +87,42 @@ describe('G — l’enceinte est un mur, pas un décor', () => {
     expect(game.save.flags.trainRooms).toBe(3);
   });
 
-  it('les quatre portes laissent passer tout le monde', () => {
+  it('les deux poternes des zones ouvrent le mur face au terrain d’entraînement et à la fosse', () => {
+    const { game } = makeGame();
+    const w: BaileyWorld = { worldSize: game.worldSize, keepX: game.keepX, keepY: game.keepY, dungeon: game.save.dungeon };
+    const gates = baileyGates(w);
+    const attack = gateAngles(approachLanes(w.worldSize, w.keepX, w.keepY, w.dungeon));
+    // Three attack gates first (gate 0 = main gate), then one postern per zone.
+    expect(gates.length).toBe(5);
+    expect(gates.slice(0, 3)).toEqual(attack);
+    const posterns = gates.slice(3);
+    for (const [name, zone] of [['entraînement', game.zones.training], ['fosse', game.zones.pit]] as const) {
+      const bearing = Math.atan2(zone.y - w.keepY, zone.x - w.keepX);
+      const delta = (g: number) => Math.abs(Math.atan2(Math.sin(g - bearing), Math.cos(g - bearing)));
+      const postern = posterns.find((g) => delta(g) < 0.01);
+      expect(postern, `poterne alignée avec la zone ${name}`).toBeDefined();
+      const wall = baileyWallRadius(bearing, w.worldSize, w.dungeon);
+      const out = { x: w.keepX + Math.cos(bearing) * (wall + 80), y: w.keepY + Math.sin(bearing) * (wall + 80) };
+      const inn = { x: w.keepX + Math.cos(bearing) * (wall - 80), y: w.keepY + Math.sin(bearing) * (wall - 80) };
+      // On the postern ray the wall is open: the hero walks straight through.
+      const entered = resolveBaileyMove(inn.x, inn.y, out.x, out.y, w, 12);
+      expect(Math.hypot(entered.x - inn.x, entered.y - inn.y), `passage de la poterne ${name}`).toBeLessThan(0.001);
+      // Beside the doorway, the same wall blocks and a lost fighter is routed
+      // back to the nearest gate mouth (inside the bailey).
+      const off = { x: w.keepX + Math.cos(bearing + 0.18) * (wall + 80), y: w.keepY + Math.sin(bearing + 0.18) * (wall + 80) };
+      expect(outsideBailey(off.x, off.y, w)).toBe(true);
+      expect(outsideBailey(inn.x, inn.y, w)).toBe(false);
+      const mouth = nearestGateInsidePoint(off.x, off.y, w);
+      expect(outsideBailey(mouth.x, mouth.y, w)).toBe(false);
+    }
+    for (const p of posterns) {
+      for (const a of attack) {
+        expect(Math.abs(Math.atan2(Math.sin(p - a), Math.cos(p - a))), 'poterne trop proche d’une porte d’attaque').toBeGreaterThanOrEqual(0.22 - 1e-9);
+      }
+    }
+  });
+
+  it('les cinq portes (trois portes d’attaque et deux poternes) laissent passer tout le monde', () => {
     const w = world();
     const gates = baileyGates(w);
     expect(gates.length).toBeGreaterThanOrEqual(3);

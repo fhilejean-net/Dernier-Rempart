@@ -20,7 +20,7 @@ import {
 } from './boss';
 import { audio } from '../core/audio';
 import { clamp, BALANCE, donjonFootprint } from '../data/balance';
-import { resolveBailey, type BaileyWorld } from '../data/bailey';
+import { nearestGateInsidePoint, outsideBailey, resolveBailey, type BaileyWorld } from '../data/bailey';
 import { pitClamp } from '../data/pit';
 
 // ————————————————————————————————————————————————
@@ -759,6 +759,7 @@ function updateEnemies(g: Game, dt: number): void {
   const donjonX = g.keepX;
   const donjonY = g.keepY;
   const lanes = approachLanes(g.worldSize, g.keepX, g.keepY, g.save.dungeon);
+  const baileyWorld = baileyOf(g);
   // I2 — the walkable box is the terrain, not the village. The roads start at
   // the spawn ring, ~2 400 u from the keep; clamping to the village edge
   // (`-60 … worldSize + 60`, ~1 660 u) teleported every spawn onto the map's
@@ -806,6 +807,13 @@ function updateEnemies(g: Game, dt: number): void {
         e.facing = Math.atan2(gx, gy);
         e.dir = gx >= 0 ? 1 : -1;
         e.targetSlot = -1;
+        if ((e.pitEnter ?? 0) <= 0) {
+          // At the portal corners the arena ellipse is narrower than the
+          // opening: finish the walk-in instead of letting the clamp snap the
+          // fighter sideways through the palisade on the next frame.
+          const inner = pitClamp(zone, g.keepX, g.keepY, e.x, e.y, 0.9);
+          if (Math.hypot(inner.x - e.x, inner.y - e.y) > 0.5) e.pitEnter = dt;
+        }
         continue;
       }
       const hx = g.hero.x - e.x;
@@ -943,13 +951,28 @@ function updateEnemies(g: Game, dt: number): void {
         ty = donjonY;
       }
     }
+    // A fighter left outside the wall without a lane (knocked out, summoned,
+    // or pushed off the road) must walk back to a gate instead of pressing
+    // against the stones, out of the hero's reach, until the wave times out.
+    // While it is being routed it may not attack: the gate mouth lies inside
+    // the bailey, so the old distance test let it strike the Donjon through
+    // the wall and stop there for good.
+    let routedToGate = false;
+    if (!followingLane && !e.def.flying && (targetDonjon || targetSlot) && outsideBailey(e.x, e.y, baileyWorld)) {
+      const mouth = nearestGateInsidePoint(e.x, e.y, baileyWorld);
+      tx = mouth.x;
+      ty = mouth.y;
+      targetSlot = null;
+      targetDonjon = true;
+      routedToGate = true;
+    }
     const dx = tx - e.x;
     const dy = ty - e.y;
     const dist = Math.hypot(dx, dy) || 1;
     let attackRange = e.def.attackRange;
     if (targetDonjon) attackRange = e.def.flying ? 96 : 104;
     if (targetSlot) attackRange = e.def.siege ? e.def.attackRange : Math.max(34, e.def.attackRange);
-    const canAttack = !followingLane && dist <= attackRange + (targetSlot?.building?.type === 'wall' ? 40 : 0);
+    const canAttack = !followingLane && !routedToGate && dist <= attackRange + (targetSlot?.building?.type === 'wall' ? 40 : 0);
     if (canAttack) {
       e.facing = Math.atan2(dx, dy);
       // Ranged units keep some distance, melee units press in.
@@ -1032,8 +1055,10 @@ function updateEnemies(g: Game, dt: number): void {
       e.y += (pushY / count) * 0.6;
     }
     // G — the horde walks through the gates and nowhere else. Knockback and
-    // crowd separation used to squeeze raiders through the wall.
-    const wall = resolveBailey(e.x, e.y, prevX, prevY, baileyOf(g), Math.max(8, e.radius * 0.65));
+    // crowd separation used to squeeze raiders through the wall. Sliding (not
+    // a dead radial clamp) lets a body pushed beside a doorway glide to the
+    // opening instead of freezing against the stone.
+    const wall = resolveBaileyMove(e.x, e.y, prevX, prevY, baileyWorld, Math.max(8, e.radius * 0.65));
     e.x = wall.x;
     e.y = wall.y;
     e.x = clamp(e.x, minX, maxX);
