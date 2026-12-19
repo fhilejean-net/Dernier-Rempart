@@ -438,8 +438,8 @@ export class Scenery {
     // Every lane is baked into two meshes (earth shoulder + sand track) instead
     // of one mesh per ribbon, pad and apron: four lanes used to cost 24 draw
     // calls for the same pixels, which pushed the full village over the
-    // 150-call budget once the gate plots were added. The merge stays per lane
-    // so a road behind the camera is still frustum-culled.
+    // 150-call budget once the gate plots were added. All lanes share the two
+    // meshes below so the postern tracks never add a call either.
     const addMerged = (parts: THREE.BufferGeometry[], material: THREE.Material): void => {
       const merged = mergeGeometries(parts, false);
       if (merged) {
@@ -545,8 +545,8 @@ export class Scenery {
     };
     // Secondary exits: a dirt track links each zone postern to the training
     // ground or arena gate, so the camps outside the wall have their own
-    // visible way out of the village. Both strips are folded into the first
-    // lane's meshes below, so they cost no extra draw call.
+    // visible way out of the village. Both strips are folded into the shared
+    // lane meshes below, so they cost no extra draw call.
     const zonePosternParts = (wide: boolean): THREE.BufferGeometry[] => {
       const zones = zoneAnchors(size, this.keepX, this.keepY, dungeon);
       const camps: [{ x: number; y: number }, number][] = [
@@ -572,6 +572,11 @@ export class Scenery {
     };
     const posternEarth = zonePosternParts(true);
     const posternRoad = zonePosternParts(false);
+    // All four approach roads share one earth mesh and one road mesh: merged
+    // per lane they cost up to eight draw calls, and a lane outside the camera
+    // frustum used to hide the postern tracks with it.
+    const earthParts: THREE.BufferGeometry[] = [...posternEarth];
+    const roadParts: THREE.BufferGeometry[] = [...posternRoad];
     for (const lane of lanes) {
       // The roads used to stop dead on a square edge at the far spawn. They
       // now taper over their last metres into a mustering clearing: a pale
@@ -588,28 +593,23 @@ export class Scenery {
               return [split.before, split.after];
             })()
           : [lane.points];
-      addMerged(
-        [
-          ...(lane === lanes[0] ? posternEarth : []),
-          ...segments.map((segment) => prepareForMerge(this.roadGeometry(segment, lane.width + 22, 0.5, lane.width * 2.4))),
-          disc(lane.width * 1.35, 22, (lane.width * 2.7) / 44, 0.56, 1.18, 0.92, start.x, start.y),
-        ],
-        earthMat,
+      earthParts.push(
+        ...segments.map((segment) => prepareForMerge(this.roadGeometry(segment, lane.width + 22, 0.5, lane.width * 2.4))),
+        disc(lane.width * 1.35, 22, (lane.width * 2.7) / 44, 0.56, 1.18, 0.92, start.x, start.y),
       );
-      addMerged(
-        [
-          ...(lane === lanes[0] ? posternRoad : []),
-          ...segments.map((segment) => prepareForMerge(this.roadGeometry(segment, lane.width, 0.58, lane.width * 2))),
-          disc(lane.width * 1.02, 20, (lane.width * 2.04) / 44, 0.62, 1.15, 0.88, start.x, start.y),
-          disc(lane.width * 0.72, 18, (lane.width * 1.44) / 44, 0.66, 1.12, 1, gate.x, gate.y),
-        ],
-        roadMat,
+      roadParts.push(
+        ...segments.map((segment) => prepareForMerge(this.roadGeometry(segment, lane.width, 0.58, lane.width * 2))),
+        disc(lane.width * 1.02, 20, (lane.width * 2.04) / 44, 0.62, 1.15, 0.88, start.x, start.y),
+        disc(lane.width * 0.72, 18, (lane.width * 1.44) / 44, 0.66, 1.12, 1, gate.x, gate.y),
       );
-      // Rubble along the shoulders breaks the clean extruded edge.
+      // Rubble along the shoulders breaks the clean extruded edge. Five
+      // stones per segment keep the edge irregular while trimming the dodeca
+      // count that made the four rope shoulders the biggest static triangle
+      // cost on the map.
       const rubble = new GeoBuilder();
       for (let i = 0; i < lane.points.length - 1; i++) {
-        for (let k = 0; k < 6; k++) {
-          const t = (k + 0.5) / 6;
+        for (let k = 0; k < 5; k++) {
+          const t = (k + 0.5) / 5;
           const a = lane.points[i];
           const b = lane.points[i + 1];
           const x = a.x + (b.x - a.x) * t;
@@ -630,6 +630,8 @@ export class Scenery {
       }
       g.add(rubble.build());
     }
+    addMerged(earthParts, earthMat);
+    addMerged(roadParts, roadMat);
 
     // A river crosses the bridge road: a real water ribbon under a timber
     // deck, so the fourth column visibly comes over a bridge instead of
